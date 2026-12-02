@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-jakarta);
+  --color-shell: #fdfaf8;
+  --color-card: #ffffff;
+  --color-ink: #1c1410;
+  --color-muted: #8a7a6e;
+  --color-line: #efe3da;
+  --color-brand: #ea580c;
+  --color-brand-deep: #9a3412;
+  --color-brand-soft: #ffe8d5;
+  --color-brand-tint: #fff8f2;
+  --color-warm: #f59e0b;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1100px 620px at 84% -12%, #ffe9d8 0%, rgba(255, 233, 216, 0) 58%),
+    radial-gradient(900px 520px at -12% 102%, #fff0e2 0%, rgba(255, 240, 226, 0) 55%),
+    #fdfaf8;
+  color: var(--color-ink);
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: #fdba74;
+  color: #9a3412;
+}
+
+.card {
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-card);
+  box-shadow: 0 1px 3px rgba(28, 20, 16, 0.06);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.field {
+  width: 100%;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: #fffdfb;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink);
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.field:focus {
+  border-color: var(--color-brand);
+  background: #ffffff;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}
