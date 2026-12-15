@@ -1,4 +1,9 @@
-import crypto, { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import crypto, {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -11,6 +16,7 @@ import {
   OWNER_PERMISSIONS,
 } from "@/lib/security/rbac";
 import { cleanSingleLineText, isPlainObject } from "@/lib/security/sanitize";
+import { getSupabaseConfig } from "@/lib/security/server-env";
 import type { StaffPermissions, UserRole } from "@/types/racik";
 
 function assertServerContext(): void {
@@ -32,9 +38,14 @@ export interface StoredAccount {
   active: boolean;
   isPrimaryOwner: boolean;
   createdAt: string;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: string;
 }
 
-export type PublicAccount = Omit<StoredAccount, "passwordHash">;
+export type PublicAccount = Omit<
+  StoredAccount,
+  "passwordHash" | "passwordResetTokenHash" | "passwordResetExpiresAt"
+>;
 
 export const DEMO_OWNER_EMAIL = "ayu@racik.id";
 export const DEMO_CASHIER_EMAIL = "kasir@racik.id";
@@ -261,6 +272,15 @@ function parseStoredAccount(raw: unknown): StoredAccount | null {
       48,
       new Date().toISOString(),
     ),
+    passwordResetTokenHash:
+      typeof raw.passwordResetTokenHash === "string" &&
+      /^[a-f0-9]{64}$/i.test(raw.passwordResetTokenHash)
+        ? raw.passwordResetTokenHash.toLowerCase()
+        : undefined,
+    passwordResetExpiresAt:
+      typeof raw.passwordResetExpiresAt === "string"
+        ? cleanSingleLineText(raw.passwordResetExpiresAt, 48)
+        : undefined,
   };
 }
 
@@ -336,6 +356,20 @@ export function getAccountByEmail(email: string): PublicAccount | null {
   return found ? toPublicAccount(found) : null;
 }
 
+const INVALID_CREDENTIALS_ERROR =
+  "Email atau kata sandi belum sesuai (kata sandi peka huruf besar/kecil).";
+
+let dummyPasswordHashCache: string | null = null;
+function getDummyPasswordHash(): string {
+  if (!dummyPasswordHashCache) {
+    dummyPasswordHashCache = hashPassword(
+      "RacikDummy#2026!TimingGuard",
+      "64756d6d7973616c74726163696b3031",
+    );
+  }
+  return dummyPasswordHashCache;
+}
+
 export function authenticateAccount(
   email: string,
   password: string,
@@ -352,23 +386,17 @@ export function authenticateAccount(
   const store = loadStore();
   const acc = store.get(cleanEmail);
   if (!acc) {
-    return {
-      ok: false,
-      error:
-        "Akun belum terdaftar. Daftar usaha baru atau minta Admin toko membuatkan akun staf.",
-    };
+    // Run dummy KDF verification to mitigate account enumeration via response timing.
+    verifyPassword(password, getDummyPasswordHash());
+    return { ok: false, error: INVALID_CREDENTIALS_ERROR };
+  }
+  if (!verifyPassword(password, acc.passwordHash)) {
+    return { ok: false, error: INVALID_CREDENTIALS_ERROR };
   }
   if (!acc.active) {
     return {
       ok: false,
       error: "Akun ini sedang dinonaktifkan oleh Admin toko.",
-    };
-  }
-  if (!verifyPassword(password, acc.passwordHash)) {
-    return {
-      ok: false,
-      error:
-        "Email atau kata sandi belum sesuai (kata sandi peka huruf besar/kecil).",
     };
   }
 
@@ -383,6 +411,115 @@ export function authenticateAccount(
   }
 
   return { ok: true, account: toPublicAccount(acc) };
+}
+
+export function changeOwnPassword(
+  email: string,
+  currentPassword: string,
+  newPassword: string,
+): { ok: true } | { ok: false; error: string } {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  if (currentPassword.length < 1 || currentPassword.length > MAX_PASSWORD_LENGTH) {
+    return { ok: false, error: "Kata sandi saat ini belum sesuai." };
+  }
+
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || !account.active || !verifyPassword(currentPassword, account.passwordHash)) {
+    return { ok: false, error: "Kata sandi saat ini belum sesuai." };
+  }
+  if (account.plan === "Demo") {
+    return { ok: false, error: "Kata sandi akun demo tidak dapat diubah." };
+  }
+  if (currentPassword === newPassword) {
+    return { ok: false, error: "Gunakan kata sandi baru yang berbeda." };
+  }
+
+  const validation = validatePasswordStrength(newPassword);
+  if (!validation.ok) return { ok: false, error: validation.error };
+
+  store.set(cleanEmail, {
+    ...account,
+    passwordHash: hashPassword(newPassword),
+    passwordResetTokenHash: undefined,
+    passwordResetExpiresAt: undefined,
+  });
+  saveStore(store);
+  return { ok: true };
+}
+
+export function createPasswordResetToken(
+  email: string,
+  token: string,
+  expiresAt: string,
+): boolean {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || !account.active || account.plan === "Demo") return false;
+
+  store.set(cleanEmail, {
+    ...account,
+    passwordResetTokenHash: createHash("sha256").update(token).digest("hex"),
+    passwordResetExpiresAt: expiresAt,
+  });
+  saveStore(store);
+  return true;
+}
+
+export function clearPasswordResetToken(email: string): void {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account) return;
+  store.set(cleanEmail, {
+    ...account,
+    passwordResetTokenHash: undefined,
+    passwordResetExpiresAt: undefined,
+  });
+  saveStore(store);
+}
+
+export function resetPasswordWithToken(
+  email: string,
+  token: string,
+  newPassword: string,
+): { ok: true } | { ok: false; error: string } {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const validation = validatePasswordStrength(newPassword);
+  if (!validation.ok) return { ok: false, error: validation.error };
+
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || !account.active || account.plan === "Demo") {
+    return { ok: false, error: "Tautan reset tidak valid atau sudah kedaluwarsa." };
+  }
+  const expected = account.passwordResetTokenHash;
+  const expiresAt = Date.parse(account.passwordResetExpiresAt ?? "");
+  const supplied = createHash("sha256").update(token).digest();
+  const expectedBytes = expected ? Buffer.from(expected, "hex") : Buffer.alloc(0);
+  if (
+    !expected ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= Date.now() ||
+    expectedBytes.length !== supplied.length ||
+    !timingSafeEqual(expectedBytes, supplied)
+  ) {
+    return { ok: false, error: "Tautan reset tidak valid atau sudah kedaluwarsa." };
+  }
+
+  store.set(cleanEmail, {
+    ...account,
+    passwordHash: hashPassword(newPassword),
+    passwordResetTokenHash: undefined,
+    passwordResetExpiresAt: undefined,
+  });
+  saveStore(store);
+  return { ok: true };
 }
 
 export function registerOwnerAccount(input: {
@@ -604,6 +741,14 @@ export function updateWorkspaceStaffAccount(
     name: nextName,
     role: nextRole,
     passwordHash: nextPasswordHash,
+    passwordResetTokenHash:
+      patch.newPassword !== undefined && patch.newPassword.length > 0
+        ? undefined
+        : existing.passwordResetTokenHash,
+    passwordResetExpiresAt:
+      patch.newPassword !== undefined && patch.newPassword.length > 0
+        ? undefined
+        : existing.passwordResetExpiresAt,
     permissions: normalizePermissions(nextRole, mergedPermsRaw),
     active: typeof patch.active === "boolean" ? patch.active : existing.active,
   };
@@ -656,4 +801,158 @@ export function deleteWorkspaceStaffAccount(
 export function resetAccountStoreForTest(): void {
   cachedAccounts = null;
   cachedFilePath = null;
+  lastSupabaseSyncAt = 0;
+}
+
+const SUPABASE_TIMEOUT_MS = 4_000;
+const SUPABASE_CACHE_TTL_MS = 5_000;
+let lastSupabaseSyncAt = 0;
+
+function supabaseHeaders(serviceRoleKey: string): Record<string, string> {
+  return {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+    "Content-Type": "application/json",
+  };
+}
+
+function rowToStoredAccount(row: unknown): StoredAccount | null {
+  if (!isPlainObject(row)) return null;
+  return parseStoredAccount({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.password_hash ?? row.passwordHash,
+    business: row.business,
+    workspaceKey: row.workspace_key ?? row.workspaceKey,
+    role: row.role,
+    plan: row.plan,
+    permissions: row.permissions,
+    active: row.active,
+    isPrimaryOwner: row.is_primary_owner ?? row.isPrimaryOwner,
+    createdAt: row.created_at ?? row.createdAt,
+    passwordResetTokenHash:
+      row.password_reset_token_hash ?? row.passwordResetTokenHash,
+    passwordResetExpiresAt:
+      row.password_reset_expires_at ?? row.passwordResetExpiresAt,
+  });
+}
+
+function storedAccountToRow(acc: StoredAccount): Record<string, unknown> {
+  return {
+    id: acc.id,
+    name: acc.name,
+    email: acc.email,
+    password_hash: acc.passwordHash,
+    business: acc.business,
+    workspace_key: acc.workspaceKey,
+    role: acc.role,
+    plan: acc.plan,
+    permissions: acc.permissions,
+    active: acc.active,
+    is_primary_owner: acc.isPrimaryOwner,
+    created_at: acc.createdAt,
+    password_reset_token_hash: acc.passwordResetTokenHash ?? null,
+    password_reset_expires_at: acc.passwordResetExpiresAt ?? null,
+  };
+}
+
+/**
+ * Hydrates server account cache from Supabase PostgREST (`racik_accounts`) when configured.
+ * Safe no-op in local-file mode.
+ */
+export async function syncAccountStoreWithSupabase(
+  force = false,
+): Promise<{ ok: boolean; count: number; mode: "supabase" | "local-file" }> {
+  assertServerContext();
+  const cfg = getSupabaseConfig();
+  if (!cfg) {
+    return { ok: true, count: loadStore().size, mode: "local-file" };
+  }
+
+  const now = Date.now();
+  if (!force && cachedAccounts && now - lastSupabaseSyncAt < SUPABASE_CACHE_TTL_MS) {
+    return { ok: true, count: cachedAccounts.size, mode: "supabase" };
+  }
+
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/racik_accounts?select=*`, {
+      method: "GET",
+      headers: supabaseHeaders(cfg.serviceRoleKey),
+      signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return { ok: false, count: loadStore().size, mode: "supabase" };
+    }
+    const rows = (await res.json()) as unknown;
+    const map = new Map<string, StoredAccount>();
+    for (const seedAcc of buildDefaultAccounts()) {
+      map.set(seedAcc.email, seedAcc);
+    }
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        const parsed = rowToStoredAccount(row);
+        if (parsed) {
+          map.set(parsed.email, parsed);
+        }
+      }
+    }
+    cachedAccounts = map;
+    cachedFilePath = resolveStoreFilePath();
+    lastSupabaseSyncAt = now;
+    return { ok: true, count: map.size, mode: "supabase" };
+  } catch {
+    return { ok: false, count: loadStore().size, mode: "supabase" };
+  }
+}
+
+export async function persistAccountToSupabase(email: string): Promise<boolean> {
+  assertServerContext();
+  const cfg = getSupabaseConfig();
+  if (!cfg) return false;
+  const cleanEmail = email.trim().toLowerCase();
+  const acc = loadStore().get(cleanEmail);
+  if (!acc) return false;
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/racik_accounts?on_conflict=email`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders(cfg.serviceRoleKey),
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify(storedAccountToRow(acc)),
+        signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
+      },
+    );
+    if (res.ok) lastSupabaseSyncAt = Date.now();
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function removeAccountFromSupabase(email: string): Promise<boolean> {
+  assertServerContext();
+  const cfg = getSupabaseConfig();
+  if (!cfg) return false;
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/racik_accounts?email=eq.${encodeURIComponent(cleanEmail)}`,
+      {
+        method: "DELETE",
+        headers: {
+          ...supabaseHeaders(cfg.serviceRoleKey),
+          Prefer: "return=minimal",
+        },
+        signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
+      },
+    );
+    if (res.ok) lastSupabaseSyncAt = Date.now();
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

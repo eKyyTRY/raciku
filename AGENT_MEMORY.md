@@ -42,15 +42,16 @@
 | --- | --- |
 | **Tipe Data** | `src/types/racik.ts` (`StoreSnapshot`, `BusinessContext`, `StaffPermissions`, `Ingredient`, `JournalEntry`, dll.) |
 | **Engine Bisnis & Satuan** | `src/lib/engines/inventory.ts` (Moving Weighted Average, yield, rekonsiliasi stok minus, opname, waste, void, `computeObservedDailyUsage`), `src/lib/engines/accounting.ts` (SAK EMKM double-entry), `src/lib/engines/forecast.ts` (prediktor kas 7/14/30 hari), `src/lib/engines/seed-builder.ts`, `src/lib/units.ts` (konversi satuan otomatis F&B) |
-| **State & Persistence** | `src/lib/store.tsx` (`DataProvider` per `workspaceKey`, memoized `forecast14`, `dirty`-gated debounced save 250ms, guard mutasi RBAC), `src/lib/repository.ts` (LocalStorage v3 + migrasi v2 + stub `supabaseSyncAdapter`) |
-| **Keamanan & RBAC** | `src/lib/security/account-store.ts` (native Node 26 `crypto.argon2Sync("argon2id")` + 16-byte CSPRNG salt + migrasi transparan `scrypt` + `.racik-data/accounts.json`), `src/lib/security/password-policy.ts`, `src/lib/security/rbac.ts`, `src/lib/security/session-token.ts`, `src/lib/security/rate-limit.ts`, `src/lib/security/sanitize.ts`, `src/lib/security/ai-guard.ts`, `src/lib/security/server-env.ts` |
+| **State & Persistence** | `src/lib/store.tsx` (`DataProvider` per `workspaceKey`, memoized `forecast14`, `dirty`-gated debounced save 250ms + auto-sync `/api/workspace/snapshot`, guard mutasi RBAC), `src/lib/repository.ts` (LocalStorage v3 + migrasi v2 + `supabaseSyncAdapter` server-mediated pull/sync), `src/lib/security/workspace-store.ts` (Supabase PostgREST `racik_workspaces` + fallback file lokal atomik) |
+| **Keamanan & RBAC** | `src/lib/security/account-store.ts` (native Node 26 `crypto.argon2Sync("argon2id")` + salt 16-byte CSPRNG + migrasi `scrypt` + sync Supabase `racik_accounts` / fallback `.racik-data/accounts.json`), `src/lib/security/password-policy.ts`, `src/lib/security/rbac.ts`, `src/lib/security/session-token.ts`, `src/lib/security/rate-limit.ts` (Upstash Redis REST distributed + fallback in-memory), `src/lib/security/sanitize.ts`, `src/lib/security/ai-guard.ts`, `src/lib/security/server-env.ts` (guard `SESSION_SECRET >= 32` di produksi) |
+| **Server API Routes** | `src/app/api/ai/chat/route.ts`, `src/app/api/workspace/snapshot/route.ts` (sync lintas-perangkat + RBAC Cashier write-scope guard), `src/app/api/health/route.ts` (readiness check non-leaking) |
 | **Auth, Staff & Shell UI** | `src/app/actions/auth.ts`, `src/app/actions/users.ts`, `src/lib/session.ts`, `src/components/auth-fold-shell.tsx`, `src/components/password-requirements.tsx`, `src/components/nav-progress.tsx`, `src/app/(app)/loading.tsx` |
 | **AI Konsultan** | `src/app/api/ai/chat/route.ts`, `src/lib/ai/tools.ts` (10 tool deterministik + fallback lokal) |
 | **Onboarding & Rekomendasi** | `src/lib/onboarding.ts`, `src/components/onboarding-flow.tsx`, `src/components/add-menu-modal.tsx` |
 | **Halaman Publik & App** | `/` (`src/app/page.tsx`), `/login`, `/register`, `/onboarding`, serta `src/app/(app)/`: `dashboard`, `menu`, `stok`, `kasir`, `pricing`, `laporan`, `keuangan`, `ai`, `pengaturan`, `akses` |
 | **Guard & Error UI** | `src/components/role-guard.tsx`, `src/app/error.tsx`, `src/app/(app)/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` |
 | **Database Schema (Siap Migrasi)** | `supabase/schema.sql`, `supabase/policies.sql` |
-| **Automated Tests** | `tests/engines.test.ts`, `tests/ai.test.ts`, `tests/regressions.test.ts`, `tests/security.test.ts`, `tests/rbac-onboarding.test.ts` |
+| **Automated Tests** | `tests/engines.test.ts`, `tests/ai.test.ts`, `tests/regressions.test.ts`, `tests/security.test.ts`, `tests/rbac-onboarding.test.ts`, `tests/production-readiness.test.ts`, `tests/e2e-brave.mjs` (`npm run test:e2e`) |
 
 ---
 
@@ -60,7 +61,7 @@ Aplikasi berada pada tahap **MVP Lanjut / Hardened Prototype** — seluruh fitur
 
 - **Engine Akuntansi & Inventory:** Moving Weighted Average, rekonsiliasi nota belanja telat (akun `5110`), opname fisik, waste (`6500`), void dengan pembalik stok & jurnal, laporan Laba Rugi / Arus Kas / Neraca SAK EMKM, serta forecast kas 7/14/30 hari.
 - **AI Konsultan:** Endpoint server-side `POST /api/ai/chat` dengan Gemini tool-calling (jika `GEMINI_API_KEY` diset) + fallback lokal deterministik + `rawResults` mentah tanpa memanggil API eksternal.
-- **Security Hardening:** Rate limiting + kuota token AI 24 jam, anti-mass assignment & prototype pollution (`sanitize.ts`), anti prompt-injection & token amplification (`ai-guard.ts`), secret strictly server-only (`server-env.ts`), security headers di `next.config.ts`, dan halaman error non-leaking.
+- **Security Hardening:** Rate limiting dual-bucket (per-email + per-IP di auth, per-akun di AI agar kebal spoofing `X-Forwarded-For`) + kuota token AI 24 jam, anti-enumerasi akun login (pesan netral + dummy Argon2id timing guard), pencabutan sesi langsung untuk akun terhapus (`ACCOUNT_REVOKED`), isolasi ketat AI Kasir di Gemini maupun `localFallbackAnswer` (strip metrik finansial dari `rawResults`), anti prompt-injection pada `question` maupun `history`, anti-mass assignment & prototype pollution (`sanitize.ts`), secret strictly server-only (`server-env.ts`), security headers + CSP di `next.config.ts`, Service Worker `racik-static-v3` (tidak meng-cache HTML terautentikasi, `/api/*`, atau `_rsc`), RLS financial SELECT `is_owner` di `supabase/policies.sql`, dan halaman error non-leaking.
 - **RBAC & Akun Terpisah:**
   - Demo Admin (`ayu@racik.id` / `Racik#2026`) & Demo Kasir (`kasir@racik.id` / `Kasir#2026`) berbagi `workspaceKey` toko yang sama. Kata sandi di-hash dengan **Argon2id + salt 16-byte CSPRNG** (case-sensitive, kebijakan ketat: min. 8 karakter alfanumerik, 1 huruf besar, 1 huruf kecil, 1 angka, 1 karakter spesial).
   - Halaman `/akses` untuk Admin (buat akun staf, atur 7 izin granular, aktif/nonaktif, reset sandi, hapus, pratinjau tampilan user baru) dan Kasir (panduan halaman/aksi yang diizinkan).
@@ -74,25 +75,29 @@ Aplikasi berada pada tahap **MVP Lanjut / Hardened Prototype** — seluruh fitur
   - Kalkulasi berat di `dashboard-insights.tsx` dan `overview-cards.tsx` dibungkus `useMemo`; `InsightCard` memakai solid `bg-brand-deep` (tanpa gradien 3 warna/orb blur); `body` bersih `#FDFAF8`; tombol cepat **Buka Kasir** di `/dashboard`.
   - Navigasi antar halaman dipercepat dengan `prefetch` di `Sidebar` & `MobileNav`, progress bar top `NavProgress`, dan skeleton `src/app/(app)/loading.tsx`.
 - **Input Stok Konversi Otomatis & `dailyUsage` dari Data Nyata:** Helper konversi satuan otomatis (`src/lib/units.ts`: `kg→g`, `liter→ml`, `tray→butir`, `lusin→pcs`, dll.) terpasang di form tambah bahan `/stok` dan editor resep `/menu`; input manual `Pakai/Hari` dihapus dan diganti perhitungan otomatis `computeObservedDailyUsage` / `syncObservedDailyUsage` dari mutasi `pakai` nyata (dikurangi `void_restore`), dengan tampilan `"Menunggu data"` sebelum ada penjualan.
-- **Status Verifikasi Terakhir:** `npx tsc --noEmit` (0 error), `npm run lint` (0 error/warning), `node --test tests/*.test.ts` (**52/52 lulus**, termasuk uji kebijakan sandi ketat, Argon2id unique salt, dan login case-sensitive), `npm run build` (0 error, 0 warning), dan verifikasi live HTTP `next start`.
+- **Kesiapan Produksi (Multi-Perangkat & Multi-Instance):**
+  - **Strict `SESSION_SECRET` & `/api/health`:** Pada deployment hosted (`VERCEL`, `RAILWAY_ENVIRONMENT`, `RENDER`, `FLY_APP_NAME`, atau `RACIK_REQUIRE_PROD_SECRETS=true`), `getSessionSecret()` menolak start tanpa `SESSION_SECRET >= 32` karakter; `GET /api/health` menampilkan status kesiapan mode penyimpanan/rate-limit/AI tanpa membocorkan secret.
+  - **Sinkronisasi Lintas-Perangkat (`/api/workspace/snapshot`) & Adapter Supabase:** `DataProvider` otomatis `pull`/`sync` snapshot non-demo melalui `/api/workspace/snapshot` sehingga Admin & Kasir di perangkat berbeda berbagi state toko secara real-time, dengan guard RBAC server-side (`enforceCashierWriteScope`) agar Kasir tidak bisa menimpa pengaturan/menu/resep/biaya/prive milik Owner. Mendukung Supabase PostgREST (`racik_workspaces` & `racik_accounts` di `supabase/schema.sql` + RLS default-deny di `supabase/policies.sql`) dengan fallback file lokal atomik.
+  - **Distributed Rate-Limit & Kuota AI (Upstash Redis REST):** `checkAiRateAndQuotaDistributed`, `chargeAiOutputTokensDistributed`, dan `checkAuthRateLimitDistributed` memakai pipeline Upstash Redis saat `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` diset, dengan fallback aman ke memori lokal jika Redis belum diset/sedang gangguan.
+- **Status Verifikasi Terakhir:** `npx tsc --noEmit` (0 error), `npm run lint` (0 error/warning), `node --test tests/*.test.ts` (**58/58 lulus**), `npm run build` (0 error, 0 warning, 21/21 route), dan E2E browser otomatis di Brave via `npm run test:e2e` (**29/29 lulus**, termasuk auto-sync `PUT /api/workspace/snapshot` & `/api/health`, 0 console/page error, 0 overflow desktop & mobile).
 
 ---
 
-## 5. Kekurangan & Backlog Berikutnya (Prioritas)
+## 5. Catatan Deployment Produksi & Backlog Opsional
 
-### Prioritas Tinggi (Kesiapan Produksi & Persistensi Nyata)
-1. **Migrasi Penyimpanan Data & Akun ke Backend/Database Nyata (Supabase):**
-   - Saat ini data operasional toko (menu, stok, penjualan, jurnal) masih tersimpan di `localStorage` browser (`localStorageRepository`), sedangkan akun pengguna disimpan di file lokal `.racik-data/accounts.json` (`account-store.ts`).
-   - Akibatnya, akun Admin dan Kasir yang login dari **perangkat/browser berbeda** belum otomatis tersinkronisasi secara real-time.
-   - **Yang perlu dibuat:** Implementasi nyata `supabaseSyncAdapter` + migrasi autentikasi & akun staf ke Supabase Auth + PostgreSQL menggunakan `supabase/schema.sql` dan `supabase/policies.sql`.
-2. **Konfigurasi Secret & Rate-Limit Produksi:**
-   - Pastikan `SESSION_SECRET` (acak >= 32 karakter) wajib diset di environment produksi (tidak jatuh ke fallback dev).
-   - Rate-limiter & kuota token AI (`src/lib/security/rate-limit.ts`) masih in-memory per instance; untuk deployment multi-instance/serverless perlu dipindah ke Redis / Upstash / tabel database.
+### Aktivasi Environment Produksi (Tinggal Set Env Var + Push SQL)
+1. **Jalankan SQL Supabase:** Push `supabase/schema.sql` lalu `supabase/policies.sql` ke project Supabase Anda (mencakup tabel `racik_accounts` & `racik_workspaces` dengan RLS default-deny khusus `service_role`).
+2. **Set Environment Variables Server-Only di Hosting (Vercel / VPS / Railway):**
+   - `SESSION_SECRET` (wajib ≥ 32 karakter acak, mis. `openssl rand -hex 32`)
+   - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (mengaktifkan mode `supabase` untuk akun & sync lintas-perangkat)
+   - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` (mengaktifkan rate-limit & kuota AI terdistribusi)
+   - `GEMINI_API_KEY` (opsional, untuk mengaktifkan Gemini tool-calling di samping fallback deterministik)
+   - Verifikasi hasil deployment lewat `GET /api/health` (semua mode beralih ke `supabase` & `upstash-redis`).
 
-### Prioritas Menengah (Operasional & Pengalaman Pengguna)
-3. **Pengujian Visual Browser Penuh (E2E & Multi-Viewport):**
-   - Pengujian visual screenshot headless Firefox sempat terhalang lingkungan sandbox; perlu uji visual/E2E (Playwright) pada viewport `1440px`, `1024px`, `768px`, dan `390px` untuk alur penuh: Register -> Onboarding Konteks -> Input Resep dari Rekomendasi -> Tambah Akun Kasir -> Login Kasir -> Checkout POS -> Rekonsiliasi Stok -> Cek Laporan SAK EMKM.
-4. **Fitur Operasional Tambahan (Jika Dibutuhkan):**
-   - Cetak / ekspor struk kasir (thermal/PDF) dan ekspor laporan SAK EMKM ke PDF/CSV.
-   - Audit log aktivitas per akun (mencatat `createdByEmail` pada tiap transaksi penjualan, void, opname, waste, dan pembelian stok agar pertanggungjawaban Admin vs Kasir terlacak di riwayat).
-   - Alur ganti kata sandi mandiri untuk akun yang sedang login dan pemulihan sandi (*forgot password*).
+### Fitur Operasional Tambahan (Selesai)
+- **Struk kasir:** struk bisa dicetak atau disimpan sebagai PDF dari transaksi baru maupun riwayat transaksi, termasuk status void.
+- **Ekspor laporan SAK EMKM:** tersedia CSV dan dialog cetak browser (Simpan sebagai PDF) di halaman Keuangan.
+- **Audit aktivitas akun:** penjualan, void, pembelian stok, opname, dan waste mencatat email pelaku; tab Aktivitas tersedia di audit Keuangan. Snapshot server mempertahankan log lama dan menetapkan identitas pelaku dari sesi terautentikasi.
+- **Kata sandi:** pengguna dapat mengganti sandi dari Pengaturan dengan verifikasi sandi saat ini. Lupa sandi tersedia lewat tautan email sekali pakai dari Resend, berlaku 30 menit.
+
+**Konfigurasi pemulihan sandi produksi:** set `RESEND_API_KEY`, `RACIK_EMAIL_FROM`, dan `RACIK_PUBLIC_URL`; jalankan pembaruan `supabase/schema.sql` agar kolom token reset tersedia. Tanpa konfigurasi email, alur lupa sandi memberi pesan bahwa layanan belum diaktifkan.

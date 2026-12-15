@@ -1,21 +1,18 @@
-const CACHE = "racik-shell-v2";
+const CACHE = "racik-static-v3";
 const PRECACHE = [
-  "/",
-  "/login",
-  "/onboarding",
-  "/dashboard",
-  "/menu",
-  "/kasir",
-  "/stok",
-  "/pricing",
-  "/laporan",
-  "/keuangan",
-  "/ai",
-  "/pengaturan",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
+  "/apple-touch-icon.png",
 ];
+
+function isCacheableStaticAsset(url) {
+  if (url.pathname.startsWith("/_next/static/")) return true;
+  return (
+    url.pathname === "/manifest.webmanifest" ||
+    /\.(?:png|jpg|jpeg|webp|svg|ico|woff2?|ttf)$/i.test(url.pathname)
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,7 +29,9 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+        Promise.all(
+          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -45,25 +44,36 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never intercept or cache API calls, Next.js RSC payloads, or server actions.
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.searchParams.has("_rsc") ||
+    request.headers.get("rsc") === "1"
+  ) {
+    return;
+  }
+
+  // Never cache authenticated HTML pages (prevents cross-account data leaks on shared devices).
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          const kasir = await caches.match("/kasir");
-          if (kasir) return kasir;
-          return new Response(
-            "<h1>Mode offline</h1><p>Halaman ini belum tersimpan. Buka Kasir untuk mencatat transaksi.</p>",
-            { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
-          );
-        }),
+      fetch(request).catch(
+        () =>
+          new Response(
+            "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Racik · Offline</title></head><body style='font-family:system-ui,sans-serif;padding:2rem;background:#fdfaf8;color:#1c1410'><h1>Sedang offline</h1><p>Koneksi internet belum tersedia. Sambungkan kembali untuk melanjutkan sesi Racik Anda secara aman.</p></body></html>",
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "no-store",
+              },
+            },
+          ),
+      ),
     );
+    return;
+  }
+
+  if (!isCacheableStaticAsset(url)) {
     return;
   }
 
@@ -72,7 +82,7 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
-          if (response.ok && response.type === "basic") {
+          if (response.ok && !response.redirected && response.type === "basic") {
             const copy = response.clone();
             caches.open(CACHE).then((cache) => cache.put(request, copy));
           }

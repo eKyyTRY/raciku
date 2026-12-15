@@ -113,6 +113,18 @@ LLM_API_KEY=
 
 Skema sudah mencakup `businesses`, `business_members`, `ingredients`, `menus`, `recipes`, `sales`, `sale_items`, `stock_movements`, `expenses`, `ai_insights`, `ai_messages`, riwayat harga bahan/menu, view `menu_hpp`, dan `daily_sales`. RLS membatasi setiap baris ke `business_id` milik anggota; `stock_movements` append-only.
 
+## Pemulihan kata sandi
+
+Pemulihan mandiri mengirim tautan sekali pakai melalui Resend. Atur environment variable server-only berikut di deployment:
+
+```bash
+RESEND_API_KEY=
+RACIK_EMAIL_FROM="Racik <akun@domain-terverifikasi.id>"
+RACIK_PUBLIC_URL=https://domain-aplikasi-anda.id
+```
+
+Verifikasi domain pengirim di Resend, lalu jalankan ulang `supabase/schema.sql` agar tabel akun mendapat kolom token reset. Token mentah hanya dikirim melalui email; yang tersimpan di account store adalah hash, dengan masa berlaku 30 menit. Di lingkungan lokal tanpa konfigurasi email, tautan pemulihan dinonaktifkan dan form memberi tahu pengguna untuk menghubungi administrator.
+
 ## Struktur penting
 
 ```

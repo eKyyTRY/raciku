@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { securityJsonHeaders } from "@/lib/security/errors";
+import { getProductionReadinessStatus } from "@/lib/security/server-env";
+
+export async function GET() {
+  const readiness = getProductionReadinessStatus();
+  return NextResponse.json(
+    {
+      status: readiness.ready ? "ok" : "degraded",
+      timestamp: new Date().toISOString(),
+      strictProduction: readiness.strictProduction,
+      modes: readiness.modes,
+      checks: {
+        sessionSecretConfigured: readiness.sessionSecretConfigured,
+        supabaseConfigured: readiness.supabaseConfigured,
+        redisConfigured: readiness.redisConfigured,
+        geminiConfigured: readiness.geminiConfigured,
+        noPublicSecrets: readiness.publicSecretWarnings.length === 0,
+      },
+    },
+    {
+      status: readiness.ready ? 200 : 503,
+      headers: securityJsonHeaders(),
+    },
+  );
+}

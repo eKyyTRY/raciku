@@ -113,6 +113,15 @@ export default function LoginPage() {
         </button>
       </form>
 
+      <p className="mt-3 text-right text-[11px]">
+        <Link
+          href="/lupa-sandi"
+          className="font-semibold text-[#6b5a50] hover:text-brand-deep hover:underline"
+        >
+          Lupa kata sandi?
+        </Link>
+      </p>
+
       <p className="mt-4 text-center text-[12px] text-[#6b5a50]">
         Belum punya akun?{" "}
         <Link

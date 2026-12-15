@@ -1,5 +1,8 @@
 import { cookies } from "next/headers";
-import { getAccountByEmail } from "@/lib/security/account-store";
+import {
+  getAccountByEmail,
+  syncAccountStoreWithSupabase,
+} from "@/lib/security/account-store";
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
@@ -26,19 +29,19 @@ export async function getSession(): Promise<SessionUser | null> {
   const verified = verifySessionToken(raw);
   if (!verified) return null;
 
+  await syncAccountStoreWithSupabase();
   const liveAccount = getAccountByEmail(verified.email);
-  if (liveAccount) {
-    if (!liveAccount.active) return null;
-    return {
-      name: liveAccount.name,
-      email: liveAccount.email,
-      business: liveAccount.business,
-      plan: liveAccount.plan,
-      role: liveAccount.role,
-      workspaceKey: liveAccount.workspaceKey,
-      permissions: liveAccount.permissions,
-    };
+  if (!liveAccount || !liveAccount.active) {
+    return null;
   }
 
-  return verified;
+  return {
+    name: liveAccount.name,
+    email: liveAccount.email,
+    business: liveAccount.business,
+    plan: liveAccount.plan,
+    role: liveAccount.role,
+    workspaceKey: liveAccount.workspaceKey,
+    permissions: liveAccount.permissions,
+  };
 }

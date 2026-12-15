@@ -9,6 +9,7 @@ import {
   History,
   Minus,
   Plus,
+  Printer,
   ReceiptText,
   RotateCcw,
   Search,
@@ -20,6 +21,7 @@ import {
 import { marginPercent } from "@/lib/calc";
 import { calculateRecipeYieldUsage } from "@/lib/engines";
 import { useData } from "@/lib/store";
+import { printSaleReceipt } from "@/lib/receipt";
 import {
   cn,
   jakartaDateLabel,
@@ -340,6 +342,12 @@ export default function KasirPage() {
     setNotice("Transaksi dibatalkan. Stok & jurnal pembalik tercatat.");
   }
 
+  function handlePrintReceipt(sale: SaleRecord) {
+    if (!printSaleReceipt(sale, settings.name)) {
+      setError("Jendela cetak diblokir browser. Izinkan pop-up untuk mencetak struk.");
+    }
+  }
+
   function canVoidSale(sale: SaleRecord): { allowed: boolean; reason?: string } {
     if (sale.status === "voided" || sale.voidedAt) {
       return { allowed: false, reason: "Sudah dibatalkan" };
@@ -568,6 +576,14 @@ export default function KasirPage() {
                     Masuk antrean offline — tersinkron saat online.
                   </p>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => handlePrintReceipt(lastSale)}
+                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-white px-5 text-[11px] font-bold text-ink transition hover:bg-brand-tint"
+                >
+                  <Printer size={14} />
+                  Cetak struk / Simpan PDF
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -957,32 +973,38 @@ export default function KasirPage() {
                           .join(", ")}
                       </p>
 
-                      {!voided ? (
-                        <div className="mt-2.5 flex justify-end">
-                          {check.allowed ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Batalkan (Void) transaksi ${rupiah(sale.total)}? Stok bahan & jurnal akan dikembalikan.`,
-                                  )
-                                ) {
-                                  handleVoidSale(sale.id);
-                                }
-                              }}
-                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"
-                            >
-                              <RotateCcw size={13} />
-                              Void Transaksi
-                            </button>
-                          ) : (
-                            <span className="text-[10px] font-medium text-[#9b897d]">
-                              {check.reason}
-                            </span>
-                          )}
-                        </div>
-                      ) : null}
+                      <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handlePrintReceipt(sale)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                        >
+                          <Printer size={13} />
+                          Cetak Struk
+                        </button>
+                        {!voided && check.allowed ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Batalkan (Void) transaksi ${rupiah(sale.total)}? Stok bahan & jurnal akan dikembalikan.`,
+                                )
+                              ) {
+                                handleVoidSale(sale.id);
+                              }
+                            }}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"
+                          >
+                            <RotateCcw size={13} />
+                            Void Transaksi
+                          </button>
+                        ) : !voided ? (
+                          <span className="text-[10px] font-medium text-[#9b897d]">
+                            {check.reason}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   );
                 })

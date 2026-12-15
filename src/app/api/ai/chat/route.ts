@@ -3,13 +3,17 @@ import {
   executeTool,
   localFallbackAnswer,
   resolvePeriodRange,
+  sanitizeToolDataForCashier,
   TOOL_DECLARATIONS,
   type AiChatResponse,
   type AiRawToolResult,
   type ChatHistoryMessage,
 } from "@/lib/ai/tools";
 import { migrateToStoreSnapshot } from "@/lib/repository";
-import { getAccountByEmail } from "@/lib/security/account-store";
+import {
+  getAccountByEmail,
+  syncAccountStoreWithSupabase,
+} from "@/lib/security/account-store";
 import {
   compactSnapshotForAi,
   detectAiAbuse,
@@ -27,8 +31,8 @@ import {
   CASHIER_FORBIDDEN_AI_RE,
 } from "@/lib/security/rbac";
 import {
-  chargeAiOutputTokens,
-  checkAiRateAndQuota,
+  chargeAiOutputTokensDistributed,
+  checkAiRateAndQuotaDistributed,
   rateLimitHeaders,
   resolveClientKey,
 } from "@/lib/security/rate-limit";
@@ -262,7 +266,13 @@ async function runGeminiWithTools(
       const fnArgs = isPlainObject(callPart.functionCall?.args)
         ? callPart.functionCall.args
         : {};
-      const toolResult = executeTool(fnName, fnArgs, snapshot);
+      const rawToolResult = executeTool(fnName, fnArgs, snapshot);
+      const toolResult = isCashierOperational
+        ? {
+            ...rawToolResult,
+            data: sanitizeToolDataForCashier(fnName, rawToolResult.data),
+          }
+        : rawToolResult;
 
       if (!toolsUsed.includes(fnName)) {
         toolsUsed.push(fnName);
@@ -336,8 +346,18 @@ export async function POST(request: Request) {
 
     let isCashierOperational = false;
     if (sessionCheck.user) {
+      await syncAccountStoreWithSupabase();
       const liveAccount = getAccountByEmail(sessionCheck.user.email);
-      if (liveAccount && !liveAccount.active) {
+      if (!liveAccount) {
+        return NextResponse.json(
+          safeErrorPayload(
+            "Akun Anda sudah tidak terdaftar atau telah dihapus oleh Admin toko.",
+            "ACCOUNT_REVOKED",
+          ),
+          { status: 401, headers: securityJsonHeaders() },
+        );
+      }
+      if (!liveAccount.active) {
         return NextResponse.json(
           safeErrorPayload(
             "Akun Anda telah dinonaktifkan oleh Admin toko.",
@@ -346,9 +366,8 @@ export async function POST(request: Request) {
           { status: 401, headers: securityJsonHeaders() },
         );
       }
-      const effectiveRole = liveAccount?.role ?? sessionCheck.user.role;
-      const effectivePerms =
-        liveAccount?.permissions ?? sessionCheck.user.permissions;
+      const effectiveRole = liveAccount.role;
+      const effectivePerms = liveAccount.permissions;
 
       if (effectiveRole === "cashier") {
         if (!effectivePerms.useAiOperational) {
@@ -450,13 +469,38 @@ export async function POST(request: Request) {
       );
     }
     const cleanHistory = sanitizeHistory(parsedBody.history);
+    for (const msg of cleanHistory) {
+      const historyAbuse = detectAiAbuse(msg.content);
+      if (historyAbuse.abusive) {
+        return NextResponse.json(
+          safeErrorPayload(
+            historyAbuse.message ?? "Riwayat percakapan memuat pola yang tidak diizinkan.",
+            historyAbuse.code ?? "ABUSIVE_REQUEST",
+          ),
+          { status: 400, headers: securityJsonHeaders() },
+        );
+      }
+      if (
+        isCashierOperational &&
+        msg.role === "user" &&
+        CASHIER_FORBIDDEN_AI_RE.test(msg.content)
+      ) {
+        return NextResponse.json(
+          safeErrorPayload(
+            "Data Laba Rugi, Neraca SAK EMKM, HPP/margin, dan arus kas dikunci khusus untuk akun Admin / Pemilik. Akun Kasir hanya dapat menanyakan status sisa stok bahan dan jam ramai operasional.",
+            "FORBIDDEN_FINANCIAL_SCOPE",
+          ),
+          { status: 403, headers: securityJsonHeaders() },
+        );
+      }
+    }
     const estimatedInputTokens =
       estimateTokens(cleanQuestion) +
       estimateTokens(JSON.stringify(cleanHistory)) +
       250;
 
     const clientKey = resolveClientKey(request, sessionCheck.user?.email);
-    const rl = checkAiRateAndQuota(clientKey, estimatedInputTokens);
+    const rl = await checkAiRateAndQuotaDistributed(clientKey, estimatedInputTokens);
     if (!rl.allowed) {
       const msg =
         rl.reason === "daily_tokens"
@@ -503,7 +547,10 @@ export async function POST(request: Request) {
           isCashierOperational,
         );
         if (geminiResult) {
-          chargeAiOutputTokens(clientKey, estimateTokens(geminiResult.answer));
+          await chargeAiOutputTokensDistributed(
+            clientKey,
+            estimateTokens(geminiResult.answer),
+          );
           return NextResponse.json(geminiResult, {
             headers: securityJsonHeaders(rateLimitHeaders(rl)),
           });
@@ -517,8 +564,9 @@ export async function POST(request: Request) {
       cleanQuestion,
       safeSnapshot,
       cleanHistory,
+      { cashierOperational: isCashierOperational },
     );
-    chargeAiOutputTokens(clientKey, estimateTokens(fallback.answer));
+    await chargeAiOutputTokensDistributed(clientKey, estimateTokens(fallback.answer));
     return NextResponse.json(fallback, {
       headers: securityJsonHeaders(rateLimitHeaders(rl)),
     });

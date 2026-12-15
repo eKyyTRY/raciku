@@ -540,3 +540,37 @@ select
   sum(cogs_total)                                     as hpp
 from sale_totals
 group by business_id, day;
+
+-- ------------------------------------------------------------
+-- Server-only account & workspace sync tables (accessed strictly via service_role)
+-- ------------------------------------------------------------
+create table if not exists racik_accounts (
+  id               text primary key,
+  email            text not null unique,
+  name             text not null,
+  password_hash    text not null,
+  business         text not null,
+  workspace_key    text not null,
+  role             text not null check (role in ('owner', 'cashier')),
+  plan             text not null default 'Gratis',
+  permissions      jsonb not null default '{}'::jsonb,
+  active           boolean not null default true,
+  is_primary_owner boolean not null default false,
+  password_reset_token_hash text,
+  password_reset_expires_at timestamptz,
+  created_at       timestamptz not null default now()
+);
+
+alter table racik_accounts
+  add column if not exists password_reset_token_hash text,
+  add column if not exists password_reset_expires_at timestamptz;
+
+create index if not exists racik_accounts_workspace_idx
+  on racik_accounts (workspace_key);
+
+create table if not exists racik_workspaces (
+  workspace_key text primary key,
+  snapshot      jsonb not null,
+  updated_at    timestamptz not null default now(),
+  updated_by    text not null
+);

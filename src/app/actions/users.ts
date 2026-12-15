@@ -4,10 +4,13 @@ import {
   createWorkspaceStaffAccount,
   deleteWorkspaceStaffAccount,
   listWorkspaceAccounts,
+  persistAccountToSupabase,
+  removeAccountFromSupabase,
+  syncAccountStoreWithSupabase,
   updateWorkspaceStaffAccount,
   type PublicAccount,
 } from "@/lib/security/account-store";
-import { checkAuthRateLimit } from "@/lib/security/rate-limit";
+import { checkAuthRateLimitDistributed } from "@/lib/security/rate-limit";
 import { getSession } from "@/lib/session";
 import type { StaffPermissions, UserRole } from "@/types/racik";
 
@@ -26,6 +29,7 @@ export async function listUsersAction(): Promise<UsersActionResult<PublicAccount
       error: "Daftar seluruh akun pengguna hanya dapat diakses oleh Admin / Pemilik.",
     };
   }
+  await syncAccountStoreWithSupabase();
   const accounts = listWorkspaceAccounts(session.workspaceKey);
   return { ok: true, data: accounts };
 }
@@ -45,7 +49,7 @@ export async function createStaffAction(input: {
     };
   }
 
-  const rl = checkAuthRateLimit(`staff-create:${session.email}`, 20);
+  const rl = await checkAuthRateLimitDistributed(`staff-create:${session.email}`, 20);
   if (!rl.allowed) {
     return {
       ok: false,
@@ -53,10 +57,12 @@ export async function createStaffAction(input: {
     };
   }
 
+  await syncAccountStoreWithSupabase(true);
   const res = createWorkspaceStaffAccount(session, input);
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
+  await persistAccountToSupabase(res.account.email);
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }
@@ -77,6 +83,15 @@ export async function updateStaffAction(input: {
     };
   }
 
+  const rl = await checkAuthRateLimitDistributed(`staff-update:${session.email}`, 30);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      error: "Terlalu banyak perubahan akun dalam waktu singkat. Coba lagi sebentar.",
+    };
+  }
+
+  await syncAccountStoreWithSupabase(true);
   const res = updateWorkspaceStaffAccount(session, input.targetEmail, {
     name: input.name,
     role: input.role,
@@ -87,6 +102,7 @@ export async function updateStaffAction(input: {
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
+  await persistAccountToSupabase(res.account.email);
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }
@@ -102,10 +118,20 @@ export async function deleteStaffAction(
     };
   }
 
+  const rl = await checkAuthRateLimitDistributed(`staff-delete:${session.email}`, 15);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      error: "Terlalu banyak penghapusan akun dalam waktu singkat. Coba lagi sebentar.",
+    };
+  }
+
+  await syncAccountStoreWithSupabase(true);
   const res = deleteWorkspaceStaffAccount(session, targetEmail);
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
+  await removeAccountFromSupabase(targetEmail);
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }

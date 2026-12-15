@@ -1496,11 +1496,72 @@ function extractHorizonDays(question: string): 7 | 14 | 30 {
   return 14;
 }
 
+export function sanitizeToolDataForCashier(
+  toolName: string,
+  data: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const obj = data;
+
+  if (toolName === "get_sales") {
+    const rawSummary = (obj.summary as Record<string, unknown> | undefined) ?? {};
+    const rawBreakdown = Array.isArray(obj.breakdown)
+      ? (obj.breakdown as Array<Record<string, unknown>>)
+      : [];
+    return {
+      groupBy: obj.groupBy,
+      summary: {
+        txCount: Number(rawSummary.txCount ?? 0),
+        totalUnits: Number(rawSummary.totalUnits ?? 0),
+      },
+      breakdown: rawBreakdown.map((b) => ({
+        key: b.key,
+        transactions: Number(b.transactions ?? 0),
+        units: Number(b.units ?? 0),
+      })),
+    };
+  }
+
+  if (toolName === "get_stock_status") {
+    const stripItem = (item: Record<string, unknown>) => ({
+      id: item.id,
+      name: item.name,
+      currentStock: item.currentStock,
+      usageUnit: item.usageUnit,
+      purchaseUnit: item.purchaseUnit,
+      conversionFactor: item.conversionFactor,
+      minStock: item.minStock,
+      reorderPoint: item.reorderPoint,
+      daysLeft: item.daysLeft,
+      status: item.status,
+      needsVerification: item.needsVerification,
+      suggestedPurchasePacks: item.suggestedPurchasePacks,
+    });
+    const rawCritical = Array.isArray(obj.criticalOrLow)
+      ? (obj.criticalOrLow as Array<Record<string, unknown>>)
+      : [];
+    const rawItems = Array.isArray(obj.items)
+      ? (obj.items as Array<Record<string, unknown>>)
+      : [];
+    return {
+      totalIngredients: obj.totalIngredients,
+      criticalCount: obj.criticalCount,
+      negativeStockCount: obj.negativeStockCount,
+      openVerificationsCount: obj.openVerificationsCount,
+      criticalOrLow: rawCritical.map(stripItem),
+      items: rawItems.map(stripItem),
+    };
+  }
+
+  return undefined;
+}
+
 function computeLocalFallbackAnswer(
   question: string,
   snapshot: StoreSnapshot,
   history: ChatHistoryMessage[] | undefined,
   onToolResult: (result: ToolExecutionResult) => void,
+  cashierOperational = false,
 ): AiChatResponse {
   const lower = question.trim().toLowerCase();
   const { periodLabel } = resolvePeriodRange(snapshot, "30d");
@@ -1510,7 +1571,13 @@ function computeLocalFallbackAnswer(
   const call = (tool: string, args: Record<string, unknown> = {}) => {
     if (!toolsUsed.includes(tool)) toolsUsed.push(tool);
     if (tool === "lookup_market_price") externalReferencesUsed = true;
-    const result = executeTool(tool, args, snapshot);
+    const rawResult = executeTool(tool, args, snapshot);
+    const result: ToolExecutionResult = cashierOperational
+      ? {
+          ...rawResult,
+          data: sanitizeToolDataForCashier(tool, rawResult.data),
+        }
+      : rawResult;
     onToolResult(result);
     return result;
   };
@@ -1560,6 +1627,95 @@ function computeLocalFallbackAnswer(
   const activeSales = snapshot.sales.filter(
     (s) => s.status !== "voided" && !s.voidedAt,
   );
+
+  // Strict operational-only branch for Cashier accounts (never calls financial/profit/margin/valuation tools)
+  if (cashierOperational) {
+    if (/(jam|ramai|sepi|channel|ojol|dine in|take away|pembayaran|qris|puncak)/.test(lower)) {
+      if (activeSales.length === 0) {
+        return insufficientChecklist(
+          [
+            "Catat minimal 1 transaksi penjualan di Kasir",
+            "Catat transaksi di beberapa jam berbeda agar pola jam ramai terlihat",
+          ],
+          periodLabel,
+        );
+      }
+
+      const groupBy = /(channel|ojol|dine|take)/.test(lower)
+        ? "channel"
+        : /(pembayaran|qris|tunai|kartu)/.test(lower)
+          ? "payment"
+          : "hour";
+      const salesRes = call("get_sales", { range: "30d", group_by: groupBy });
+      const d = salesRes.data as Record<string, unknown>;
+      const summary = d.summary as Record<string, number>;
+      const breakdown = (d.breakdown as Array<Record<string, unknown>>) ?? [];
+
+      if (groupBy === "hour" && breakdown.length > 0) {
+        const peak = breakdown[0];
+        const second = breakdown[1];
+        const quiet = breakdown[breakdown.length - 1];
+        return {
+          answer: `Pola jam operasional toko (${summary.txCount} transaksi, ${summary.totalUnits} porsi):\n\n• Jam paling ramai: ${peak.key} (${peak.units} porsi, ${peak.transactions} transaksi).\n${
+            second
+              ? `• Puncak kedua: ${second.key} (${second.units} porsi, ${second.transactions} transaksi).\n`
+              : ""
+          }${
+            quiet
+              ? `• Jam paling lengang: ${quiet.key} (${quiet.units} porsi).`
+              : ""
+          }\n\nSaran operasional: Siapkan bahan siap saji dan kemasan 30 menit sebelum jam puncak (${peak.key}) agar antrean tetap cepat.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir (${toolsUsed.join(", ")})`,
+          mode: "local-fallback",
+          toolsUsed,
+          externalReferencesUsed: false,
+          periodLabel: salesRes.periodLabel,
+        };
+      }
+
+      const rowsText = breakdown
+        .map((b) => `• ${b.key}: ${b.transactions} transaksi (${b.units} porsi).`)
+        .join("\n");
+      return {
+        answer: `Rekap volume operasional per ${groupBy === "channel" ? "channel" : "metode bayar"}:\n\n${rowsText}\n\n• Total: ${summary.txCount} transaksi (${summary.totalUnits} porsi).\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir (${toolsUsed.join(", ")})`,
+        mode: "local-fallback",
+        toolsUsed,
+        externalReferencesUsed: false,
+        periodLabel: salesRes.periodLabel,
+      };
+    }
+
+    const stockRes = call("get_stock_status");
+    const sd = stockRes.data as Record<string, unknown>;
+    const critical = (sd.criticalOrLow as Array<Record<string, unknown>>) ?? [];
+    const lines = critical
+      .slice(0, 6)
+      .map(
+        (item) =>
+          `• ${item.name}: sisa ${item.currentStock} ${item.usageUnit} (${item.status}${
+            item.daysLeft !== null && item.daysLeft !== undefined
+              ? `, estimasi ${item.daysLeft} hari`
+              : ""
+          })${Number(item.suggestedPurchasePacks) > 0 ? ` — perlu cek restock ~${item.suggestedPurchasePacks} ${item.purchaseUnit}` : ""}.`,
+      )
+      .join("\n");
+
+    const stockBody =
+      critical.length > 0
+        ? `Bahan baku yang perlu diperhatikan (${critical.length} item):\n${lines}`
+        : `Semua ${sd.totalIngredients} bahan baku saat ini berstatus aman.`;
+
+    return {
+      answer: `Ringkasan operasional shift ${snapshot.settings.name} (Mode Kasir):\n\n${stockBody}${
+        Number(sd.openVerificationsCount) > 0
+          ? `\n• Antrean verifikasi stok minus terbuka: ${sd.openVerificationsCount} item (koordinasikan dengan Admin untuk input nota/opname).`
+          : ""
+      }\n\nAnda dapat menanyakan status sisa stok bahan baku atau jam ramai operasional.\n\nPeriode: ${stockRes.periodLabel}\nSumber: kartu stok operasional (${toolsUsed.join(", ")})`,
+      mode: "local-fallback",
+      toolsUsed,
+      externalReferencesUsed: false,
+      periodLabel: stockRes.periodLabel,
+    };
+  }
 
   // 1. Forecast / cash crunch / Prive limit / safe restock budget
   if (
@@ -2049,6 +2205,7 @@ export function localFallbackAnswer(
   question: string,
   snapshot: StoreSnapshot,
   history?: ChatHistoryMessage[],
+  options?: { cashierOperational?: boolean },
 ): AiChatResponse {
   const rawResults: AiRawToolResult[] = [];
   const response = computeLocalFallbackAnswer(
@@ -2063,6 +2220,7 @@ export function localFallbackAnswer(
         isExternalReference: result.isExternalReference,
       });
     },
+    Boolean(options?.cashierOperational),
   );
   return {
     ...response,

@@ -51,6 +51,7 @@ import {
 } from "@/lib/security/sanitize";
 import { onboardingSeedKey } from "@/lib/workspace";
 import type {
+  AccountActivity,
   BusinessContext,
   BusinessSettings,
   CashflowForecast,
@@ -179,6 +180,7 @@ function makeEmptySnapshot(identity: { name: string; business: string }): StoreS
     movements: [],
     journals: [],
     verifications: [],
+    activityLog: [],
     settings: {
       ...blankSettings,
       name: identity.business || blankSettings.name,
@@ -195,6 +197,23 @@ function makeId(prefix: string): string {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function createAccountActivity(
+  actorEmail: string,
+  action: AccountActivity["action"],
+  entityId: string,
+  occurredAt: string,
+  description: string,
+): AccountActivity {
+  return {
+    id: makeId("act"),
+    actorEmail,
+    action,
+    entityId,
+    occurredAt,
+    description,
+  };
 }
 
 function roundCost(value: number): number {
@@ -413,6 +432,7 @@ export function DataProvider({
 }) {
   const demo = user.plan === "Demo";
   const storeKey = user.workspaceKey || user.email;
+  const actorEmail = user.email.trim().toLowerCase();
   const sessionRole: UserRole = user.role === "cashier" ? "cashier" : "owner";
   const permissions = useMemo(
     () => normalizePermissions(sessionRole, user.permissions),
@@ -444,6 +464,24 @@ export function DataProvider({
     (async () => {
       const stored = await localStorageRepository.load(storeKey);
       if (!active) return;
+
+      if (!demo) {
+        const remote = await supabaseSyncAdapter.pull();
+        if (!active) return;
+        if (remote) {
+          const syncedRemote = {
+            ...remote,
+            ingredients: syncObservedDailyUsage(
+              remote.ingredients,
+              remote.movements,
+            ),
+          };
+          void localStorageRepository.save(storeKey, syncedRemote);
+          dispatch({ type: "hydrate", snapshot: syncedRemote, dirty: false });
+          return;
+        }
+      }
+
       if (stored) {
         const nextStored = stored.demo
           ? stored
@@ -480,10 +518,18 @@ export function DataProvider({
 
   useEffect(() => {
     if (!state.hydrated || !state.dirty) return;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void localStorageRepository.save(storeKey, snapshotRef.current);
+      const snap = snapshotRef.current;
+      void localStorageRepository.save(storeKey, snap);
+      if (!snap.demo) {
+        void supabaseSyncAdapter.sync(storeKey, snap, controller.signal);
+      }
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [state.hydrated, state.dirty, state.snapshot, storeKey]);
 
   const forecast14 = useMemo(
@@ -565,6 +611,7 @@ export function DataProvider({
       const sale: SaleRecord = {
         id: saleId,
         occurredAt,
+        createdByEmail: actorEmail,
         items: deduction.itemSpecs,
         subtotal,
         discount,
@@ -579,6 +626,13 @@ export function DataProvider({
         idempotencyKey,
       };
 
+      const activity = createAccountActivity(
+        actorEmail,
+        "sale_created",
+        sale.id,
+        occurredAt,
+        `Penjualan ${sale.items.length} jenis menu · ${sale.total.toLocaleString("id-ID")}`,
+      );
       const journal = journalForSale(sale, deduction.cogsTotal);
       const offline = options?.offline ?? false;
 
@@ -598,7 +652,13 @@ export function DataProvider({
             return added > 0 ? { ...menu, sold: menu.sold + added } : menu;
           });
 
-          const nextMovements = [...deduction.newMovements, ...prev.movements];
+          const nextMovements = [
+            ...deduction.newMovements.map((movement) => ({
+              ...movement,
+              createdByEmail: actorEmail,
+            })),
+            ...prev.movements,
+          ];
           const syncedIngredients = syncObservedDailyUsage(
             deduction.ingredients,
             nextMovements,
@@ -612,6 +672,7 @@ export function DataProvider({
             movements: nextMovements,
             verifications: [...deduction.newVerifications, ...prev.verifications],
             journals: [journal, ...prev.journals],
+            activityLog: [activity, ...(prev.activityLog ?? [])],
             offlineQueue: offline
               ? [...prev.offlineQueue, sale.id]
               : prev.offlineQueue,
@@ -631,7 +692,7 @@ export function DataProvider({
 
       return { ok: true, sale };
     },
-    [storeKey, sessionRole, permissions.posCheckout],
+    [storeKey, sessionRole, permissions.posCheckout, actorEmail],
   );
 
   const voidSale = useCallback(
@@ -676,7 +737,15 @@ export function DataProvider({
         ...sale,
         status: "voided",
         voidedAt: occurredAt,
+        voidedByEmail: actorEmail,
       };
+      const activity = createAccountActivity(
+        actorEmail,
+        "sale_voided",
+        sale.id,
+        occurredAt,
+        `Void penjualan ${sale.total.toLocaleString("id-ID")}`,
+      );
       const voidJournal = journalForVoid(voidedSale, restored.restoredValue);
 
       dispatch({
@@ -697,7 +766,13 @@ export function DataProvider({
               : menu;
           });
 
-          const nextMovements = [...restored.newMovements, ...prev.movements];
+          const nextMovements = [
+            ...restored.newMovements.map((movement) => ({
+              ...movement,
+              createdByEmail: actorEmail,
+            })),
+            ...prev.movements,
+          ];
           const syncedIngredients = syncObservedDailyUsage(
             restored.ingredients,
             nextMovements,
@@ -713,6 +788,7 @@ export function DataProvider({
               entry.id === sale.id ? voidedSale : entry,
             ),
             journals: [voidJournal, ...prev.journals],
+            activityLog: [activity, ...(prev.activityLog ?? [])],
             offlineQueue: prev.offlineQueue.filter((qId) => qId !== sale.id),
           };
 
@@ -730,7 +806,7 @@ export function DataProvider({
 
       return { ok: true, sale: voidedSale };
     },
-    [storeKey, sessionRole, permissions.posVoidRecent],
+    [storeKey, sessionRole, permissions.posVoidRecent, actorEmail],
   );
 
   const recordPurchase = useCallback(
@@ -777,8 +853,23 @@ export function DataProvider({
         };
       }
 
+      const recordedPurchase: PurchaseRecord = {
+        ...result.purchase,
+        createdByEmail: actorEmail,
+      };
+      const recordedMovement: StockMovement = {
+        ...result.movement,
+        createdByEmail: actorEmail,
+      };
+      const activity = createAccountActivity(
+        actorEmail,
+        "purchase_recorded",
+        recordedPurchase.id,
+        occurredAt,
+        `Belanja stok ${ing.name} · ${recordedPurchase.qtyPurchase} ${ing.purchaseUnit}`,
+      );
       const journal = journalForPurchase(
-        result.purchase,
+        recordedPurchase,
         result.persediaanDebit,
         result.priceVariance,
       );
@@ -792,10 +883,11 @@ export function DataProvider({
           return refreshAllRecipesAndMenus({
             ...prev,
             ingredients: nextIngredients,
-            purchases: [result.purchase, ...prev.purchases],
-            movements: [result.movement, ...prev.movements],
+            purchases: [recordedPurchase, ...prev.purchases],
+            movements: [recordedMovement, ...prev.movements],
             verifications: result.verifications,
             journals: [journal, ...prev.journals],
+            activityLog: [activity, ...(prev.activityLog ?? [])],
           });
         },
       });
@@ -803,12 +895,12 @@ export function DataProvider({
       return {
         ok: true,
         data: {
-          purchase: result.purchase,
+          purchase: recordedPurchase,
           priceVariance: result.priceVariance,
         },
       };
     },
-    [sessionRole, permissions.recordStockPurchase],
+    [sessionRole, permissions.recordStockPurchase, actorEmail],
   );
 
   const settlePayable = useCallback(
@@ -946,6 +1038,18 @@ export function DataProvider({
         };
       }
 
+      const recordedMovement: StockMovement = {
+        ...result.movement,
+        createdByEmail: actorEmail,
+      };
+      const activity = createAccountActivity(
+        actorEmail,
+        "stock_opname",
+        opnameId,
+        occurredAt,
+        `Opname fisik ${ing.name} · ${countedQty} ${ing.usageUnit}`,
+      );
+
       const journal =
         result.persediaanDelta !== 0
           ? journalForOpname(
@@ -965,9 +1069,10 @@ export function DataProvider({
             ingredients: prev.ingredients.map((item) =>
               item.id === result.ingredient.id ? result.ingredient : item,
             ),
-            movements: [result.movement, ...prev.movements],
+            movements: [recordedMovement, ...prev.movements],
             verifications: result.verifications,
             journals: journal ? [journal, ...prev.journals] : prev.journals,
+            activityLog: [activity, ...(prev.activityLog ?? [])],
           }),
       });
 
@@ -979,7 +1084,7 @@ export function DataProvider({
         },
       };
     },
-    [sessionRole, permissions.recordStockOpnameAndWaste],
+    [sessionRole, permissions.recordStockOpnameAndWaste, actorEmail],
   );
 
   const recordWaste = useCallback(
@@ -1018,6 +1123,18 @@ export function DataProvider({
         };
       }
 
+      const recordedMovement: StockMovement = {
+        ...result.movement,
+        createdByEmail: actorEmail,
+      };
+      const activity = createAccountActivity(
+        actorEmail,
+        "stock_waste",
+        wasteId,
+        occurredAt,
+        `Catat bahan rusak ${ing.name} · ${qtyUsage} ${ing.usageUnit}`,
+      );
+
       const journal =
         result.wasteValue > 0
           ? journalForWaste(ing.name, result.wasteValue, occurredAt, wasteId)
@@ -1031,14 +1148,15 @@ export function DataProvider({
             ingredients: prev.ingredients.map((item) =>
               item.id === result.ingredient.id ? result.ingredient : item,
             ),
-            movements: [result.movement, ...prev.movements],
+            movements: [recordedMovement, ...prev.movements],
             journals: journal ? [journal, ...prev.journals] : prev.journals,
+            activityLog: [activity, ...(prev.activityLog ?? [])],
           }),
       });
 
       return { ok: true, data: { wasteValue: result.wasteValue } };
     },
-    [sessionRole, permissions.recordStockOpnameAndWaste],
+    [sessionRole, permissions.recordStockOpnameAndWaste, actorEmail],
   );
 
   const addExpense = useCallback(

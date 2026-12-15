@@ -489,6 +489,10 @@ export function sanitizePurchaseRecord(raw: unknown): PurchaseRecord | null {
       typeof raw.note === "string"
         ? cleanSingleLineText(raw.note, 200)
         : undefined,
+    createdByEmail:
+      typeof raw.createdByEmail === "string"
+        ? cleanSingleLineText(raw.createdByEmail, 120).toLowerCase()
+        : undefined,
   };
 }
 

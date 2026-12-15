@@ -279,11 +279,11 @@ create policy purchases_delete on purchases
   for delete using (is_owner(business_id));
 
 -- ------------------------------------------------------------
--- expenses
+-- expenses (owner only: data biaya operasional sensitif)
 -- ------------------------------------------------------------
 drop policy if exists expenses_select on expenses;
 create policy expenses_select on expenses
-  for select using (is_member(business_id));
+  for select using (is_owner(business_id));
 
 drop policy if exists expenses_insert on expenses;
 create policy expenses_insert on expenses
@@ -298,11 +298,11 @@ create policy expenses_delete on expenses
   for delete using (is_owner(business_id));
 
 -- ------------------------------------------------------------
--- recurring_expenses
+-- recurring_expenses (owner only: gaji/sewa/biaya rutin)
 -- ------------------------------------------------------------
 drop policy if exists recurring_expenses_select on recurring_expenses;
 create policy recurring_expenses_select on recurring_expenses
-  for select using (is_member(business_id));
+  for select using (is_owner(business_id));
 
 drop policy if exists recurring_expenses_insert on recurring_expenses;
 create policy recurring_expenses_insert on recurring_expenses
@@ -317,11 +317,11 @@ create policy recurring_expenses_delete on recurring_expenses
   for delete using (is_owner(business_id));
 
 -- ------------------------------------------------------------
--- owner_transactions
+-- owner_transactions (owner only: modal & prive)
 -- ------------------------------------------------------------
 drop policy if exists owner_transactions_select on owner_transactions;
 create policy owner_transactions_select on owner_transactions
-  for select using (is_member(business_id));
+  for select using (is_owner(business_id));
 
 drop policy if exists owner_transactions_insert on owner_transactions;
 create policy owner_transactions_insert on owner_transactions
@@ -355,11 +355,11 @@ create policy stock_verifications_delete on stock_verifications
   for delete using (is_owner(business_id));
 
 -- ------------------------------------------------------------
--- journal_entries / journal_lines (append-only: hanya SELECT + INSERT)
+-- journal_entries / journal_lines (append-only: baca khusus owner, insert oleh anggota saat POS/stok)
 -- ------------------------------------------------------------
 drop policy if exists journal_entries_select on journal_entries;
 create policy journal_entries_select on journal_entries
-  for select using (is_member(business_id));
+  for select using (is_owner(business_id));
 
 drop policy if exists journal_entries_insert on journal_entries;
 create policy journal_entries_insert on journal_entries
@@ -367,7 +367,7 @@ create policy journal_entries_insert on journal_entries
 
 drop policy if exists journal_lines_select on journal_lines;
 create policy journal_lines_select on journal_lines
-  for select using (is_member(journal_business(journal_entry_id)));
+  for select using (is_owner(journal_business(journal_entry_id)));
 
 drop policy if exists journal_lines_insert on journal_lines;
 create policy journal_lines_insert on journal_lines
@@ -401,3 +401,9 @@ create policy ai_messages_delete on ai_messages
 -- ------------------------------------------------------------
 grant select on menu_hpp to authenticated;
 grant select on daily_sales to authenticated;
+
+-- ------------------------------------------------------------
+-- Server-only tables: RLS enabled with zero anon/authenticated policies (default deny; service_role only)
+-- ------------------------------------------------------------
+alter table racik_accounts   enable row level security;
+alter table racik_workspaces enable row level security;

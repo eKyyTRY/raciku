@@ -19,6 +19,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { resolvePeriodRange } from "@/lib/ai/tools";
+import { ChangePasswordForm } from "@/components/change-password-form";
 import { localStorageRepository } from "@/lib/repository";
 import { useData } from "@/lib/store";
 import { cn, jakartaDateKey, rupiah } from "@/lib/utils";
@@ -516,6 +517,8 @@ function PengaturanInner({
                   </div>
                 </div>
               </div>
+
+              <ChangePasswordForm demo={demo} />
 
               <div className="card p-5">
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">

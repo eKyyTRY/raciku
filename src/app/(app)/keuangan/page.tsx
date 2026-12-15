@@ -50,6 +50,7 @@ import type { Expense, OwnerTransaction, RecurringExpense } from "@/types/racik"
 
 type PeriodFilter = "7d" | "30d" | "month" | "all";
 type FinanceTab = "laba_rugi" | "arus_kas" | "neraca" | "prediksi" | "audit";
+type AuditSubTab = "jurnal" | "kartu_stok" | "aktivitas";
 type ActionModal = "expense" | "payables" | "owner_tx" | "recurring" | null;
 
 const OPEX_COLORS = [
@@ -800,9 +801,7 @@ export default function KeuanganPage() {
   const [period, setPeriod] = useState<PeriodFilter>("30d");
   const [tab, setTab] = useState<FinanceTab>("laba_rugi");
   const [horizon, setHorizon] = useState<7 | 14 | 30>(14);
-  const [auditSubTab, setAuditSubTab] = useState<"jurnal" | "kartu_stok">(
-    "jurnal",
-  );
+  const [auditSubTab, setAuditSubTab] = useState<AuditSubTab>("jurnal");
   const [modal, setModal] = useState<ActionModal>(null);
   const [notice, setNotice] = useState("");
 
@@ -1844,7 +1843,7 @@ export default function KeuanganPage() {
               </h2>
               <p className="mt-0.5 text-[10.5px] text-muted">
                 Audit lengkap setiap jurnal double-entry (Debit = Kredit) dan
-                mutasi persediaan Moving Weighted Average.
+                mutasi persediaan Moving Weighted Average, termasuk aktivitas akun.
               </p>
             </div>
             <div className="flex gap-1.5 rounded-full border border-line bg-brand-tint/40 p-1">
@@ -1873,6 +1872,19 @@ export default function KeuanganPage() {
               >
                 <Receipt size={13} />
                 Kartu Stok ({stockMovements.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditSubTab("aktivitas")}
+                className={cn(
+                  "flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold transition",
+                  auditSubTab === "aktivitas"
+                    ? "bg-brand-deep text-white"
+                    : "text-[#6b5a50]",
+                )}
+              >
+                <ShieldAlert size={13} />
+                Aktivitas ({snapshot.activityLog?.length ?? 0})
               </button>
             </div>
           </div>
@@ -1951,7 +1963,7 @@ export default function KeuanganPage() {
                 </p>
               ) : null}
             </div>
-          ) : (
+          ) : auditSubTab === "kartu_stok" ? (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-[11px]">
                 <thead>
@@ -2018,6 +2030,65 @@ export default function KeuanganPage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              {(snapshot.activityLog ?? []).length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[11px] text-muted">
+                  Aktivitas per akun akan tercatat mulai dari transaksi berikutnya.
+                </p>
+              ) : (
+                <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-[11px]">
+                  <thead>
+                    <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                      <th className="border-b border-line pb-2">Waktu</th>
+                      <th className="border-b border-line pb-2">Akun</th>
+                      <th className="border-b border-line pb-2">Aktivitas</th>
+                      <th className="border-b border-line pb-2">Keterangan</th>
+                      <th className="border-b border-line pb-2">ID transaksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(snapshot.activityLog ?? []).slice(0, 500).map((entry) => {
+                      const actionLabels: Record<
+                        typeof entry.action,
+                        string
+                      > = {
+                        sale_created: "Penjualan",
+                        sale_voided: "Void penjualan",
+                        purchase_recorded: "Belanja stok",
+                        stock_opname: "Opname stok",
+                        stock_waste: "Bahan rusak",
+                      };
+                      return (
+                        <tr key={entry.id}>
+                          <td className="border-b border-line/70 py-2.5 text-muted">
+                            {jakartaDateLabel(entry.occurredAt)}{" "}
+                            {jakartaTimeLabel(entry.occurredAt)}
+                          </td>
+                          <td className="border-b border-line/70 py-2.5 font-semibold text-ink">
+                            {entry.actorEmail || "Akun lama"}
+                          </td>
+                          <td className="border-b border-line/70 py-2.5 font-bold text-brand-deep">
+                            {actionLabels[entry.action]}
+                          </td>
+                          <td className="border-b border-line/70 py-2.5 text-[#6b5a50]">
+                            {entry.description}
+                          </td>
+                          <td className="border-b border-line/70 py-2.5 font-mono text-[9.5px] text-muted">
+                            {entry.entityId}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {(snapshot.activityLog?.length ?? 0) > 500 ? (
+                <p className="mt-3 text-center text-[10.5px] text-muted">
+                  Menampilkan 500 aktivitas terbaru.
+                </p>
+              ) : null}
             </div>
           )}
         </section>

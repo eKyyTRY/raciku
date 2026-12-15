@@ -20,6 +20,7 @@ import {
 import { legacyWorkspaceStorageKeys, workspaceStorageKey } from "@/lib/workspace";
 import type {
   BusinessSettings,
+  AccountActivity,
   Expense,
   Ingredient,
   JournalEntry,
@@ -226,6 +227,14 @@ function normalizeSale(
         : undefined,
     idempotencyKey:
       typeof raw.idempotencyKey === "string" ? raw.idempotencyKey : undefined,
+    createdByEmail:
+      typeof raw.createdByEmail === "string"
+        ? asString(raw.createdByEmail).trim().toLowerCase().slice(0, 120)
+        : undefined,
+    voidedByEmail:
+      typeof raw.voidedByEmail === "string"
+        ? asString(raw.voidedByEmail).trim().toLowerCase().slice(0, 120)
+        : undefined,
   };
 }
 
@@ -308,6 +317,10 @@ function normalizeMovement(raw: UnknownRecord): StockMovement {
     referenceId: typeof raw.referenceId === "string" ? raw.referenceId : undefined,
     occurredAt: asString(raw.occurredAt, new Date().toISOString()),
     note: asString(raw.note, ""),
+    createdByEmail:
+      typeof raw.createdByEmail === "string"
+        ? asString(raw.createdByEmail).trim().toLowerCase().slice(0, 120)
+        : undefined,
   };
 }
 
@@ -390,6 +403,40 @@ export function migrateToStoreSnapshot(
         .slice(0, MAX_IMPORT_ITEMS)
         .map(sanitizeVerificationItem)
         .filter((item): item is VerificationItem => item !== null)
+    : [];
+  const validActivityActions = new Set<AccountActivity["action"]>([
+    "sale_created",
+    "sale_voided",
+    "purchase_recorded",
+    "stock_opname",
+    "stock_waste",
+  ]);
+  const activityLog: AccountActivity[] = Array.isArray(raw.activityLog)
+    ? raw.activityLog
+        .slice(0, MAX_IMPORT_ITEMS)
+        .filter(
+          (item): item is UnknownRecord =>
+            isRecord(item) && !hasOwnForbiddenKey(item),
+        )
+        .flatMap((item) => {
+          const action = asString(item.action, "");
+          const actorEmail = asString(item.actorEmail, "")
+            .trim()
+            .toLowerCase()
+            .slice(0, 120);
+          const entityId = asString(item.entityId, "").slice(0, 120);
+          if (!validActivityActions.has(action as AccountActivity["action"])) {
+            return [];
+          }
+          return [{
+            id: asString(item.id, `act-${Math.random().toString(36).slice(2, 8)}`),
+            occurredAt: asString(item.occurredAt, new Date().toISOString()),
+            actorEmail,
+            action: action as AccountActivity["action"],
+            entityId,
+            description: asString(item.description, "Aktivitas akun").slice(0, 240),
+          }];
+        })
     : [];
 
   const isAlreadyV3 =
@@ -512,6 +559,7 @@ export function migrateToStoreSnapshot(
     movements,
     journals,
     verifications,
+    activityLog,
     settings: normalizeSettings(raw.settings),
     businessContext: sanitizeBusinessContext(raw.businessContext),
     offlineQueue: Array.isArray(raw.offlineQueue)
@@ -611,21 +659,16 @@ export interface PendingSyncMutation {
 }
 
 /**
- * Optional Supabase sync hook.
- * Remains a safe no-op until NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are configured.
+ * Server-mediated workspace sync adapter.
+ * Routes all reads/writes through `/api/workspace/snapshot` so credentials
+ * (`SUPABASE_SERVICE_ROLE_KEY`) remain strictly server-side and Admin + Cashier
+ * devices sharing a `workspaceKey` stay synchronized automatically.
  */
 export class SupabaseSyncAdapter {
-  private readonly url: string;
-  private readonly anonKey: string;
   private queue: PendingSyncMutation[] = [];
 
-  constructor() {
-    this.url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
-    this.anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
-  }
-
   isConfigured(): boolean {
-    return Boolean(this.url && this.anonKey);
+    return typeof window !== "undefined";
   }
 
   enqueue(mutation: PendingSyncMutation): void {
@@ -637,19 +680,63 @@ export class SupabaseSyncAdapter {
     return this.queue.length;
   }
 
+  async pull(): Promise<StoreSnapshot | null> {
+    if (typeof window === "undefined") return null;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return null;
+    try {
+      const res = await fetch("/api/workspace/snapshot", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { snapshot?: unknown };
+      if (!body.snapshot) return null;
+      return migrateToStoreSnapshot(body.snapshot);
+    } catch {
+      return null;
+    }
+  }
+
   async sync(
     userKey: string,
     snapshot: StoreSnapshot,
+    signal?: AbortSignal,
   ): Promise<{ synced: boolean; count: number; reason?: string }> {
     if (!this.isConfigured() || !userKey || !snapshot.settings) {
-      return { synced: false, count: 0, reason: "Supabase belum dikonfigurasi" };
+      return { synced: false, count: 0, reason: "Tidak berjalan di browser" };
+    }
+    if (snapshot.demo) {
+      return { synced: false, count: 0, reason: "Mode demo lokal" };
     }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       return { synced: false, count: this.queue.length, reason: "Sedang offline" };
     }
-    const flushed = this.queue.length;
-    this.queue = [];
-    return { synced: true, count: flushed };
+    try {
+      const res = await fetch("/api/workspace/snapshot", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ snapshot }),
+        signal,
+      });
+      if (!res.ok) {
+        return {
+          synced: false,
+          count: this.queue.length,
+          reason: `Server menolak sinkronisasi (${res.status})`,
+        };
+      }
+      const flushed = this.queue.length;
+      this.queue = [];
+      return { synced: true, count: flushed };
+    } catch {
+      return {
+        synced: false,
+        count: this.queue.length,
+        reason: "Gagal terhubung ke server sinkronisasi",
+      };
+    }
   }
 }
 

@@ -546,4 +546,139 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
     assert.equal(snap.ingredients.length, 0);
     assert.equal(snap.menus.length, 0);
   });
+
+  it("prevents Cashier AI fallback financial leakage, revokes deleted account sessions, and prevents login account enumeration", async () => {
+    const ownerAuth = authenticateAccount("ayu@racik.id", DEMO_OWNER_PASSWORD);
+    assert.equal(ownerAuth.ok, true);
+    if (!ownerAuth.ok) return;
+
+    // 1. Login error message must be identical for unknown email vs wrong password (anti-enumeration)
+    const unknownRes = authenticateAccount("tidak.ada@racik.id", "Sembarang#2026");
+    const wrongPassRes = authenticateAccount("ayu@racik.id", "SalahSandi#2026");
+    assert.equal(unknownRes.ok, false);
+    assert.equal(wrongPassRes.ok, false);
+    if (!unknownRes.ok && !wrongPassRes.ok) {
+      assert.equal(
+        unknownRes.error,
+        wrongPassRes.error,
+        "Unknown email and wrong password must return the same neutral error message",
+      );
+    }
+
+    // 2. Create a cashier with useAiOperational = true
+    const created = createWorkspaceStaffAccount(ownerAuth.account, {
+      name: "Bima Kasir",
+      email: "bima.kasir@racik.id",
+      password: "BimaPass#2026",
+      role: "cashier",
+      permissions: {
+        ...DEFAULT_CASHIER_PERMISSIONS,
+        useAiOperational: true,
+      },
+    });
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+    const bimaToken = encodeSession(created.account);
+
+    // 2a. Greeting ("Halo") must NOT leak Owner Laba bersih / Margin / Saldo kas / get_cashflow
+    const greetRes = await POST(
+      new Request("http://localhost:3000/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `${SESSION_COOKIE}=${bimaToken}`,
+        },
+        body: JSON.stringify({ question: "Halo", snapshot: demoSnapshot }),
+      }),
+    );
+    assert.equal(greetRes.status, 200);
+    const greetJson = (await greetRes.json()) as {
+      answer: string;
+      toolsUsed: string[];
+      rawResults?: Array<{ tool: string; data: unknown }>;
+    };
+    assert.equal(
+      greetJson.toolsUsed.includes("get_cashflow"),
+      false,
+      "Cashier greeting must never execute get_cashflow",
+    );
+    assert.equal(
+      /laba bersih|saldo kas|margin/i.test(greetJson.answer),
+      false,
+      "Cashier greeting must never leak net profit, margin, or cash balance",
+    );
+
+    // 2b. Paraphrased profit/valuation queries must be blocked for Cashier (403)
+    for (const q of [
+      "Menu apa yang paling untung bulan ini?",
+      "Berapa valuasi stok persediaan toko?",
+      "Simulasi harga susu naik 10%",
+    ]) {
+      const res = await POST(
+        new Request("http://localhost:3000/api/ai/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `${SESSION_COOKIE}=${bimaToken}`,
+          },
+          body: JSON.stringify({ question: q, snapshot: demoSnapshot }),
+        }),
+      );
+      assert.equal(
+        res.status,
+        403,
+        `Cashier must be blocked (403) for financial query: ${q}`,
+      );
+    }
+
+    // 2c. Operational peak-hour query succeeds (200) AND strips financial metrics from rawResults
+    const peakRes = await POST(
+      new Request("http://localhost:3000/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `${SESSION_COOKIE}=${bimaToken}`,
+        },
+        body: JSON.stringify({
+          question: "Jam berapa kedai paling ramai?",
+          snapshot: demoSnapshot,
+        }),
+      }),
+    );
+    assert.equal(peakRes.status, 200);
+    const peakText = await peakRes.text();
+    assert.equal(peakText.includes("totalCogs"), false, "Cashier rawResults must strip totalCogs");
+    assert.equal(
+      peakText.includes("totalGrossProfit"),
+      false,
+      "Cashier rawResults must strip totalGrossProfit",
+    );
+    assert.equal(peakText.includes("netRevenue"), false, "Cashier rawResults must strip netRevenue");
+
+    // 3. Deleting the Cashier account immediately revokes their existing signed session cookie
+    const deleted = deleteWorkspaceStaffAccount(
+      ownerAuth.account,
+      "bima.kasir@racik.id",
+    );
+    assert.equal(deleted.ok, true);
+
+    const revokedRes = await POST(
+      new Request("http://localhost:3000/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `${SESSION_COOKIE}=${bimaToken}`,
+        },
+        body: JSON.stringify({
+          question: "Bahan baku apa yang kritis hari ini?",
+          snapshot: demoSnapshot,
+        }),
+      }),
+    );
+    assert.equal(
+      revokedRes.status,
+      401,
+      "Deleted staff account cookie must be rejected immediately with 401",
+    );
+  });
 });

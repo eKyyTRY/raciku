@@ -72,6 +72,7 @@ export interface StockMovement {
   referenceId?: string;
   occurredAt: string;
   note: string;
+  createdByEmail?: string;
 }
 
 export interface RecipeLine {
@@ -133,6 +134,8 @@ export interface SaleRecord {
   voidedAt?: string;
   negativeStockTriggered?: boolean;
   idempotencyKey?: string;
+  createdByEmail?: string;
+  voidedByEmail?: string;
 }
 
 export interface PurchaseRecord {
@@ -152,6 +155,16 @@ export interface PurchaseRecord {
   reconciledNegativeQty: number;
   priceVariance: number;
   note?: string;
+  createdByEmail?: string;
+}
+
+export interface AccountActivity {
+  id: string;
+  occurredAt: string;
+  actorEmail: string;
+  action: "sale_created" | "sale_voided" | "purchase_recorded" | "stock_opname" | "stock_waste";
+  entityId: string;
+  description: string;
 }
 
 export interface Expense {
@@ -275,6 +288,7 @@ export interface StoreSnapshot {
   movements: StockMovement[];
   journals: JournalEntry[];
   verifications: VerificationItem[];
+  activityLog?: AccountActivity[];
   settings: BusinessSettings;
   businessContext?: BusinessContext | null;
   offlineQueue: string[];

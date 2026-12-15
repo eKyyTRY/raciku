@@ -204,4 +204,4 @@ export const CASHIER_ALLOWED_AI_TOOLS = new Set([
 ]);
 
 export const CASHIER_FORBIDDEN_AI_RE =
-  /\b(laba\s*bersih|laba\s*rugi|neraca|sak\s*emkm|arus\s*kas|prive|modal\s*pemilik|utang\s*supplier|margin|hpp|harga\s*pokok|prediksi\s*kas|forecast|gaji|sewa)\b/i;
+  /\b(laba\s*bersih|laba\s*rugi|laba|untung|rugi|profit|revenue|omzet|omset|neraca|sak\s*emkm|arus\s*kas|saldo\s*kas|kas\s*toko|prive|modal\s*pemilik|modal|utang|piutang|aset|ekuitas|jurnal|bep|margin|hpp|cogs|harga\s*pokok|valuasi|nilai\s*stok|nilai\s*persediaan|prediksi\s*kas|forecast|crunch|simulasi|rekomendasi\s*harga|harga\s*jual|harga\s*pasar|kompetitor|gaji|sewa|biaya|beban|opex|pengeluaran|mdr|komisi)\b/i;
