@@ -5,7 +5,7 @@
   --color-shell: #fdfaf8;
   --color-card: #ffffff;
   --color-ink: #1c1410;
-  --color-muted: #8a7a6e;
+  --color-muted: #6b5a50;
   --color-line: #efe3da;
   --color-brand: #ea580c;
   --color-brand-deep: #9a3412;
@@ -25,10 +25,7 @@ body {
 
 body {
   margin: 0;
-  background:
-    radial-gradient(1100px 620px at 84% -12%, #ffe9d8 0%, rgba(255, 233, 216, 0) 58%),
-    radial-gradient(900px 520px at -12% 102%, #fff0e2 0%, rgba(255, 240, 226, 0) 55%),
-    #fdfaf8;
+  background: #fdfaf8;
   color: var(--color-ink);
   font-family: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;

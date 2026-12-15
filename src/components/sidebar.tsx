@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
+  AlertTriangle,
   Boxes,
   ChartNoAxesCombined,
   ChefHat,
   LayoutDashboard,
   ReceiptText,
   Settings,
+  ShieldCheck,
   Sparkles,
   Tag,
   UtensilsCrossed,
@@ -17,9 +19,10 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { stockStatus } from "@/lib/calc";
+import { canAccessRoute } from "@/lib/security/rbac";
 import { useData } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 type SidebarProps = {
   open: boolean;
@@ -47,12 +50,14 @@ function NavItem({
   return (
     <Link
       href={href}
+      prefetch
       onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-[13px] font-medium transition",
+        "group flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium transition active:scale-[0.99]",
         active
-          ? "bg-brand-deep text-white shadow-[0_12px_24px_-16px_rgba(11,59,58,0.9)]"
-          : "text-[#6b5a50] hover:bg-white/75 hover:text-ink",
+          ? "bg-brand-deep text-white"
+          : "text-[#6b5a50] hover:bg-white hover:text-ink",
       )}
     >
       <Icon
@@ -64,8 +69,8 @@ function NavItem({
       {badge ? (
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[10px] font-bold",
-            active ? "bg-white/15 text-white" : "bg-brand-soft text-brand",
+            "tabular rounded-full px-2 py-0.5 text-[10px] font-bold",
+            active ? "bg-white/15 text-white" : "bg-brand-soft text-brand-deep",
           )}
         >
           {badge}
@@ -77,7 +82,7 @@ function NavItem({
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-3.5 pb-1.5 pt-5 text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-[#b3a196]">
+    <p className="px-3.5 pb-1.5 pt-5 text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-[#9b897d]">
       {children}
     </p>
   );
@@ -85,8 +90,47 @@ function SectionLabel({ children }: { children: ReactNode }) {
 
 export function Sidebar({ open, onClose, user }: SidebarProps) {
   const pathname = usePathname();
-  const { stock } = useData();
-  const lowStock = stock.filter((item) => stockStatus(item) !== "Aman").length;
+  const {
+    ingredients,
+    menus,
+    recipes,
+    sales,
+    recurringExpenses,
+    verifications,
+    settings,
+    role,
+    permissions,
+  } = useData();
+  const isOwner = role === "owner";
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  const lowStock = ingredients.filter(
+    (item) => stockStatus(item) !== "Aman",
+  ).length;
+  const openVerifications = verifications.filter((v) => !v.resolvedAt).length;
+  const stockBadgeCount = lowStock + openVerifications;
+
+  const profileChecks = [
+    settings.name.trim() !== "" && settings.name !== "Usaha Saya",
+    settings.city.trim() !== "" && settings.city !== "—",
+    ingredients.length > 0,
+    menus.some((menu) => (recipes[menu.id]?.lines.length ?? 0) > 0),
+    sales.length > 0 || recurringExpenses.length > 0,
+  ];
+  const completedSteps = profileChecks.filter(Boolean).length;
+  const completionPct = Math.round(
+    (completedSteps / profileChecks.length) * 100,
+  );
+  const ringCircumference = 94.2;
+  const ringOffset = ringCircumference * (1 - completionPct / 100);
 
   return (
     <>
@@ -94,6 +138,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
         type="button"
         aria-label="Tutup menu"
         onClick={onClose}
+        tabIndex={open ? 0 : -1}
         className={cn(
           "fixed inset-0 z-40 bg-brand-deep/30 backdrop-blur-sm transition-opacity lg:hidden print:hidden",
           open ? "opacity-100" : "pointer-events-none opacity-0",
@@ -101,14 +146,15 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
       />
 
       <aside
+        aria-label="Navigasi utama"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[258px] print:hidden flex-col overflow-y-auto bg-[#fffbf7] px-4 py-5 transition-transform duration-300 lg:sticky lg:top-0 lg:z-0 lg:h-screen lg:w-[236px] lg:translate-x-0 lg:bg-transparent lg:px-4 lg:py-6",
+          "fixed inset-y-0 left-0 z-50 flex w-[264px] print:hidden flex-col overflow-y-auto bg-[#fffbf7] px-4 py-5 transition-transform duration-300 lg:sticky lg:top-0 lg:z-0 lg:h-screen lg:w-[236px] lg:translate-x-0 lg:bg-transparent lg:px-4 lg:py-6",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-deep text-white shadow-[0_12px_24px_-14px_rgba(11,59,58,0.9)]">
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-deep text-white shadow-[0_12px_24px_-14px_rgba(154,52,18,0.85)]">
               <ChefHat size={20} strokeWidth={2.1} />
             </span>
             <div>
@@ -116,142 +162,196 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 Racik
               </p>
               <p className="mt-1 max-w-[140px] truncate text-[9.5px] font-medium uppercase tracking-[0.16em] text-muted">
-                {user?.business ?? "F&B workspace"}
+                {settings.name || user?.business || "Usaha F&B"}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-white lg:hidden"
+            className="grid h-11 w-11 place-items-center rounded-full text-muted hover:bg-white lg:hidden"
             aria-label="Tutup sidebar"
           >
             <X size={18} />
           </button>
         </div>
 
-        <nav className="mt-6 flex-1">
+        <nav className="mt-5 flex-1">
           <SectionLabel>Menu Utama</SectionLabel>
           <div className="space-y-1">
-            <NavItem
-              icon={LayoutDashboard}
-              label="Dashboard"
-              href="/dashboard"
-              active={pathname.startsWith("/dashboard")}
-              onNavigate={onClose}
-            />
-            <NavItem
-              icon={UtensilsCrossed}
-              label="Menu & Resep"
-              href="/menu"
-              active={pathname.startsWith("/menu")}
-              onNavigate={onClose}
-            />
-            <NavItem
-              icon={Boxes}
-              label="Stok"
-              href="/stok"
-              active={pathname.startsWith("/stok")}
-              badge={lowStock > 0 ? String(lowStock) : undefined}
-              onNavigate={onClose}
-            />
-            <NavItem
-              icon={ReceiptText}
-              label="Kasir"
-              href="/kasir"
-              active={pathname.startsWith("/kasir")}
-              onNavigate={onClose}
-            />
+            {canAccessRoute(role, permissions, "/dashboard") ? (
+              <NavItem
+                icon={LayoutDashboard}
+                label="Dashboard"
+                href="/dashboard"
+                active={pathname.startsWith("/dashboard")}
+                onNavigate={onClose}
+              />
+            ) : null}
+            {canAccessRoute(role, permissions, "/kasir") ? (
+              <NavItem
+                icon={ReceiptText}
+                label="Kasir"
+                href="/kasir"
+                active={pathname.startsWith("/kasir")}
+                onNavigate={onClose}
+              />
+            ) : null}
+            {canAccessRoute(role, permissions, "/menu") ? (
+              <NavItem
+                icon={UtensilsCrossed}
+                label="Menu & Resep"
+                href="/menu"
+                active={pathname.startsWith("/menu")}
+                onNavigate={onClose}
+              />
+            ) : null}
+            {canAccessRoute(role, permissions, "/stok") ? (
+              <NavItem
+                icon={Boxes}
+                label="Stok"
+                href="/stok"
+                active={pathname.startsWith("/stok")}
+                badge={stockBadgeCount > 0 ? String(stockBadgeCount) : undefined}
+                onNavigate={onClose}
+              />
+            ) : null}
           </div>
 
-          <SectionLabel>Operasional</SectionLabel>
-          <div className="space-y-1">
-            <NavItem
-              icon={Tag}
-              label="Smart Pricing"
-              href="/pricing"
-              active={pathname.startsWith("/pricing")}
-              onNavigate={onClose}
-            />
-            <NavItem
-              icon={ChartNoAxesCombined}
-              label="Laporan"
-              href="/laporan"
-              active={pathname.startsWith("/laporan")}
-              onNavigate={onClose}
-            />
-            <NavItem
-              icon={Wallet}
-              label="Keuangan"
-              href="/keuangan"
-              active={pathname.startsWith("/keuangan")}
-              onNavigate={onClose}
-            />
-          </div>
+          {(canAccessRoute(role, permissions, "/pricing") ||
+            canAccessRoute(role, permissions, "/laporan") ||
+            canAccessRoute(role, permissions, "/keuangan")) ? (
+            <>
+              <SectionLabel>Operasional</SectionLabel>
+              <div className="space-y-1">
+                {canAccessRoute(role, permissions, "/pricing") ? (
+                  <NavItem
+                    icon={Tag}
+                    label="Smart Pricing"
+                    href="/pricing"
+                    active={pathname.startsWith("/pricing")}
+                    onNavigate={onClose}
+                  />
+                ) : null}
+                {canAccessRoute(role, permissions, "/laporan") ? (
+                  <NavItem
+                    icon={ChartNoAxesCombined}
+                    label="Laporan"
+                    href="/laporan"
+                    active={pathname.startsWith("/laporan")}
+                    onNavigate={onClose}
+                  />
+                ) : null}
+                {canAccessRoute(role, permissions, "/keuangan") ? (
+                  <NavItem
+                    icon={Wallet}
+                    label="Keuangan"
+                    href="/keuangan"
+                    active={pathname.startsWith("/keuangan")}
+                    onNavigate={onClose}
+                  />
+                ) : null}
+              </div>
+            </>
+          ) : null}
 
-          <SectionLabel>Lainnya</SectionLabel>
+          <SectionLabel>Akun &amp; Sistem</SectionLabel>
           <div className="space-y-1">
             <NavItem
-              icon={Sparkles}
-              label="AI Assistant"
-              href="/ai"
-              active={pathname.startsWith("/ai")}
+              icon={ShieldCheck}
+              label={isOwner ? "Tim & Hak Akses" : "Hak Akses Saya"}
+              href="/akses"
+              active={pathname.startsWith("/akses")}
               onNavigate={onClose}
             />
-            <NavItem
-              icon={Settings}
-              label="Pengaturan"
-              href="/pengaturan"
-              active={pathname.startsWith("/pengaturan")}
-              onNavigate={onClose}
-            />
+            {canAccessRoute(role, permissions, "/ai") ? (
+              <NavItem
+                icon={Sparkles}
+                label={isOwner ? "AI Assistant" : "AI Operasional"}
+                href="/ai"
+                active={pathname.startsWith("/ai")}
+                onNavigate={onClose}
+              />
+            ) : null}
+            {canAccessRoute(role, permissions, "/pengaturan") ? (
+              <NavItem
+                icon={Settings}
+                label="Pengaturan"
+                href="/pengaturan"
+                active={pathname.startsWith("/pengaturan")}
+                onNavigate={onClose}
+              />
+            ) : null}
           </div>
         </nav>
 
-        <div className="mt-6 rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] p-4">
-          <div className="flex items-center gap-3">
-            <div className="relative grid h-11 w-11 shrink-0 place-items-center">
-              <svg viewBox="0 0 36 36" className="h-11 w-11 -rotate-90">
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15"
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeOpacity="0.75"
-                  strokeWidth="3"
-                />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="15"
-                  fill="none"
-                  stroke="#9a3412"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeDasharray="94.2"
-                  strokeDashoffset="47.1"
-                />
-              </svg>
-              <span className="absolute text-[9px] font-extrabold text-brand-deep">
-                50%
-              </span>
+        <div className="mt-6 space-y-2.5">
+          {openVerifications > 0 && canAccessRoute(role, permissions, "/stok") ? (
+            <Link
+              href="/stok"
+              onClick={onClose}
+              className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900 transition hover:bg-amber-100/80"
+            >
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold leading-tight">
+                  {openVerifications} verifikasi stok minus
+                </p>
+                <p className="mt-0.5 text-[10px] leading-snug text-amber-800/85">
+                  Perlu nota beli atau opname fisik.
+                </p>
+              </div>
+            </Link>
+          ) : null}
+
+          {isOwner ? (
+            <div className="rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] p-4">
+              <div className="flex items-center gap-3">
+                <div className="relative grid h-11 w-11 shrink-0 place-items-center">
+                  <svg viewBox="0 0 36 36" className="h-11 w-11 -rotate-90">
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity="0.75"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke="#9a3412"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={ringOffset}
+                    />
+                  </svg>
+                  <span className="tabular absolute text-[9px] font-extrabold text-brand-deep">
+                    {completionPct}%
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[12px] font-bold leading-tight text-ink">
+                    {completionPct === 100 ? "Profil Usaha Siap" : "Kesiapan Usaha"}
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-[#6b5a50]">
+                    {completedSteps}/{profileChecks.length} tahap operasional aktif
+                  </p>
+                </div>
+              </div>
+              <Link
+                href={completionPct === 100 ? "/keuangan" : "/pengaturan"}
+                onClick={onClose}
+                className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-full bg-brand-deep text-[11px] font-semibold text-white transition hover:bg-[#7c2d12]"
+              >
+                {completionPct === 100 ? "Lihat Laporan Keuangan" : "Lengkapi Pengaturan"}
+              </Link>
             </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-bold leading-tight">
-                Lengkapi Profil
-              </p>
-              <p className="mt-0.5 text-[10px] leading-snug text-[#7a675c]">
-                Buka semua fitur Racik
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/pengaturan"
-            className="mt-3 flex h-9 w-full items-center justify-center rounded-full bg-brand-deep text-[11px] font-semibold text-white transition hover:bg-[#7c2d12]"
-          >
-            Lengkapi Sekarang
-          </Link>
+          ) : null}
         </div>
       </aside>
     </>

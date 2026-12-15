@@ -1,0 +1,659 @@
+import crypto, { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import {
+  MAX_PASSWORD_LENGTH,
+  validatePasswordStrength,
+} from "@/lib/security/password-policy";
+import {
+  DEFAULT_CASHIER_PERMISSIONS,
+  normalizePermissions,
+  OWNER_PERMISSIONS,
+} from "@/lib/security/rbac";
+import { cleanSingleLineText, isPlainObject } from "@/lib/security/sanitize";
+import type { StaffPermissions, UserRole } from "@/types/racik";
+
+function assertServerContext(): void {
+  if (typeof window !== "undefined") {
+    throw new Error("Account store hanya dapat diakses di server.");
+  }
+}
+
+export interface StoredAccount {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  business: string;
+  workspaceKey: string;
+  role: UserRole;
+  plan: string;
+  permissions: StaffPermissions;
+  active: boolean;
+  isPrimaryOwner: boolean;
+  createdAt: string;
+}
+
+export type PublicAccount = Omit<StoredAccount, "passwordHash">;
+
+export const DEMO_OWNER_EMAIL = "ayu@racik.id";
+export const DEMO_CASHIER_EMAIL = "kasir@racik.id";
+export const DEMO_OWNER_PASSWORD = "Racik#2026";
+export const DEMO_CASHIER_PASSWORD = "Kasir#2026";
+
+const EMAIL_FORMAT_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const ARGON2_MEMORY_KIB = 65_536;
+const ARGON2_PASSES = 3;
+const ARGON2_PARALLELISM = 1;
+const ARGON2_TAG_LENGTH = 32;
+
+type Argon2SyncFn = (
+  algorithm: "argon2id",
+  parameters: {
+    message: string | Buffer;
+    nonce: Buffer;
+    parallelism: number;
+    tagLength: number;
+    memory: number;
+    passes: number;
+  },
+) => Buffer;
+
+function getArgon2Sync(): Argon2SyncFn | null {
+  const fn = (crypto as unknown as { argon2Sync?: Argon2SyncFn }).argon2Sync;
+  return typeof fn === "function" ? fn : null;
+}
+
+/**
+ * Hash kata sandi case-sensitive dengan Argon2id (OWASP modern standard, memory-hard + salt 16-byte CSPRNG).
+ * Fallback otomatis ke scrypt jika runtime Node tidak menyediakan argon2Sync.
+ */
+export function hashPassword(password: string, saltHex?: string): string {
+  assertServerContext();
+  const saltBuf = saltHex ? Buffer.from(saltHex, "hex") : randomBytes(16);
+  const argon2Sync = getArgon2Sync();
+  if (argon2Sync) {
+    const derived = argon2Sync("argon2id", {
+      message: password,
+      nonce: saltBuf,
+      parallelism: ARGON2_PARALLELISM,
+      tagLength: ARGON2_TAG_LENGTH,
+      memory: ARGON2_MEMORY_KIB,
+      passes: ARGON2_PASSES,
+    });
+    return `argon2id$m=${ARGON2_MEMORY_KIB},t=${ARGON2_PASSES},p=${ARGON2_PARALLELISM}$${saltBuf.toString("base64url")}$${derived.toString("base64url")}`;
+  }
+  const saltStr = saltBuf.toString("hex");
+  const derived = scryptSync(password, saltStr, 64).toString("hex");
+  return `scrypt:${saltStr}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  assertServerContext();
+
+  if (storedHash.startsWith("argon2id$")) {
+    const argon2Sync = getArgon2Sync();
+    if (!argon2Sync) return false;
+    const parts = storedHash.split("$");
+    if (parts.length !== 4) return false;
+    const [, paramsPart, saltB64, expectedB64] = parts;
+    if (!paramsPart || !saltB64 || !expectedB64) return false;
+
+    const paramMap = new Map<string, number>();
+    for (const pair of paramsPart.split(",")) {
+      const [k, v] = pair.split("=");
+      if (k && v) paramMap.set(k, Number(v));
+    }
+    const memory = paramMap.get("m") ?? ARGON2_MEMORY_KIB;
+    const passes = paramMap.get("t") ?? ARGON2_PASSES;
+    const parallelism = paramMap.get("p") ?? ARGON2_PARALLELISM;
+    if (
+      !Number.isFinite(memory) ||
+      memory < 8_192 ||
+      memory > 262_144 ||
+      !Number.isFinite(passes) ||
+      passes < 1 ||
+      passes > 10 ||
+      !Number.isFinite(parallelism) ||
+      parallelism < 1 ||
+      parallelism > 4
+    ) {
+      return false;
+    }
+
+    try {
+      const saltBuf = Buffer.from(saltB64, "base64url");
+      const expectedBuf = Buffer.from(expectedB64, "base64url");
+      if (saltBuf.length < 8 || expectedBuf.length < 16) return false;
+
+      const derived = argon2Sync("argon2id", {
+        message: password,
+        nonce: saltBuf,
+        parallelism,
+        tagLength: expectedBuf.length,
+        memory,
+        passes,
+      });
+      return (
+        derived.length === expectedBuf.length &&
+        timingSafeEqual(derived, expectedBuf)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // Backward-compatible verification for legacy scrypt:<salt>:<hex> hashes
+  const parts = storedHash.split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derivedHex = scryptSync(password, salt, 64).toString("hex");
+  const a = Buffer.from(derivedHex, "hex");
+  const b = Buffer.from(expectedHex, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function toPublicAccount(account: StoredAccount): PublicAccount {
+  return {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    business: account.business,
+    workspaceKey: account.workspaceKey,
+    role: account.role,
+    plan: account.plan,
+    permissions: normalizePermissions(account.role, account.permissions),
+    active: account.active,
+    isPrimaryOwner: account.isPrimaryOwner,
+    createdAt: account.createdAt,
+  };
+}
+
+let cachedAccounts: Map<string, StoredAccount> | null = null;
+let cachedFilePath: string | null = null;
+
+function resolveStoreFilePath(): string {
+  const custom = process.env.RACIK_ACCOUNTS_FILE?.trim();
+  if (custom) return custom;
+  return path.join(process.cwd(), ".racik-data", "accounts.json");
+}
+
+function buildDefaultAccounts(): StoredAccount[] {
+  const createdAt = "2026-11-01T08:00:00.000Z";
+  return [
+    {
+      id: "acc-demo-owner",
+      name: "Ayu Lestari",
+      email: DEMO_OWNER_EMAIL,
+      passwordHash: hashPassword(
+        DEMO_OWNER_PASSWORD,
+        "726163696b64656d6f6f776e65723031",
+      ),
+      business: "Kedai Kopi Senja",
+      workspaceKey: DEMO_OWNER_EMAIL,
+      role: "owner",
+      plan: "Demo",
+      permissions: { ...OWNER_PERMISSIONS },
+      active: true,
+      isPrimaryOwner: true,
+      createdAt,
+    },
+    {
+      id: "acc-demo-cashier",
+      name: "Raka Pratama",
+      email: DEMO_CASHIER_EMAIL,
+      passwordHash: hashPassword(
+        DEMO_CASHIER_PASSWORD,
+        "726163696b64656d6f6b617369723032",
+      ),
+      business: "Kedai Kopi Senja",
+      workspaceKey: DEMO_OWNER_EMAIL,
+      role: "cashier",
+      plan: "Demo",
+      permissions: { ...DEFAULT_CASHIER_PERMISSIONS },
+      active: true,
+      isPrimaryOwner: false,
+      createdAt,
+    },
+  ];
+}
+
+function parseStoredAccount(raw: unknown): StoredAccount | null {
+  if (!isPlainObject(raw)) return null;
+  const email = cleanSingleLineText(raw.email, 120).toLowerCase();
+  const name = cleanSingleLineText(raw.name, 80);
+  const passwordHash =
+    typeof raw.passwordHash === "string" ? raw.passwordHash.trim() : "";
+  const validHashPrefix =
+    passwordHash.startsWith("argon2id$") || passwordHash.startsWith("scrypt:");
+  if (!email || !name || !validHashPrefix) return null;
+
+  const role: UserRole = raw.role === "cashier" ? "cashier" : "owner";
+  const workspaceKey = cleanSingleLineText(
+    raw.workspaceKey,
+    120,
+    email,
+  ).toLowerCase();
+
+  return {
+    id: cleanSingleLineText(
+      raw.id,
+      64,
+      `acc-${randomBytes(4).toString("hex")}`,
+    ),
+    name,
+    email,
+    passwordHash,
+    business: cleanSingleLineText(raw.business, 100, "Usaha Saya"),
+    workspaceKey,
+    role,
+    plan: cleanSingleLineText(raw.plan, 32, "Gratis"),
+    permissions: normalizePermissions(role, raw.permissions),
+    active: typeof raw.active === "boolean" ? raw.active : true,
+    isPrimaryOwner:
+      typeof raw.isPrimaryOwner === "boolean"
+        ? raw.isPrimaryOwner
+        : role === "owner" && workspaceKey === email,
+    createdAt: cleanSingleLineText(
+      raw.createdAt,
+      48,
+      new Date().toISOString(),
+    ),
+  };
+}
+
+function persistMap(
+  map: Map<string, StoredAccount>,
+  filePath: string,
+): void {
+  try {
+    const dir = path.dirname(filePath);
+    mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+    const tmpFile = `${filePath}.${process.pid}.tmp`;
+    writeFileSync(
+      /*turbopackIgnore: true*/ tmpFile,
+      JSON.stringify(Array.from(map.values()), null, 2),
+      "utf8",
+    );
+    renameSync(/*turbopackIgnore: true*/ tmpFile, /*turbopackIgnore: true*/ filePath);
+  } catch {
+    // Read-only filesystem fallback keeps running cleanly from memory.
+  }
+}
+
+function loadStore(): Map<string, StoredAccount> {
+  assertServerContext();
+  const filePath = resolveStoreFilePath();
+  if (cachedAccounts && cachedFilePath === filePath) {
+    return cachedAccounts;
+  }
+
+  const map = new Map<string, StoredAccount>();
+  for (const seedAcc of buildDefaultAccounts()) {
+    map.set(seedAcc.email, seedAcc);
+  }
+
+  if (existsSync(/*turbopackIgnore: true*/ filePath)) {
+    try {
+      const raw = JSON.parse(
+        readFileSync(/*turbopackIgnore: true*/ filePath, "utf8"),
+      ) as unknown;
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          const parsed = parseStoredAccount(item);
+          if (parsed) {
+            map.set(parsed.email, parsed);
+          }
+        }
+      }
+    } catch {
+      // Corrupted file falls back to clean seeded accounts.
+    }
+  } else {
+    persistMap(map, filePath);
+  }
+
+  cachedAccounts = map;
+  cachedFilePath = filePath;
+  return map;
+}
+
+function saveStore(map: Map<string, StoredAccount>): void {
+  const filePath = resolveStoreFilePath();
+  cachedAccounts = map;
+  cachedFilePath = filePath;
+  persistMap(map, filePath);
+}
+
+export function getAccountByEmail(email: string): PublicAccount | null {
+  assertServerContext();
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const store = loadStore();
+  const found = store.get(cleanEmail);
+  return found ? toPublicAccount(found) : null;
+}
+
+export function authenticateAccount(
+  email: string,
+  password: string,
+): { ok: true; account: PublicAccount } | { ok: false; error: string } {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  if (!EMAIL_FORMAT_RE.test(cleanEmail)) {
+    return { ok: false, error: "Alamat email belum benar." };
+  }
+  if (password.length < 1 || password.length > MAX_PASSWORD_LENGTH) {
+    return { ok: false, error: "Kata sandi wajib diisi." };
+  }
+
+  const store = loadStore();
+  const acc = store.get(cleanEmail);
+  if (!acc) {
+    return {
+      ok: false,
+      error:
+        "Akun belum terdaftar. Daftar usaha baru atau minta Admin toko membuatkan akun staf.",
+    };
+  }
+  if (!acc.active) {
+    return {
+      ok: false,
+      error: "Akun ini sedang dinonaktifkan oleh Admin toko.",
+    };
+  }
+  if (!verifyPassword(password, acc.passwordHash)) {
+    return {
+      ok: false,
+      error:
+        "Email atau kata sandi belum sesuai (kata sandi peka huruf besar/kecil).",
+    };
+  }
+
+  // Transparently upgrade legacy scrypt hashes to Argon2id on successful login
+  if (acc.passwordHash.startsWith("scrypt:") && getArgon2Sync()) {
+    const upgraded: StoredAccount = {
+      ...acc,
+      passwordHash: hashPassword(password),
+    };
+    store.set(cleanEmail, upgraded);
+    saveStore(store);
+  }
+
+  return { ok: true, account: toPublicAccount(acc) };
+}
+
+export function registerOwnerAccount(input: {
+  name: string;
+  business: string;
+  email: string;
+  password: string;
+}): { ok: true; account: PublicAccount } | { ok: false; error: string } {
+  assertServerContext();
+  const name = cleanSingleLineText(input.name, 80);
+  const business = cleanSingleLineText(input.business, 100);
+  const email = cleanSingleLineText(input.email, 120).toLowerCase();
+  const password = input.password;
+
+  if (name.length < 2) {
+    return { ok: false, error: "Nama lengkap minimal 2 karakter." };
+  }
+  if (business.length < 2) {
+    return { ok: false, error: "Nama usaha minimal 2 karakter." };
+  }
+  if (!EMAIL_FORMAT_RE.test(email)) {
+    return { ok: false, error: "Alamat email belum benar." };
+  }
+  const pwdCheck = validatePasswordStrength(password);
+  if (!pwdCheck.ok) {
+    return { ok: false, error: pwdCheck.error };
+  }
+
+  const store = loadStore();
+  if (store.has(email)) {
+    return {
+      ok: false,
+      error: "Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.",
+    };
+  }
+
+  const created: StoredAccount = {
+    id: `acc-${randomBytes(5).toString("hex")}`,
+    name,
+    email,
+    passwordHash: hashPassword(password),
+    business,
+    workspaceKey: email,
+    role: "owner",
+    plan: "Gratis",
+    permissions: { ...OWNER_PERMISSIONS },
+    active: true,
+    isPrimaryOwner: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  store.set(email, created);
+  saveStore(store);
+  return { ok: true, account: toPublicAccount(created) };
+}
+
+export function listWorkspaceAccounts(workspaceKey: string): PublicAccount[] {
+  assertServerContext();
+  const key = workspaceKey.trim().toLowerCase();
+  if (!key) return [];
+  const store = loadStore();
+  const result: PublicAccount[] = [];
+  for (const acc of store.values()) {
+    if (acc.workspaceKey === key) {
+      result.push(toPublicAccount(acc));
+    }
+  }
+  return result.sort((a, b) => {
+    if (a.isPrimaryOwner !== b.isPrimaryOwner) {
+      return a.isPrimaryOwner ? -1 : 1;
+    }
+    if (a.role !== b.role) {
+      return a.role === "owner" ? -1 : 1;
+    }
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+export interface CallerIdentity {
+  email: string;
+  role: UserRole;
+  workspaceKey: string;
+  business: string;
+  plan: string;
+}
+
+export function createWorkspaceStaffAccount(
+  caller: CallerIdentity,
+  input: {
+    name: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    permissions?: Partial<StaffPermissions>;
+  },
+): { ok: true; account: PublicAccount } | { ok: false; error: string } {
+  assertServerContext();
+  if (caller.role !== "owner") {
+    return {
+      ok: false,
+      error: "Hanya akun Admin / Pemilik yang dapat membuat akun pengguna baru.",
+    };
+  }
+
+  const name = cleanSingleLineText(input.name, 80);
+  const email = cleanSingleLineText(input.email, 120).toLowerCase();
+  const password = input.password;
+  const role: UserRole = input.role === "owner" ? "owner" : "cashier";
+
+  if (name.length < 2) {
+    return { ok: false, error: "Nama pengguna minimal 2 karakter." };
+  }
+  if (!EMAIL_FORMAT_RE.test(email)) {
+    return { ok: false, error: "Format email pengguna belum benar." };
+  }
+  const pwdCheck = validatePasswordStrength(password);
+  if (!pwdCheck.ok) {
+    return { ok: false, error: pwdCheck.error };
+  }
+
+  const store = loadStore();
+  if (store.has(email)) {
+    return {
+      ok: false,
+      error: "Email tersebut sudah terdaftar pada akun lain.",
+    };
+  }
+
+  const workspaceKey = caller.workspaceKey.trim().toLowerCase();
+  const created: StoredAccount = {
+    id: `acc-${randomBytes(5).toString("hex")}`,
+    name,
+    email,
+    passwordHash: hashPassword(password),
+    business: cleanSingleLineText(caller.business, 100, "Usaha Saya"),
+    workspaceKey,
+    role,
+    plan: cleanSingleLineText(caller.plan, 32, "Gratis"),
+    permissions: normalizePermissions(role, input.permissions),
+    active: true,
+    isPrimaryOwner: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  store.set(email, created);
+  saveStore(store);
+  return { ok: true, account: toPublicAccount(created) };
+}
+
+export function updateWorkspaceStaffAccount(
+  caller: CallerIdentity,
+  targetEmail: string,
+  patch: {
+    name?: string;
+    role?: UserRole;
+    permissions?: Partial<StaffPermissions>;
+    active?: boolean;
+    newPassword?: string;
+  },
+): { ok: true; account: PublicAccount } | { ok: false; error: string } {
+  assertServerContext();
+  if (caller.role !== "owner") {
+    return {
+      ok: false,
+      error: "Hanya akun Admin / Pemilik yang dapat mengubah hak akses staf.",
+    };
+  }
+
+  const cleanTarget = cleanSingleLineText(targetEmail, 120).toLowerCase();
+  const store = loadStore();
+  const existing = store.get(cleanTarget);
+  if (
+    !existing ||
+    existing.workspaceKey !== caller.workspaceKey.trim().toLowerCase()
+  ) {
+    return { ok: false, error: "Akun pengguna tidak ditemukan di toko ini." };
+  }
+
+  if (existing.isPrimaryOwner) {
+    if (patch.active === false) {
+      return {
+        ok: false,
+        error: "Akun Pemilik Utama tidak dapat dinonaktifkan.",
+      };
+    }
+    if (patch.role && patch.role !== "owner") {
+      return {
+        ok: false,
+        error: "Peran Pemilik Utama tidak dapat diturunkan menjadi Kasir.",
+      };
+    }
+  }
+
+  const nextRole: UserRole =
+    patch.role === "owner" || patch.role === "cashier"
+      ? patch.role
+      : existing.role;
+
+  let nextPasswordHash = existing.passwordHash;
+  if (patch.newPassword !== undefined && patch.newPassword.length > 0) {
+    const pwdCheck = validatePasswordStrength(patch.newPassword);
+    if (!pwdCheck.ok) {
+      return { ok: false, error: pwdCheck.error };
+    }
+    nextPasswordHash = hashPassword(patch.newPassword);
+  }
+
+  const nextName =
+    patch.name !== undefined
+      ? cleanSingleLineText(patch.name, 80, existing.name)
+      : existing.name;
+
+  const mergedPermsRaw = patch.permissions
+    ? { ...existing.permissions, ...patch.permissions }
+    : existing.permissions;
+
+  const updated: StoredAccount = {
+    ...existing,
+    name: nextName,
+    role: nextRole,
+    passwordHash: nextPasswordHash,
+    permissions: normalizePermissions(nextRole, mergedPermsRaw),
+    active: typeof patch.active === "boolean" ? patch.active : existing.active,
+  };
+
+  store.set(cleanTarget, updated);
+  saveStore(store);
+  return { ok: true, account: toPublicAccount(updated) };
+}
+
+export function deleteWorkspaceStaffAccount(
+  caller: CallerIdentity,
+  targetEmail: string,
+): { ok: true } | { ok: false; error: string } {
+  assertServerContext();
+  if (caller.role !== "owner") {
+    return {
+      ok: false,
+      error: "Hanya akun Admin / Pemilik yang dapat menghapus akun staf.",
+    };
+  }
+
+  const cleanTarget = cleanSingleLineText(targetEmail, 120).toLowerCase();
+  const store = loadStore();
+  const existing = store.get(cleanTarget);
+  if (
+    !existing ||
+    existing.workspaceKey !== caller.workspaceKey.trim().toLowerCase()
+  ) {
+    return { ok: false, error: "Akun pengguna tidak ditemukan di toko ini." };
+  }
+
+  if (existing.isPrimaryOwner) {
+    return {
+      ok: false,
+      error: "Akun Pemilik Utama toko tidak dapat dihapus.",
+    };
+  }
+  if (existing.email === caller.email.trim().toLowerCase()) {
+    return {
+      ok: false,
+      error: "Anda tidak dapat menghapus akun yang sedang Anda gunakan.",
+    };
+  }
+
+  store.delete(cleanTarget);
+  saveStore(store);
+  return { ok: true };
+}
+
+export function resetAccountStoreForTest(): void {
+  cachedAccounts = null;
+  cachedFilePath = null;
+}

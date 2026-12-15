@@ -1,16 +1,18 @@
 import { calculateHpp, marginPercent } from "@/lib/calc";
 import type {
+  BusinessContext,
   BusinessSettings,
+  Ingredient,
   MenuItem,
+  OwnerTransaction,
   Recipe,
-  RecipeLine,
-  StockItem,
-} from "@/lib/data";
+} from "@/types/racik";
 
 /**
- * Analisis cerita onboarding.
- * Deterministik dan lokal: kata kunci cerita memilih preset usaha,
- * lalu preset itu menyusun profil, bahan, menu, dan resep awal.
+ * Analisis cerita & konteks usaha onboarding.
+ * Deterministik dan lokal: deskripsi usaha disimpan sebagai konteks bisnis
+ * (tanpa mengisi stok atau menu fiktif), lalu digunakan untuk memberi
+ * rekomendasi menu, bahan baku, dan takaran saat pengguna menyusun resep.
  */
 
 type IngredientPreset = {
@@ -329,6 +331,12 @@ const MENU_CATEGORY: Record<string, Record<string, string>> = {
 
 const PRESETS = [kopi, bakery, warung, katering, minuman, dessert];
 
+export const PRESET_OPTIONS = PRESETS.map((preset) => ({
+  key: preset.key,
+  label: preset.label,
+  scale: preset.scale,
+}));
+
 const CITY_NAMES = [
   "Bandung", "Jakarta", "Surabaya", "Yogyakarta", "Semarang", "Medan",
   "Makassar", "Denpasar", "Bali", "Bogor", "Depok", "Tangerang", "Bekasi",
@@ -358,6 +366,7 @@ export function categoriesFor(label: string): string[] {
 }
 
 export type StoryResult = {
+  story: string;
   preset: BusinessPreset;
   label: string;
   city: string;
@@ -381,11 +390,28 @@ export type StoryResult = {
 
 function detectPreset(story: string): BusinessPreset {
   const text = story.toLowerCase();
+  let bestKey: string | null = null;
+  let bestHits = 0;
+  let bestIndex = Number.POSITIVE_INFINITY;
+
   for (const [key, pattern] of KEYWORDS) {
-    if (pattern.test(text)) {
-      const found = PRESETS.find((preset) => preset.key === key);
-      if (found) return found;
+    const globalRe = new RegExp(pattern.source, "gi");
+    const matches = [...text.matchAll(globalRe)];
+    if (matches.length === 0) continue;
+    const firstIdx = matches[0].index ?? Number.POSITIVE_INFINITY;
+    if (
+      matches.length > bestHits ||
+      (matches.length === bestHits && firstIdx < bestIndex)
+    ) {
+      bestKey = key;
+      bestHits = matches.length;
+      bestIndex = firstIdx;
     }
+  }
+
+  if (bestKey) {
+    const found = PRESETS.find((preset) => preset.key === bestKey);
+    if (found) return found;
   }
   return warung;
 }
@@ -425,8 +451,9 @@ function detectModels(story: string, fallback: string[]) {
 }
 
 export function analyzeStory(story: string): StoryResult {
-  const preset = detectPreset(story);
-  const hours = detectHours(story);
+  const cleanStory = story.trim();
+  const preset = detectPreset(cleanStory);
+  const hours = detectHours(cleanStory);
   const sampleMenu = preset.menus[preset.sample];
 
   const sampleLines = sampleMenu.lines.map(([key, qty]) => {
@@ -446,13 +473,14 @@ export function analyzeStory(story: string): StoryResult {
   const hpp = calculateHpp(sampleLines, preset.yieldPct, preset.wastePct).hpp;
 
   return {
+    story: cleanStory,
     preset,
     label: preset.label,
-    city: detectCity(story),
-    employees: detectEmployees(story),
+    city: detectCity(cleanStory),
+    employees: detectEmployees(cleanStory),
     openHours: hours.open,
     closeHours: hours.close,
-    salesModel: detectModels(story, preset.models),
+    salesModel: detectModels(cleanStory, preset.models),
     modules: ["Resep & HPP", "Stok", "Kasir", "Laporan", "AI Assistant"],
     menus: preset.menus.map((menu) => menu.name),
     sample: {
@@ -468,98 +496,333 @@ export function analyzeStory(story: string): StoryResult {
   };
 }
 
+export function resolvePresetForContext(
+  context?: Pick<BusinessContext, "presetKey" | "detectedCategory" | "story"> | null,
+  categoryFallback?: string,
+): BusinessPreset {
+  if (context?.presetKey) {
+    const byKey = PRESETS.find((p) => p.key === context.presetKey);
+    if (byKey) return byKey;
+  }
+  if (context?.detectedCategory) {
+    const byLabel = PRESETS.find(
+      (p) => p.label.toLowerCase() === context.detectedCategory.toLowerCase(),
+    );
+    if (byLabel) return byLabel;
+  }
+  if (categoryFallback) {
+    const byFallback = PRESETS.find(
+      (p) => p.label.toLowerCase() === categoryFallback.toLowerCase(),
+    );
+    if (byFallback) return byFallback;
+  }
+  if (context?.story) {
+    return detectPreset(context.story);
+  }
+  return kopi;
+}
+
+export function buildBusinessContext(
+  story: string,
+  overrides?: Partial<BusinessContext>,
+): BusinessContext {
+  const analyzed = analyzeStory(story);
+  const chosenPreset =
+    (overrides?.presetKey &&
+      PRESETS.find((p) => p.key === overrides.presetKey)) ||
+    (overrides?.detectedCategory &&
+      PRESETS.find(
+        (p) =>
+          p.label.toLowerCase() === overrides.detectedCategory!.toLowerCase(),
+      )) ||
+    analyzed.preset;
+
+  return {
+    story: (overrides?.story ?? analyzed.story).trim(),
+    presetKey: chosenPreset.key,
+    detectedCategory: overrides?.detectedCategory?.trim() || chosenPreset.label,
+    city: overrides?.city?.trim() || analyzed.city,
+    scale: overrides?.scale?.trim() || chosenPreset.scale,
+    employees:
+      typeof overrides?.employees === "number" && overrides.employees >= 0
+        ? Math.round(overrides.employees)
+        : analyzed.employees,
+    openHours: overrides?.openHours || analyzed.openHours,
+    closeHours: overrides?.closeHours || analyzed.closeHours,
+    salesModel:
+      overrides?.salesModel && overrides.salesModel.length > 0
+        ? overrides.salesModel
+        : analyzed.salesModel,
+    suggestedYieldPct:
+      overrides?.suggestedYieldPct ?? chosenPreset.yieldPct,
+    suggestedWastePct:
+      overrides?.suggestedWastePct ?? chosenPreset.wastePct,
+    updatedAt: overrides?.updatedAt ?? new Date().toISOString(),
+  };
+}
+
 export type WorkspaceSeed = {
   menus: MenuItem[];
-  stock: StockItem[];
+  ingredients: Ingredient[];
   recipes: Record<string, Recipe>;
   settings: BusinessSettings;
+  businessContext?: BusinessContext | null;
+  ownerTransactions: OwnerTransaction[];
+  openingCapital: number;
 };
 
+/**
+ * Menghasilkan seed workspace yang MURNI menyimpan konteks & profil usaha.
+ * Tidak mengisi menu, stok bahan, maupun jurnal modal awal fiktif.
+ */
 export function buildSeed(
   result: StoryResult,
   identity: { name: string; owner: string; settings: BusinessSettings },
+  overrides?: Partial<BusinessContext>,
 ): WorkspaceSeed {
-  const { preset } = result;
-  const prefix = preset.key;
-
-  const stock: StockItem[] = preset.ingredients.map((item) => ({
-    id: `i-${prefix}-${item.key}`,
-    name: item.name,
-    purchaseUnit: item.purchaseUnit,
-    usageUnit: item.usageUnit,
-    conversion: item.conversion,
-    price: item.price,
-    stock: item.stock,
-    minStock: Math.round(item.dailyUsage * 4),
-    dailyUsage: item.dailyUsage,
-    leadTime: 1,
-    safetyStock: Math.round(item.dailyUsage * 2),
-    emoji: item.emoji,
-    tint: item.tint,
-  }));
-
-  const recipes: Record<string, Recipe> = {};
-  const menus: MenuItem[] = preset.menus.map((menu, index) => {
-    const id = `m-${prefix}-${index + 1}`;
-    const lines: RecipeLine[] = menu.lines.map(([key, qty]) => {
-      const ingredient = preset.ingredients.find((item) => item.key === key);
-      const unitCost = ingredient
-        ? Math.round((ingredient.price / ingredient.conversion) * 100) / 100
-        : 0;
-      return {
-        ingredientId: `i-${prefix}-${key}`,
-        name: ingredient?.name ?? key,
-        qty,
-        unit: ingredient?.usageUnit ?? "pcs",
-        unitCost,
-        cost: Math.round(qty * unitCost),
-      };
-    });
-
-    const hppResult = calculateHpp(lines, preset.yieldPct, preset.wastePct);
-    recipes[id] = {
-      menuId: id,
-      yieldPct: preset.yieldPct,
-      wastePct: preset.wastePct,
-      lines,
-    };
-
-    return {
-      id,
-      name: menu.name,
-      category: MENU_CATEGORY[preset.key]?.[menu.name] ?? preset.label,
-      hpp: hppResult.hpp,
-      hppRaw: hppResult.hppRaw,
-      hppCalculatedAt: new Date().toISOString(),
-      price: menu.price,
-      sold: 0,
-      status:
-        marginPercent(menu.price, hppResult.hpp) < identity.settings.minMargin
-          ? "Margin rendah"
-          : "Aktif",
-      emoji: menu.emoji,
-      tint: menu.tint,
-      targetMargin: identity.settings.targetMargin,
-      channels: result.salesModel,
-    };
+  const context = buildBusinessContext(result.story || result.label, {
+    presetKey: overrides?.presetKey ?? result.preset.key,
+    detectedCategory: overrides?.detectedCategory ?? result.label,
+    city: overrides?.city ?? result.city,
+    scale: overrides?.scale ?? result.preset.scale,
+    employees: overrides?.employees ?? result.employees,
+    openHours: overrides?.openHours ?? result.openHours,
+    closeHours: overrides?.closeHours ?? result.closeHours,
+    salesModel: overrides?.salesModel ?? result.salesModel,
+    suggestedYieldPct: overrides?.suggestedYieldPct ?? result.preset.yieldPct,
+    suggestedWastePct: overrides?.suggestedWastePct ?? result.preset.wastePct,
   });
 
   return {
-    menus,
-    stock,
-    recipes,
+    menus: [],
+    ingredients: [],
+    recipes: {},
     settings: {
       ...identity.settings,
       name: identity.name,
       owner: identity.owner,
-      category: result.label,
-      city: result.city,
-      scale: preset.scale,
-      employees: result.employees,
-      openHours: result.openHours,
-      closeHours: result.closeHours,
-      salesModel: result.salesModel,
-      wastePct: preset.wastePct,
+      category: context.detectedCategory,
+      city: context.city,
+      scale: context.scale,
+      employees: context.employees,
+      openHours: context.openHours,
+      closeHours: context.closeHours,
+      salesModel: context.salesModel,
+      wastePct: context.suggestedWastePct,
     },
+    businessContext: context,
+    ownerTransactions: [],
+    openingCapital: 0,
+  };
+}
+
+export const buildSeedFromStory = buildSeed;
+
+export interface RecommendedIngredientDraft {
+  key: string;
+  name: string;
+  purchaseUnit: string;
+  usageUnit: string;
+  conversionFactor: number;
+  refPurchasePrice: number;
+  qtyUsage: number;
+  tint: string;
+}
+
+export interface RecommendedMenuDraft {
+  key: string;
+  name: string;
+  category: string;
+  suggestedPrice: number;
+  yieldPct: number;
+  wastePct: number;
+  matchedFromStory: boolean;
+  tint: string;
+  ingredients: RecommendedIngredientDraft[];
+}
+
+function tokenizeWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length >= 3 && !["dan", "yang", "untuk", "dengan", "dari", "atau"].includes(token));
+}
+
+function buildMenuDraftFromPreset(
+  preset: BusinessPreset,
+  menu: MenuPreset,
+  matchedFromStory: boolean,
+): RecommendedMenuDraft {
+  const category = MENU_CATEGORY[preset.key]?.[menu.name] ?? preset.label;
+  const ingredients: RecommendedIngredientDraft[] = menu.lines.map(
+    ([ingKey, qty]) => {
+      const found = preset.ingredients.find((item) => item.key === ingKey);
+      return {
+        key: `${preset.key}-${ingKey}`,
+        name: found?.name ?? ingKey,
+        purchaseUnit: found?.purchaseUnit ?? "pack",
+        usageUnit: found?.usageUnit ?? "pcs",
+        conversionFactor: found?.conversion ?? 1,
+        refPurchasePrice: found?.price ?? 10_000,
+        qtyUsage: qty,
+        tint: found?.tint ?? TINTS.orange,
+      };
+    },
+  );
+
+  return {
+    key: `${preset.key}:${menu.name}`,
+    name: menu.name,
+    category,
+    suggestedPrice: menu.price,
+    yieldPct: preset.yieldPct,
+    wastePct: preset.wastePct,
+    matchedFromStory,
+    tint: menu.tint,
+    ingredients,
+  };
+}
+
+export function getRecommendedMenusForContext(
+  context: BusinessContext | null | undefined,
+  categoryFallback?: string,
+  existingMenuNames: string[] = [],
+): RecommendedMenuDraft[] {
+  const primaryPreset = resolvePresetForContext(context, categoryFallback);
+  const existingSet = new Set(
+    existingMenuNames.map((name) => name.trim().toLowerCase()),
+  );
+  const storyTokens = new Set(tokenizeWords(context?.story ?? ""));
+
+  const results: RecommendedMenuDraft[] = [];
+  const seenNames = new Set<string>();
+
+  // 1. Prioritize any menu across all presets explicitly mentioned in user's business story
+  if (storyTokens.size > 0) {
+    const orderedPresets = [
+      primaryPreset,
+      ...PRESETS.filter((p) => p.key !== primaryPreset.key),
+    ];
+    for (const preset of orderedPresets) {
+      for (const menu of preset.menus) {
+        const lowerName = menu.name.toLowerCase();
+        if (existingSet.has(lowerName) || seenNames.has(lowerName)) continue;
+        const menuTokens = tokenizeWords(menu.name);
+        const hits = menuTokens.filter((token) => storyTokens.has(token));
+        if (hits.length > 0) {
+          seenNames.add(lowerName);
+          results.push(buildMenuDraftFromPreset(preset, menu, true));
+        }
+      }
+    }
+  }
+
+  // 2. Append remaining menus from the primary business context preset
+  for (const menu of primaryPreset.menus) {
+    const lowerName = menu.name.toLowerCase();
+    if (existingSet.has(lowerName) || seenNames.has(lowerName)) continue;
+    seenNames.add(lowerName);
+    results.push(buildMenuDraftFromPreset(primaryPreset, menu, false));
+  }
+
+  return results.slice(0, 10);
+}
+
+export function getRecommendedIngredientsForMenu(
+  menuName: string,
+  menuCategory: string,
+  context: BusinessContext | null | undefined,
+): {
+  matchedMenuName: string | null;
+  yieldPct: number;
+  wastePct: number;
+  suggestedPrice: number | null;
+  ingredients: RecommendedIngredientDraft[];
+} {
+  const primaryPreset = resolvePresetForContext(context, menuCategory);
+  const orderedPresets = [
+    primaryPreset,
+    ...PRESETS.filter((p) => p.key !== primaryPreset.key),
+  ];
+
+  const query = menuName.trim().toLowerCase();
+  const queryTokens = tokenizeWords(`${menuName} ${menuCategory}`);
+
+  if (query.length >= 2) {
+    let bestMatch: {
+      preset: BusinessPreset;
+      menu: MenuPreset;
+      score: number;
+    } | null = null;
+
+    for (const preset of orderedPresets) {
+      const presetBonus = preset.key === primaryPreset.key ? 1.5 : 0;
+      for (const menu of preset.menus) {
+        const candidateLower = menu.name.toLowerCase();
+        let score = 0;
+        if (candidateLower === query) {
+          score = 100 + presetBonus;
+        } else if (
+          candidateLower.includes(query) ||
+          query.includes(candidateLower)
+        ) {
+          score = 50 + presetBonus;
+        } else {
+          const candidateTokens = tokenizeWords(menu.name);
+          const overlap = candidateTokens.filter((tok) =>
+            queryTokens.includes(tok),
+          ).length;
+          if (overlap > 0) {
+            score = overlap * 12 + presetBonus;
+          }
+        }
+
+        if (score > 0 && (!bestMatch || score > bestMatch.score)) {
+          bestMatch = { preset, menu, score };
+        }
+      }
+    }
+
+    if (bestMatch) {
+      const draft = buildMenuDraftFromPreset(
+        bestMatch.preset,
+        bestMatch.menu,
+        false,
+      );
+      return {
+        matchedMenuName: bestMatch.menu.name,
+        yieldPct: draft.yieldPct,
+        wastePct: draft.wastePct,
+        suggestedPrice: draft.suggestedPrice,
+        ingredients: draft.ingredients,
+      };
+    }
+  }
+
+  // Fallback to base ingredients of the primary business context preset
+  const fallbackIngredients: RecommendedIngredientDraft[] =
+    primaryPreset.ingredients.slice(0, 6).map((item) => ({
+      key: `${primaryPreset.key}-${item.key}`,
+      name: item.name,
+      purchaseUnit: item.purchaseUnit,
+      usageUnit: item.usageUnit,
+      conversionFactor: item.conversion,
+      refPurchasePrice: item.price,
+      qtyUsage:
+        item.usageUnit === "g"
+          ? 30
+          : item.usageUnit === "ml"
+            ? 100
+            : 1,
+      tint: item.tint,
+    }));
+
+  return {
+    matchedMenuName: null,
+    yieldPct: context?.suggestedYieldPct ?? primaryPreset.yieldPct,
+    wastePct: context?.suggestedWastePct ?? primaryPreset.wastePct,
+    suggestedPrice: null,
+    ingredients: fallbackIngredients,
   };
 }

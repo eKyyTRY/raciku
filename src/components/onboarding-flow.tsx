@@ -1,406 +1,440 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, ChefHat, Loader2 } from "lucide-react";
+import { demoSettings } from "@/lib/data";
 import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  ChefHat,
-  Loader2,
-  Sparkles,
-  Store,
-  UtensilsCrossed,
-} from "lucide-react";
-import { initialSettings } from "@/lib/data";
-import { analyzeStory, buildSeed, type StoryResult } from "@/lib/onboarding";
-import { onboardingSeedKey } from "@/lib/workspace";
+  PRESET_OPTIONS,
+  analyzeStory,
+  buildBusinessContext,
+  buildSeed,
+  getRecommendedMenusForContext,
+  type StoryResult,
+} from "@/lib/onboarding";
+import { localStorageRepository } from "@/lib/repository";
 import { cn, rupiah } from "@/lib/utils";
+import { onboardingSeedKey } from "@/lib/workspace";
 
 type OnboardingFlowProps = {
-  user: { name: string; business: string; email: string };
+  user: {
+    name: string;
+    business: string;
+    email: string;
+    workspaceKey?: string;
+  };
 };
 
-const examples = [
-  "Bakery rumahan",
-  "Kedai kopi di depan kampus",
-  "Warung makan rumahan",
+const EXAMPLES = [
+  {
+    label: "Bakery rumahan",
+    text: "Bakery rumahan di Bandung dengan croissant dan brownies, buka 07.00–20.00, 2 staf untuk take away dan ojol.",
+  },
+  {
+    label: "Kedai kopi",
+    text: "Kedai kopi di Yogyakarta dengan kopi susu gula aren dan matcha, buka 08.00–22.00, 3 barista untuk dine in dan ojol.",
+  },
+  {
+    label: "Warung makan",
+    text: "Warung makan ayam geprek dan nasi goreng di Surabaya, buka 09.00–21.00, 3 karyawan untuk dine in dan bungkus.",
+  },
 ];
+
+const SALES_CHANNELS = ["Dine in", "Take away", "Ojol", "Pre-order"];
 
 export function OnboardingFlow({ user }: OnboardingFlowProps) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
+  const storeKey = user.workspaceKey || user.email;
+
+  const [step, setStep] = useState<1 | 2>(1);
   const [story, setStory] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<StoryResult | null>(null);
+
+  const [presetKey, setPresetKey] = useState("kopi");
+  const [categoryLabel, setCategoryLabel] = useState("Kedai kopi");
+  const [city, setCity] = useState("");
+  const [scale, setScale] = useState("60 cup/hari");
+  const [employees, setEmployees] = useState("2");
+  const [openHours, setOpenHours] = useState("08:00");
+  const [closeHours, setCloseHours] = useState("22:00");
+  const [salesModel, setSalesModel] = useState<string[]>([
+    "Dine in",
+    "Take away",
+  ]);
 
   function analyze() {
     if (story.trim().length < 10 || analyzing) return;
     setAnalyzing(true);
     window.setTimeout(() => {
-      setResult(analyzeStory(story));
+      const analyzed = analyzeStory(story);
+      setResult(analyzed);
+      setPresetKey(analyzed.preset.key);
+      setCategoryLabel(analyzed.label);
+      setCity(analyzed.city === "—" ? "" : analyzed.city);
+      setScale(analyzed.preset.scale);
+      setEmployees(String(analyzed.employees));
+      setOpenHours(analyzed.openHours);
+      setCloseHours(analyzed.closeHours);
+      setSalesModel(analyzed.salesModel);
       setAnalyzing(false);
       setStep(2);
-    }, 700);
+    }, 240);
   }
 
-  function finish() {
-    if (result) {
-      const seed = buildSeed(result, {
-        name: user.business || "Usaha Saya",
-        owner: user.name,
-        settings: initialSettings,
-      });
+  function handlePresetChange(nextKey: string) {
+    setPresetKey(nextKey);
+    const found = PRESET_OPTIONS.find((item) => item.key === nextKey);
+    if (found) {
+      setCategoryLabel(found.label);
+      setScale(found.scale);
+    }
+  }
+
+  function toggleChannel(channel: string) {
+    setSalesModel((prev) => {
+      if (prev.includes(channel)) {
+        return prev.length > 1 ? prev.filter((item) => item !== channel) : prev;
+      }
+      return [...prev, channel];
+    });
+  }
+
+  const previewContext = useMemo(() => {
+    if (!story.trim() && !result) return null;
+    return buildBusinessContext(story || categoryLabel, {
+      presetKey,
+      detectedCategory: categoryLabel,
+      city: city.trim() || "—",
+      scale: scale.trim() || "—",
+      employees: Math.max(0, Number(employees) || 0),
+      openHours,
+      closeHours,
+      salesModel,
+    });
+  }, [
+    story,
+    result,
+    presetKey,
+    categoryLabel,
+    city,
+    scale,
+    employees,
+    openHours,
+    closeHours,
+    salesModel,
+  ]);
+
+  const previewRecommendations = useMemo(
+    () =>
+      getRecommendedMenusForContext(previewContext, categoryLabel).slice(0, 5),
+    [previewContext, categoryLabel],
+  );
+
+  async function finish(skipContext = false) {
+    if (!skipContext && result && previewContext) {
+      const seed = buildSeed(
+        result,
+        {
+          name: user.business || "Usaha Saya",
+          owner: user.name,
+          settings: demoSettings,
+        },
+        previewContext,
+      );
       try {
+        await localStorageRepository.clear(storeKey);
         window.localStorage.setItem(
-          onboardingSeedKey(user.email),
+          onboardingSeedKey(storeKey),
           JSON.stringify(seed),
         );
       } catch {
-        // Penyimpanan diblokir: dashboard tetap terbuka dengan data kosong.
+        // Penyimpanan lokal diblokir: workspace tetap mulai bersih di dashboard.
       }
     }
     router.push("/dashboard");
   }
 
   return (
-    <main className="min-h-screen bg-[#fdfaf8] p-3 sm:p-5">
-      <div className="mx-auto grid min-h-[calc(100vh-24px)] w-full max-w-[1240px] overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-50px_rgba(28,20,16,0.6)] sm:min-h-[calc(100vh-40px)] lg:grid-cols-[0.82fr_1.18fr]">
-        <aside className="relative hidden flex-col justify-between overflow-hidden bg-[linear-gradient(155deg,#9a3412_0%,#7c2d12_52%,#ea580c_100%)] p-8 text-white lg:flex">
-          <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-2xl" />
-          <div className="absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-amber-300/10 blur-2xl" />
+    <main className="flex min-h-screen items-center justify-center bg-[#fdfaf8] p-4 sm:p-6">
+      <div className="w-full max-w-[980px] overflow-hidden rounded-[22px] border border-line bg-white shadow-[0_28px_70px_-34px_rgba(28,20,16,0.32)] lg:grid lg:min-h-[580px] lg:grid-cols-[0.42fr_0.58fr]">
+        {/* Mobile header — clean solid brand panel without folded corner */}
+        <div className="flex items-center justify-between bg-brand px-5 py-4 text-white lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-brand">
+              <ChefHat size={18} strokeWidth={2.1} />
+            </span>
+            <span className="text-[17px] font-extrabold tracking-[-0.02em]">
+              Racik
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void finish(true)}
+            className="min-h-[44px] px-2 text-[12px] font-semibold text-white/90 hover:text-white"
+          >
+            Lewati
+          </button>
+        </div>
 
-          <div className="relative">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-10 w-10 place-items-center rounded-2xl bg-white/15">
-                <ChefHat size={20} />
-              </span>
-              <div>
-                <p className="text-[19px] font-extrabold leading-none">Racik</p>
-                <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.16em] text-white/50">
-                  F&B workspace
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-16">
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/80">
-                Setup 3 menit
-              </p>
-              <h1 className="mt-3 text-[34px] font-extrabold leading-[1.08] tracking-[-0.04em]">
-                Dari resep
-                <br />
-                jadi laba.
-              </h1>
-              <p className="mt-4 max-w-[280px] text-[11.5px] leading-relaxed text-white/65">
-                Racik menyusun menu, menghitung HPP, dan menyiapkan dashboard
-                dari satu kalimat tentang usahamu.
-              </p>
-            </div>
+        {/* Desktop left panel — matching /register palette cleanly without folded corner */}
+        <aside className="hidden flex-col justify-between bg-brand px-8 py-10 text-center text-white lg:flex">
+          <div className="mt-4">
+            <p className="text-[14px] font-medium text-white/90">Halo,</p>
+            <p className="mt-0.5 text-[23px] font-extrabold leading-tight tracking-[-0.03em] text-white">
+              {user.business || "Usaha Barumu"}
+            </p>
           </div>
 
-          <div className="relative space-y-3">
-            {[
-              "HPP otomatis dari resep",
-              "Harga jual berbasis margin",
-              "Stok dan laba dalam satu alur",
-            ].map((item) => (
-              <div key={item} className="flex items-center gap-2.5">
-                <span className="grid h-5 w-5 place-items-center rounded-full bg-white/15">
-                  <Check size={11} />
-                </span>
-                <span className="text-[10.5px] font-medium text-white/80">
-                  {item}
-                </span>
-              </div>
-            ))}
+          <div className="my-auto flex flex-col items-center gap-3 py-6">
+            <span className="grid h-20 w-20 place-items-center rounded-full bg-white text-brand shadow-[0_14px_30px_-14px_rgba(28,20,16,0.35)]">
+              <ChefHat size={36} strokeWidth={2.1} />
+            </span>
+            <span className="text-[21px] font-extrabold tracking-[-0.025em] text-white">
+              Racik
+            </span>
           </div>
+
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+            Konteks Awal Usaha
+          </p>
         </aside>
 
-        <section className="flex flex-col p-5 sm:p-8 lg:p-10">
+        {/* Right white form panel */}
+        <section className="flex flex-col justify-between bg-white px-6 py-7 sm:px-10 sm:py-9 lg:px-12 lg:py-10">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 lg:hidden">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-deep text-white">
-                <ChefHat size={18} />
-              </span>
-              <span className="text-[17px] font-extrabold">Racik</span>
+            <div className="flex items-center gap-1.5" aria-label={`Langkah ${step} dari 2`}>
+              {[1, 2].map((item) => (
+                <span
+                  key={item}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all",
+                    item === step ? "w-8 bg-brand" : "w-4 bg-line",
+                  )}
+                />
+              ))}
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 3].map((item) => (
-                  <span
-                    key={item}
-                    className={cn(
-                      "h-1.5 rounded-full transition-all",
-                      item === step
-                        ? "w-7 bg-brand"
-                        : item < step
-                          ? "w-3 bg-brand/40"
-                          : "w-3 bg-line",
-                    )}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={finish}
-                className="ml-2 text-[10px] font-bold text-[#a3938a] transition hover:text-brand"
-              >
-                Lewati
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void finish(true)}
+              className="hidden min-h-[44px] px-2 text-[12px] font-semibold text-[#6b5a50] transition hover:text-brand-deep lg:inline-flex lg:items-center"
+            >
+              Lewati
+            </button>
           </div>
 
-          <div className="flex flex-1 flex-col justify-center py-8">
+          <div className="my-auto py-6">
             {step === 1 ? (
               <div>
-                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-brand">
-                  <Sparkles size={13} />
-                  Langkah 1 dari 3
-                </div>
-                <h2 className="mt-3 text-[28px] font-extrabold leading-tight tracking-[-0.04em] text-ink sm:text-[32px]">
-                  Ceritakan usahamu
-                </h2>
-                <p className="mt-2 max-w-[430px] text-[11.5px] leading-relaxed text-muted">
-                  Tulis satu kalimat. Racik membaca jenis usaha, jam buka, dan
-                  jumlah karyawan, lalu menyusun bahan, menu, dan resep awal.
+                <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
+                  Deskripsikan usahamu
+                </h1>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
+                  Tulis jenis kuliner, kota, dan jam buka. Hanya disimpan
+                  sebagai konteks rekomendasi resep—stok dan menu tetap mulai
+                  dari 0.
                 </p>
 
-                <div className="mt-5">
-                  <textarea
-                    value={story}
-                    onChange={(event) => setStory(event.target.value)}
-                    placeholder="Contoh: Saya punya bakery rumahan di Bandung, buka 07.00–20.00, dengan 2 karyawan."
-                    rows={4}
-                    className="w-full resize-none rounded-2xl border border-line bg-brand-tint/40 p-4 text-[12px] font-medium leading-relaxed text-ink outline-none transition placeholder:text-[#c9b8ad] focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/40"
-                  />
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {examples.map((example) => (
-                      <button
-                        key={example}
-                        type="button"
-                        onClick={() =>
-                          setStory(
-                            `Saya punya ${example.toLowerCase()}, buka 08.00–22.00, dengan 2 karyawan.`,
-                          )
-                        }
-                        className="rounded-full border border-line bg-white px-2.5 py-1.5 text-[9.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
-                      >
-                        {example}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <textarea
+                  value={story}
+                  onChange={(event) => setStory(event.target.value)}
+                  placeholder="Contoh: Kedai kopi di Bandung dengan kopi susu gula aren dan pastry, buka 08.00–22.00, 2 barista untuk dine in dan ojol."
+                  rows={4}
+                  aria-label="Deskripsi usaha"
+                  className="mt-5 w-full resize-none rounded-lg border border-[#d9c8bc] bg-white p-3.5 text-[13px] font-medium leading-relaxed text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
+                />
 
-                <button
-                  type="button"
-                  onClick={analyze}
-                  disabled={story.trim().length < 10 || analyzing}
-                  className="mt-5 flex h-11 items-center justify-center gap-2 rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {analyzing ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <Sparkles size={16} />
-                  )}
-                  {analyzing ? "Menyusun data..." : "Susun data awal"}
-                </button>
-                <p className="mt-2 text-[9.5px] text-muted">
-                  Hasilnya bisa diedit kapan saja. Tidak ada data contoh yang
-                  dipaksakan.
-                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {EXAMPLES.map((example) => (
+                    <button
+                      key={example.label}
+                      type="button"
+                      onClick={() => setStory(example.text)}
+                      className="min-h-[44px] rounded-lg border border-line bg-[#fdfaf8] px-3.5 text-[11.5px] font-semibold text-[#6b5a50] transition hover:border-brand/50 hover:bg-brand-tint hover:text-ink"
+                    >
+                      {example.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
 
             {step === 2 && result ? (
               <div>
-                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-brand">
-                  <Sparkles size={13} />
-                  Langkah 2 dari 3
-                </div>
-                <h2 className="mt-3 text-[28px] font-extrabold leading-tight tracking-[-0.04em] text-ink sm:text-[32px]">
-                  Ini yang kami pahami
-                </h2>
-                <p className="mt-2 max-w-[430px] text-[11.5px] leading-relaxed text-muted">
-                  Disusun dari ceritamu: “{story.trim()}”. Periksa sebentar,
-                  lalu lanjut ke HPP pertama.
+                <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
+                  Konfirmasi konteks
+                </h1>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
+                  Sesuaikan profil singkat di bawah bila perlu.
                 </p>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-line p-3.5">
-                    <div className="flex items-center gap-2">
-                      <Store size={14} className="text-brand" />
-                      <p className="text-[10px] font-bold text-ink">
-                        Profil usaha
-                      </p>
-                    </div>
-                    <p className="mt-2 text-[13px] font-extrabold text-ink">
-                      {result.label}
-                    </p>
-                    <p className="mt-0.5 text-[9.5px] text-muted">
-                      {result.city} · {result.preset.scale} ·{" "}
-                      {result.employees} karyawan
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {result.salesModel.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full bg-brand-tint px-2 py-0.5 text-[8.5px] font-semibold text-[#6b5a50]"
-                        >
-                          {tag}
-                        </span>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                      Kategori
+                    </span>
+                    <select
+                      value={presetKey}
+                      onChange={(e) => handlePresetChange(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    >
+                      {PRESET_OPTIONS.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
                       ))}
-                    </div>
-                  </div>
+                    </select>
+                  </label>
 
-                  <div className="rounded-2xl border border-line p-3.5">
-                    <div className="flex items-center gap-2">
-                      <UtensilsCrossed size={14} className="text-brand" />
-                      <p className="text-[10px] font-bold text-ink">
-                        Modul disarankan
-                      </p>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {result.modules.map((module) => (
-                        <span
-                          key={module}
-                          className="rounded-full bg-brand-tint px-2 py-1 text-[8.5px] font-semibold text-[#6b5a50]"
-                        >
-                          {module}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="mt-3 text-[9px] leading-relaxed text-muted">
-                      Jam buka {result.openHours}–{result.closeHours}
-                    </p>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                      Kota
+                    </span>
+                    <input
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Bandung"
+                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                      Skala harian
+                    </span>
+                    <input
+                      type="text"
+                      value={scale}
+                      onChange={(e) => setScale(e.target.value)}
+                      placeholder="50 porsi/hari"
+                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#6b5a50]">
+                        Staf
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={99}
+                        value={employees}
+                        onChange={(e) => setEmployees(e.target.value)}
+                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2.5 text-[12.5px] font-medium text-ink outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#6b5a50]">
+                        Buka
+                      </span>
+                      <input
+                        type="time"
+                        value={openHours}
+                        onChange={(e) => setOpenHours(e.target.value)}
+                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#6b5a50]">
+                        Tutup
+                      </span>
+                      <input
+                        type="time"
+                        value={closeHours}
+                        onChange={(e) => setCloseHours(e.target.value)}
+                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+                      />
+                    </label>
                   </div>
                 </div>
 
-                <div className="mt-3 rounded-2xl border border-line p-3.5">
-                  <div className="flex items-center gap-2">
-                    <ChefHat size={14} className="text-brand" />
-                    <p className="text-[10px] font-bold text-ink">
-                      {result.menus.length} menu awal
-                    </p>
+                <div className="mt-3.5">
+                  <span className="text-[11px] font-bold text-[#6b5a50]">
+                    Saluran jualan
+                  </span>
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {SALES_CHANNELS.map((channel) => {
+                      const active = salesModel.includes(channel);
+                      return (
+                        <button
+                          key={channel}
+                          type="button"
+                          onClick={() => toggleChannel(channel)}
+                          className={cn(
+                            "min-h-[44px] rounded-lg border px-3.5 text-[12px] font-semibold transition",
+                            active
+                              ? "border-brand bg-brand-tint text-brand-deep"
+                              : "border-line bg-white text-[#6b5a50] hover:bg-[#fdfaf8]",
+                          )}
+                        >
+                          {channel}
+                        </button>
+                      );
+                    })}
                   </div>
+                </div>
+
+                <div className="mt-4 rounded-xl border border-line bg-[#fdfaf8] p-3">
+                  <p className="text-[11px] font-bold text-ink">
+                    Contoh rekomendasi resep nanti (stok tetap 0):
+                  </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {result.menus.map((menu) => (
+                    {previewRecommendations.map((rec) => (
                       <span
-                        key={menu}
-                        className="rounded-full bg-[#fff8f2] px-2.5 py-1 text-[9px] font-semibold text-[#5c4a40]"
+                        key={rec.key}
+                        className="rounded-md border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink"
                       >
-                        {menu}
+                        {rec.name}{" "}
+                        <span className="tabular text-[#6b5a50]">
+                          · {rupiah(rec.suggestedPrice)}
+                        </span>
                       </span>
                     ))}
                   </div>
-                </div>
-              </div>
-            ) : null}
-
-            {step === 3 && result ? (
-              <div>
-                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-brand">
-                  <Check size={13} />
-                  Langkah 3 dari 3
-                </div>
-                <h2 className="mt-3 text-[28px] font-extrabold leading-tight tracking-[-0.04em] text-ink sm:text-[32px]">
-                  HPP pertamamu
-                </h2>
-                <p className="mt-2 max-w-[430px] text-[11.5px] leading-relaxed text-muted">
-                  Satu resep sudah cukup untuk melihat HPP, margin, dan laba per
-                  porsi. Semua angka dihitung dari bahan yang tadi disusun.
-                </p>
-
-                <div className="mt-5 rounded-2xl border border-line p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-[24px]">
-                        {result.sample.emoji}
-                      </span>
-                      <div>
-                        <p className="text-[13px] font-extrabold text-ink">
-                          {result.sample.name}
-                        </p>
-                        <p className="mt-0.5 text-[9.5px] text-muted">
-                          HPP {rupiah(result.sample.hpp)} · harga{" "}
-                          {rupiah(result.sample.price)}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-[#fff2e6] px-2.5 py-1 text-[9px] font-bold text-[#ea580c]">
-                      Margin{" "}
-                      {result.sample.margin.toFixed(1).replace(".", ",")}%
-                    </span>
-                  </div>
-
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {result.sample.lines.map((line) => (
-                      <div
-                        key={line.name}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-brand-tint/60 px-2.5 py-1.5 text-[9.5px]"
-                      >
-                        <span className="truncate text-[#6b5a50]">
-                          {line.name}
-                        </span>
-                        <span className="shrink-0 font-bold text-ink">
-                          {rupiah(line.cost)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between rounded-xl bg-brand-deep px-3.5 py-2.5 text-white">
-                    <span className="text-[10px] font-semibold text-white/70">
-                      Laba per porsi
-                    </span>
-                    <span className="text-[15px] font-extrabold">
-                      {rupiah(result.sample.price - result.sample.hpp)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center gap-2 text-[9.5px] font-semibold text-brand">
-                  <Sparkles size={12} />
-                  {result.menus.length} menu dan{" "}
-                  {result.preset.ingredients.length} bahan siap di dashboard
                 </div>
               </div>
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between border-t border-line pt-4">
-            <button
-              type="button"
-              onClick={() =>
-                step === 1 ? router.push("/dashboard") : setStep(step - 1)
-              }
-              className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
-            >
-              <ArrowLeft size={14} />
-              {step === 1 ? "Nanti saja" : "Kembali"}
-            </button>
-
-            {step === 1 ? (
-              <span className="text-[9.5px] text-muted">
-                Butuh ± 40 detik
-              </span>
-            ) : step === 2 ? (
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+            {step === 2 ? (
               <button
                 type="button"
-                onClick={() => setStep(3)}
-                className="flex h-10 items-center gap-2 rounded-full bg-brand-deep px-4 text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                onClick={() => setStep(1)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-line bg-white px-4 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-[#fdfaf8] hover:text-ink"
               >
-                Lanjut ke HPP
-                <ArrowRight size={14} />
+                <ArrowLeft size={14} />
+                Kembali
+              </button>
+            ) : (
+              <span />
+            )}
+
+            {step === 1 ? (
+              <button
+                type="button"
+                onClick={analyze}
+                disabled={story.trim().length < 10 || analyzing}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand px-6 text-[13px] font-bold text-white transition hover:bg-brand-deep active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {analyzing ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <ArrowRight size={15} />
+                )}
+                {analyzing ? "Membaca..." : "Lanjut"}
               </button>
             ) : (
               <button
                 type="button"
-                onClick={finish}
-                className="flex h-10 items-center gap-2 rounded-full bg-brand-deep px-4 text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                onClick={() => void finish(false)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-brand px-6 text-[13px] font-bold text-white transition hover:bg-brand-deep active:scale-[0.99]"
               >
-                Masuk ke Dashboard
-                <ArrowRight size={14} />
+                Simpan &amp; Masuk Dashboard
+                <ArrowRight size={15} />
               </button>
             )}
           </div>

@@ -1,14 +1,17 @@
-const CACHE = "racik-shell-v1";
+const CACHE = "racik-shell-v2";
 const PRECACHE = [
   "/",
   "/login",
+  "/onboarding",
   "/dashboard",
   "/menu",
   "/kasir",
   "/stok",
+  "/pricing",
   "/laporan",
   "/keuangan",
   "/ai",
+  "/pengaturan",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",

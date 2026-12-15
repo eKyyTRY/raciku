@@ -1,28 +1,52 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE, encodeSession, type SessionUser } from "@/lib/session";
+import {
+  authenticateAccount,
+  DEMO_CASHIER_EMAIL,
+  DEMO_OWNER_EMAIL,
+  getAccountByEmail,
+  registerOwnerAccount,
+} from "@/lib/security/account-store";
+import { checkAuthRateLimit } from "@/lib/security/rate-limit";
+import {
+  DEFAULT_CASHIER_PERMISSIONS,
+  defaultLandingRoute,
+  OWNER_PERMISSIONS,
+} from "@/lib/security/rbac";
+import { cleanSingleLineText } from "@/lib/security/sanitize";
+import {
+  SESSION_COOKIE,
+  encodeSession,
+  type SessionUserInput,
+} from "@/lib/session";
 
 export type AuthState = { error?: string };
 
-const DEMO_EMAIL = "ayu@racik.id";
-const DEMO_PASSWORD = "racik123";
-
-function titleCaseFromEmail(email: string) {
-  const local = email.split("@")[0] ?? "pemilik";
-  return local
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+async function resolveAuthRateKey(prefix: string, email: string): Promise<string> {
+  let ip = "local";
+  try {
+    const headerStore = await headers();
+    const forwarded = headerStore.get("x-forwarded-for")?.trim();
+    const realIp = headerStore.get("x-real-ip")?.trim();
+    if (forwarded) {
+      ip = forwarded.split(",")[0]?.trim() || "local";
+    } else if (realIp) {
+      ip = realIp;
+    }
+  } catch {
+    // Direct server-action invocation outside HTTP request context falls back to local.
+  }
+  return `${prefix}:${ip}:${email || "anon"}`;
 }
 
-async function startSession(user: SessionUser) {
+async function startSession(user: SessionUserInput) {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, encodeSession(user), {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
@@ -32,69 +56,105 @@ export async function loginAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const email = String(formData.get("email") ?? "")
-    .trim()
-    .toLowerCase();
+  const email = cleanSingleLineText(formData.get("email"), 120).toLowerCase();
   const password = String(formData.get("password") ?? "");
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: "Alamat email belum benar." };
-  }
-  if (password.length < 6) {
-    return { error: "Kata sandi minimal 6 karakter." };
-  }
-  if (email === DEMO_EMAIL && password !== DEMO_PASSWORD) {
-    return { error: "Kata sandi akun demo adalah racik123." };
+  const rateKey = await resolveAuthRateKey("login", email);
+  const rl = checkAuthRateLimit(rateKey);
+  if (!rl.allowed) {
+    return {
+      error: "Terlalu banyak percobaan masuk. Silakan tunggu sekitar 1 menit.",
+    };
   }
 
-  const isDemo = email === DEMO_EMAIL;
+  const result = authenticateAccount(email, password);
+  if (!result.ok) {
+    return { error: result.error };
+  }
+
+  const acc = result.account;
   await startSession({
-    name: isDemo ? "Ayu Lestari" : titleCaseFromEmail(email),
-    email,
-    business: isDemo ? "Kedai Kopi Senja" : "Usaha Baru",
-    plan: isDemo ? "Demo" : "Gratis",
+    name: acc.name,
+    email: acc.email,
+    business: acc.business,
+    plan: acc.plan,
+    role: acc.role,
+    workspaceKey: acc.workspaceKey,
+    permissions: acc.permissions,
   });
 
-  redirect("/dashboard");
+  redirect(defaultLandingRoute(acc.role, acc.permissions));
 }
 
 export async function registerAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const name = String(formData.get("name") ?? "").trim();
-  const business = String(formData.get("business") ?? "").trim();
-  const email = String(formData.get("email") ?? "")
-    .trim()
-    .toLowerCase();
+  const name = cleanSingleLineText(formData.get("name"), 80);
+  const business = cleanSingleLineText(formData.get("business"), 100);
+  const email = cleanSingleLineText(formData.get("email"), 120).toLowerCase();
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
 
-  if (name.length < 2) return { error: "Nama kamu belum diisi." };
-  if (business.length < 2) return { error: "Nama usaha belum diisi." };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: "Alamat email belum benar." };
+  const rateKey = await resolveAuthRateKey("register", email);
+  const rl = checkAuthRateLimit(rateKey);
+  if (!rl.allowed) {
+    return {
+      error: "Terlalu banyak percobaan pendaftaran. Silakan tunggu sekitar 1 menit.",
+    };
   }
-  if (password.length < 6) {
-    return { error: "Kata sandi minimal 6 karakter." };
-  }
+
   if (password !== confirm) {
     return { error: "Konfirmasi kata sandi belum sama." };
   }
 
-  await startSession({ name, email, business, plan: "Gratis" });
+  const reg = registerOwnerAccount({ name, business, email, password });
+  if (!reg.ok) {
+    return { error: reg.error };
+  }
+
+  const acc = reg.account;
+  await startSession({
+    name: acc.name,
+    email: acc.email,
+    business: acc.business,
+    plan: acc.plan,
+    role: acc.role,
+    workspaceKey: acc.workspaceKey,
+    permissions: acc.permissions,
+  });
   redirect("/onboarding");
 }
 
 export async function demoLoginAction() {
+  const acc = getAccountByEmail(DEMO_OWNER_EMAIL);
   await startSession({
-    name: "Ayu Lestari",
-    email: DEMO_EMAIL,
-    business: "Kedai Kopi Senja",
+    name: acc?.name ?? "Ayu Lestari",
+    email: DEMO_OWNER_EMAIL,
+    business: acc?.business ?? "Kedai Kopi Senja",
     plan: "Demo",
+    role: "owner",
+    workspaceKey: DEMO_OWNER_EMAIL,
+    permissions: acc?.permissions ?? OWNER_PERMISSIONS,
   });
 
   redirect("/dashboard");
+}
+
+export async function demoCashierLoginAction() {
+  const acc = getAccountByEmail(DEMO_CASHIER_EMAIL);
+  const perms = acc?.permissions ?? DEFAULT_CASHIER_PERMISSIONS;
+  await startSession({
+    name: acc?.name ?? "Raka Pratama",
+    email: DEMO_CASHIER_EMAIL,
+    business: acc?.business ?? "Kedai Kopi Senja",
+    plan: "Demo",
+    role: "cashier",
+    workspaceKey: DEMO_OWNER_EMAIL,
+    permissions: perms,
+  });
+
+  redirect(defaultLandingRoute("cashier", perms));
 }
 
 export async function logoutAction() {

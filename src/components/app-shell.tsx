@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Sidebar } from "@/components/sidebar";
-import { Topbar } from "@/components/topbar";
+import { MobileNav } from "@/components/mobile-nav";
+import { NavProgress } from "@/components/nav-progress";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PwaRegister } from "@/components/pwa-register";
-import { DataProvider } from "@/lib/store";
+import { RoleGuard } from "@/components/role-guard";
+import { Sidebar } from "@/components/sidebar";
+import { Topbar } from "@/components/topbar";
 import type { SessionUser } from "@/lib/session";
+import { DataProvider } from "@/lib/store";
 
 export function AppShell({
   user,
@@ -19,8 +22,9 @@ export function AppShell({
 
   return (
     <DataProvider user={user}>
+      <NavProgress />
       <PwaRegister />
-      <div className="min-h-screen">
+      <div className="min-h-screen overflow-x-hidden">
         <div className="mx-auto flex min-h-screen w-full max-w-[1560px]">
           <Sidebar
             open={sidebarOpen}
@@ -28,12 +32,17 @@ export function AppShell({
             user={user}
           />
 
-          <main className="min-w-0 flex-1 px-4 pb-8 pt-4 sm:px-6 lg:px-8 lg:pt-6 print:p-0">
-            <Topbar user={user} onMenu={() => setSidebarOpen(true)} />
+          <main className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 lg:px-8 lg:pb-8 lg:pt-6 print:p-0">
+            <Topbar
+              user={user}
+              menuOpen={sidebarOpen}
+              onMenu={() => setSidebarOpen(true)}
+            />
             <OfflineBanner />
-            {children}
+            <RoleGuard>{children}</RoleGuard>
           </main>
         </div>
+        <MobileNav />
       </div>
     </DataProvider>
   );

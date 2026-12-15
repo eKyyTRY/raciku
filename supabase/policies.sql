@@ -2,21 +2,28 @@
 -- Racik · RLS policies
 -- Aturan: setiap baris hanya terlihat oleh anggota business_id-nya.
 -- Owner: akses penuh. Staff: baca menu/stok + tulis transaksi.
+-- Append-only: stock_movements, journal_entries, journal_lines hanya SELECT + INSERT.
 -- ============================================================
 
-alter table businesses       enable row level security;
-alter table business_members enable row level security;
-alter table ingredients      enable row level security;
-alter table menus            enable row level security;
-alter table recipes          enable row level security;
+alter table businesses               enable row level security;
+alter table business_members         enable row level security;
+alter table ingredients              enable row level security;
+alter table menus                    enable row level security;
+alter table recipes                  enable row level security;
 alter table ingredient_price_history enable row level security;
-alter table menu_price_history      enable row level security;
-alter table sales            enable row level security;
-alter table sale_items       enable row level security;
-alter table stock_movements  enable row level security;
-alter table expenses         enable row level security;
-alter table ai_insights      enable row level security;
-alter table ai_messages      enable row level security;
+alter table menu_price_history       enable row level security;
+alter table sales                    enable row level security;
+alter table sale_items               enable row level security;
+alter table stock_movements          enable row level security;
+alter table purchases                enable row level security;
+alter table expenses                 enable row level security;
+alter table recurring_expenses       enable row level security;
+alter table owner_transactions       enable row level security;
+alter table stock_verifications      enable row level security;
+alter table journal_entries          enable row level security;
+alter table journal_lines            enable row level security;
+alter table ai_insights              enable row level security;
+alter table ai_messages              enable row level security;
 
 -- ------------------------------------------------------------
 -- Helper (security definer agar tidak rekursi saat membaca members)
@@ -61,7 +68,7 @@ as $$
   );
 $$;
 
--- business_id untuk sebuah menu / sale (dipakai policy tabel anak)
+-- business_id untuk tabel anak
 create or replace function menu_business(m uuid)
 returns uuid
 language sql
@@ -80,6 +87,16 @@ security definer
 set search_path = public
 as $$
   select business_id from sales where id = s;
+$$;
+
+create or replace function journal_business(j uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select business_id from journal_entries where id = j;
 $$;
 
 -- ------------------------------------------------------------
@@ -111,7 +128,6 @@ create policy members_select on business_members
 drop policy if exists members_insert on business_members;
 create policy members_insert on business_members
   for insert with check (
-    -- owner menambah staf, atau pendaftaran owner pertama untuk bisnis baru
     is_owner(business_id)
     or (user_id = (select auth.uid()) and role = 'owner' and owns_business(business_id))
   );
@@ -152,11 +168,11 @@ create policy menus_select on menus
 
 drop policy if exists menus_insert on menus;
 create policy menus_insert on menus
-  for insert with check (is_member(business_id));
+  for insert with check (is_owner(business_id));
 
 drop policy if exists menus_update on menus;
 create policy menus_update on menus
-  for update using (is_member(business_id)) with check (is_member(business_id));
+  for update using (is_owner(business_id)) with check (is_owner(business_id));
 
 drop policy if exists menus_delete on menus;
 create policy menus_delete on menus
@@ -171,16 +187,16 @@ create policy recipes_select on recipes
 
 drop policy if exists recipes_insert on recipes;
 create policy recipes_insert on recipes
-  for insert with check (is_member(menu_business(menu_id)));
+  for insert with check (is_owner(menu_business(menu_id)));
 
 drop policy if exists recipes_update on recipes;
 create policy recipes_update on recipes
-  for update using (is_member(menu_business(menu_id)))
-  with check (is_member(menu_business(menu_id)));
+  for update using (is_owner(menu_business(menu_id)))
+  with check (is_owner(menu_business(menu_id)));
 
 drop policy if exists recipes_delete on recipes;
 create policy recipes_delete on recipes
-  for delete using (is_member(menu_business(menu_id)));
+  for delete using (is_owner(menu_business(menu_id)));
 
 -- ------------------------------------------------------------
 -- riwayat harga (append-only)
@@ -244,6 +260,25 @@ create policy stock_movements_insert on stock_movements
   for insert with check (is_member(business_id));
 
 -- ------------------------------------------------------------
+-- purchases
+-- ------------------------------------------------------------
+drop policy if exists purchases_select on purchases;
+create policy purchases_select on purchases
+  for select using (is_member(business_id));
+
+drop policy if exists purchases_insert on purchases;
+create policy purchases_insert on purchases
+  for insert with check (is_member(business_id));
+
+drop policy if exists purchases_update on purchases;
+create policy purchases_update on purchases
+  for update using (is_member(business_id)) with check (is_member(business_id));
+
+drop policy if exists purchases_delete on purchases;
+create policy purchases_delete on purchases
+  for delete using (is_owner(business_id));
+
+-- ------------------------------------------------------------
 -- expenses
 -- ------------------------------------------------------------
 drop policy if exists expenses_select on expenses;
@@ -261,6 +296,82 @@ create policy expenses_update on expenses
 drop policy if exists expenses_delete on expenses;
 create policy expenses_delete on expenses
   for delete using (is_owner(business_id));
+
+-- ------------------------------------------------------------
+-- recurring_expenses
+-- ------------------------------------------------------------
+drop policy if exists recurring_expenses_select on recurring_expenses;
+create policy recurring_expenses_select on recurring_expenses
+  for select using (is_member(business_id));
+
+drop policy if exists recurring_expenses_insert on recurring_expenses;
+create policy recurring_expenses_insert on recurring_expenses
+  for insert with check (is_owner(business_id));
+
+drop policy if exists recurring_expenses_update on recurring_expenses;
+create policy recurring_expenses_update on recurring_expenses
+  for update using (is_owner(business_id)) with check (is_owner(business_id));
+
+drop policy if exists recurring_expenses_delete on recurring_expenses;
+create policy recurring_expenses_delete on recurring_expenses
+  for delete using (is_owner(business_id));
+
+-- ------------------------------------------------------------
+-- owner_transactions
+-- ------------------------------------------------------------
+drop policy if exists owner_transactions_select on owner_transactions;
+create policy owner_transactions_select on owner_transactions
+  for select using (is_member(business_id));
+
+drop policy if exists owner_transactions_insert on owner_transactions;
+create policy owner_transactions_insert on owner_transactions
+  for insert with check (is_owner(business_id));
+
+drop policy if exists owner_transactions_update on owner_transactions;
+create policy owner_transactions_update on owner_transactions
+  for update using (is_owner(business_id)) with check (is_owner(business_id));
+
+drop policy if exists owner_transactions_delete on owner_transactions;
+create policy owner_transactions_delete on owner_transactions
+  for delete using (is_owner(business_id));
+
+-- ------------------------------------------------------------
+-- stock_verifications
+-- ------------------------------------------------------------
+drop policy if exists stock_verifications_select on stock_verifications;
+create policy stock_verifications_select on stock_verifications
+  for select using (is_member(business_id));
+
+drop policy if exists stock_verifications_insert on stock_verifications;
+create policy stock_verifications_insert on stock_verifications
+  for insert with check (is_member(business_id));
+
+drop policy if exists stock_verifications_update on stock_verifications;
+create policy stock_verifications_update on stock_verifications
+  for update using (is_member(business_id)) with check (is_member(business_id));
+
+drop policy if exists stock_verifications_delete on stock_verifications;
+create policy stock_verifications_delete on stock_verifications
+  for delete using (is_owner(business_id));
+
+-- ------------------------------------------------------------
+-- journal_entries / journal_lines (append-only: hanya SELECT + INSERT)
+-- ------------------------------------------------------------
+drop policy if exists journal_entries_select on journal_entries;
+create policy journal_entries_select on journal_entries
+  for select using (is_member(business_id));
+
+drop policy if exists journal_entries_insert on journal_entries;
+create policy journal_entries_insert on journal_entries
+  for insert with check (is_member(business_id));
+
+drop policy if exists journal_lines_select on journal_lines;
+create policy journal_lines_select on journal_lines
+  for select using (is_member(journal_business(journal_entry_id)));
+
+drop policy if exists journal_lines_insert on journal_lines;
+create policy journal_lines_insert on journal_lines
+  for insert with check (is_member(journal_business(journal_entry_id)));
 
 -- ------------------------------------------------------------
 -- ai_insights / ai_messages (dibuat server, dibaca anggota)

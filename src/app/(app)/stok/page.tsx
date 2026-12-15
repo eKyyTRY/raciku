@@ -2,152 +2,410 @@
 
 import { useMemo, useState } from "react";
 import {
+  BookOpen,
   Boxes,
   Check,
   ClipboardCheck,
   PackageCheck,
   Pencil,
+  Plus,
   Search,
   ShoppingCart,
+  Trash2,
   TriangleExclamationPoint,
   Wallet,
   X,
 } from "lucide-react";
 import {
+  daysLeft,
   reorderPoint,
-  stockDays,
   stockStatus,
   suggestedPurchaseQty,
-  unitCostOf,
 } from "@/lib/calc";
-import type { StockItem, StockMovement } from "@/lib/data";
+import {
+  effectiveUnitCost,
+  recordPurchaseWithReconciliation,
+} from "@/lib/engines";
+import {
+  PURCHASE_UNITS,
+  USAGE_UNITS,
+  defaultUsageUnitForPurchase,
+  inferUnitConversion,
+} from "@/lib/units";
 import { useData } from "@/lib/store";
-import { cn, rupiah } from "@/lib/utils";
+import {
+  cn,
+  jakartaDateKey,
+  jakartaDateLabel,
+  jakartaTimeLabel,
+  rupiah,
+} from "@/lib/utils";
+import type { Ingredient, StockMovement } from "@/types/racik";
 
-type ModalMode = "opname" | "price" | "purchase";
+type ModalState =
+  | { mode: "purchase"; item: Ingredient; reconcileHint?: number }
+  | { mode: "opname"; item: Ingredient }
+  | { mode: "waste"; item: Ingredient }
+  | { mode: "price"; item: Ingredient }
+  | { mode: "add" }
+  | null;
 
-function StatusPill({ status }: { status: ReturnType<typeof stockStatus> }) {
+const MOVEMENT_LABEL: Record<StockMovement["type"], string> = {
+  masuk: "Masuk",
+  pakai: "Pakai",
+  waste: "Susut",
+  opname: "Opname",
+  reconcile: "Rekonsiliasi",
+  void_restore: "Void Kembali",
+};
+
+const MOVEMENT_TONE: Record<StockMovement["type"], string> = {
+  masuk: "bg-emerald-50 text-emerald-700",
+  pakai: "bg-rose-50 text-rose-600",
+  waste: "bg-rose-50 text-rose-700",
+  opname: "bg-amber-50 text-amber-700",
+  reconcile: "bg-sky-50 text-sky-700",
+  void_restore: "bg-emerald-50 text-emerald-700",
+};
+
+function StatusPill({
+  status,
+  needsVerification,
+}: {
+  status: ReturnType<typeof stockStatus>;
+  needsVerification: boolean;
+}) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9.5px] font-bold",
-        status === "Aman" && "bg-[#fff2e6] text-[#ea580c]",
-        status === "Menipis" && "bg-[#fff4e5] text-[#b45309]",
-        status === "Kritis" && "bg-rose-50 text-rose-600",
-        status === "Habis" && "bg-[#f1f5f9] text-[#64748b]",
-      )}
-    >
+    <div className="flex flex-wrap items-center gap-1">
       <span
         className={cn(
-          "h-1.5 w-1.5 rounded-full",
-          status === "Aman" && "bg-[#f97316]",
-          status === "Menipis" && "bg-[#f59e0b]",
-          status === "Kritis" && "bg-rose-500",
-          status === "Habis" && "bg-[#94a3b8]",
-        )}
-      />
-      {status}
-    </span>
-  );
-}
-
-function MovementRow({ movement }: { movement: StockMovement }) {
-  const labels: Record<StockMovement["type"], string> = {
-    masuk: "Masuk",
-    pakai: "Pakai",
-    waste: "Rusak",
-    opname: "Opname",
-  };
-  const tone =
-    movement.type === "masuk"
-      ? "bg-emerald-50 text-emerald-600"
-      : movement.type === "opname"
-        ? "bg-amber-50 text-amber-600"
-        : "bg-rose-50 text-rose-600";
-
-  return (
-    <div className="flex items-center gap-2.5 rounded-xl px-1.5 py-2">
-      <span className={cn("rounded-full px-2 py-0.5 text-[8.5px] font-bold", tone)}>
-        {labels[movement.type]}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[10px] font-semibold text-ink">
-          {movement.note}
-        </p>
-        <p className="text-[8.5px] text-muted">
-          {new Date(movement.occurredAt).toLocaleString("id-ID", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </p>
-      </div>
-      <span
-        className={cn(
-          "tabular text-[10px] font-bold",
-          movement.qty >= 0 ? "text-emerald-600" : "text-rose-500",
+          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold",
+          status === "Aman" && "bg-[#fff2e6] text-[#ea580c]",
+          status === "Menipis" && "bg-[#fff4e5] text-[#b45309]",
+          status === "Kritis" && "bg-rose-50 text-rose-600",
+          status === "Habis" && "bg-[#f1f5f9] text-[#64748b]",
         )}
       >
-        {movement.qty > 0 ? "+" : ""}
-        {movement.qty.toLocaleString("id-ID")}
+        <span
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            status === "Aman" && "bg-[#f97316]",
+            status === "Menipis" && "bg-[#f59e0b]",
+            status === "Kritis" && "bg-rose-500",
+            status === "Habis" && "bg-[#94a3b8]",
+          )}
+        />
+        {status}
       </span>
+      {needsVerification ? (
+        <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+          Verifikasi
+        </span>
+      ) : null}
     </div>
   );
 }
 
-function StockModal({
-  item,
-  mode,
+function StockCardDrawer({
+  ingredient,
+  movements,
   onClose,
-  onPrice,
-  onOpname,
-  onPurchase,
 }: {
-  item: StockItem;
-  mode: ModalMode;
+  ingredient: Ingredient;
+  movements: StockMovement[];
   onClose: () => void;
-  onPrice: (price: number) => void;
-  onOpname: (counted: number) => void;
-  onPurchase: (qty: number, price: number) => void;
 }) {
-  const [value, setValue] = useState(
-    mode === "opname"
-      ? String(item.stock)
-      : mode === "price"
-        ? String(item.price)
-        : String(Math.max(1, suggestedPurchaseQty(item))),
+  const rows = useMemo(
+    () =>
+      movements
+        .filter((m) => m.ingredientId === ingredient.id)
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)),
+    [movements, ingredient.id],
   );
-  const [price, setPrice] = useState(String(item.price));
+
+  const unitCostDisplay =
+    ingredient.currentStock > 0 && ingredient.avgUnitCost > 0
+      ? ingredient.avgUnitCost
+      : ingredient.lastValidAvgCost;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stock-card-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex justify-end bg-brand-deep/35 backdrop-blur-sm"
+    >
+      <div className="flex h-full w-full max-w-[720px] flex-col bg-white shadow-[-20px_0_60px_-20px_rgba(28,20,16,0.35)]">
+        <div className="flex items-start justify-between gap-4 border-b border-line p-5">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+              Kartu Stok Average · Append-Only
+            </p>
+            <h2
+              id="stock-card-title"
+              className="mt-1 flex items-center gap-2 text-[20px] font-extrabold tracking-[-0.03em] text-ink"
+            >
+              <span>{ingredient.emoji}</span>
+              <span>{ingredient.name}</span>
+            </h2>
+            <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+              <span className="rounded-full bg-brand-tint px-3 py-1 font-semibold text-ink">
+                Stok:{" "}
+                <b className="tabular">
+                  {ingredient.currentStock.toLocaleString("id-ID")}{" "}
+                  {ingredient.usageUnit}
+                </b>
+              </span>
+              <span className="rounded-full bg-brand-tint px-3 py-1 font-semibold text-ink">
+                {ingredient.currentStock > 0 ? "Avg Cost" : "Est. Terakhir"}:{" "}
+                <b className="tabular">
+                  {rupiah(Math.round(unitCostDisplay))}/{ingredient.usageUnit}
+                </b>
+              </span>
+              <span className="rounded-full bg-brand-tint px-3 py-1 font-semibold text-ink">
+                Nilai Persediaan:{" "}
+                <b className="tabular">{rupiah(ingredient.inventoryValue)}</b>
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup kartu stok"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5">
+          {rows.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line px-4 py-12 text-center text-[11px] text-muted">
+              Belum ada mutasi tercatat untuk bahan ini.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-separate border-spacing-0 text-left">
+                <thead>
+                  <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                    <th className="border-b border-line pb-2.5">Tanggal</th>
+                    <th className="border-b border-line pb-2.5">Tipe</th>
+                    <th className="border-b border-line pb-2.5 text-right">
+                      Qty
+                    </th>
+                    <th className="border-b border-line pb-2.5 text-right">
+                      Harga/Unit
+                    </th>
+                    <th className="border-b border-line pb-2.5 text-right">
+                      Nilai
+                    </th>
+                    <th className="border-b border-line pb-2.5 text-right">
+                      Saldo
+                    </th>
+                    <th className="border-b border-line pb-2.5 text-right">
+                      Avg Baru
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((mov) => (
+                    <tr
+                      key={mov.id}
+                      className="text-[11px] hover:bg-brand-tint/40"
+                    >
+                      <td className="border-b border-line/70 py-2.5 align-top">
+                        <p className="font-semibold text-ink">
+                          {jakartaDateLabel(mov.occurredAt)}
+                        </p>
+                        <p className="text-[9.5px] text-muted">
+                          {jakartaTimeLabel(mov.occurredAt)}
+                        </p>
+                      </td>
+                      <td className="border-b border-line/70 py-2.5 align-top">
+                        <span
+                          className={cn(
+                            "inline-block rounded-full px-2 py-0.5 text-[9.5px] font-bold",
+                            MOVEMENT_TONE[mov.type],
+                          )}
+                        >
+                          {MOVEMENT_LABEL[mov.type]}
+                        </span>
+                        <p className="mt-1 max-w-[180px] text-[10px] leading-snug text-muted">
+                          {mov.note}
+                        </p>
+                        {mov.priceVariance !== undefined &&
+                        mov.priceVariance !== 0 ? (
+                          <p className="mt-0.5 text-[9.5px] font-bold text-brand-deep">
+                            Penyesuaian HPP (5110):{" "}
+                            {mov.priceVariance > 0 ? "+" : ""}
+                            {rupiah(mov.priceVariance)}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/70 py-2.5 text-right align-top font-bold",
+                          mov.qty >= 0 ? "text-emerald-700" : "text-rose-600",
+                        )}
+                      >
+                        {mov.qty > 0 ? "+" : ""}
+                        {mov.qty.toLocaleString("id-ID")}
+                      </td>
+                      <td className="tabular border-b border-line/70 py-2.5 text-right align-top text-[#6b5a50]">
+                        {rupiah(Math.round(mov.unitCost))}
+                      </td>
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/70 py-2.5 text-right align-top font-semibold",
+                          mov.totalValue >= 0
+                            ? "text-emerald-700"
+                            : "text-rose-600",
+                        )}
+                      >
+                        {mov.totalValue > 0 ? "+" : ""}
+                        {rupiah(mov.totalValue)}
+                      </td>
+                      <td className="tabular border-b border-line/70 py-2.5 text-right align-top font-semibold text-ink">
+                        {mov.balanceAfter.toLocaleString("id-ID")}{" "}
+                        {ingredient.usageUnit}
+                      </td>
+                      <td className="tabular border-b border-line/70 py-2.5 text-right align-top text-[#6b5a50]">
+                        {mov.avgCostAfter > 0
+                          ? rupiah(Math.round(mov.avgCostAfter))
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PurchaseModal({
+  item,
+  reconcileHint,
+  onClose,
+  onSubmit,
+}: {
+  item: Ingredient;
+  reconcileHint?: number;
+  onClose: () => void;
+  onSubmit: (payload: {
+    ingredientId: string;
+    qtyPurchase: number;
+    totalCost: number;
+    paymentType: "tunai" | "tempo";
+    supplierName: string;
+    dueDate?: string;
+    note?: string;
+  }) => { ok: boolean; error?: string };
+}) {
+  const defaultPacks = useMemo(() => {
+    if (reconcileHint && reconcileHint > 0) return reconcileHint;
+    if (item.currentStock < 0 && item.conversionFactor > 0) {
+      return Math.max(
+        1,
+        Math.ceil(
+          (Math.abs(item.currentStock) + item.minStock) / item.conversionFactor,
+        ),
+      );
+    }
+    return Math.max(1, suggestedPurchaseQty(item));
+  }, [item, reconcileHint]);
+
+  const [qtyStr, setQtyStr] = useState(String(defaultPacks));
+  const [totalCostStr, setTotalCostStr] = useState(
+    String(Math.round(defaultPacks * item.purchasePrice)),
+  );
+  const [paymentType, setPaymentType] = useState<"tunai" | "tempo">("tunai");
+  const [supplierName, setSupplierName] = useState("Supplier Langganan");
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return jakartaDateKey(d);
+  });
+  const [note, setNote] = useState(
+    item.currentStock < 0 ? "Rekonsiliasi nota susulan" : "",
+  );
   const [error, setError] = useState("");
 
-  const title =
-    mode === "opname"
-      ? "Opname Stok"
-      : mode === "price"
-        ? "Ubah Harga Beli"
-        : "Catat Pembelian";
+  const qtyNum = Number(qtyStr);
+  const totalCostNum = Number(totalCostStr);
+
+  const preview = useMemo(() => {
+    if (
+      !Number.isFinite(qtyNum) ||
+      qtyNum <= 0 ||
+      !Number.isFinite(totalCostNum) ||
+      totalCostNum < 0
+    ) {
+      return null;
+    }
+    try {
+      return recordPurchaseWithReconciliation({
+        ingredient: item,
+        qtyPurchase: qtyNum,
+        totalCost: totalCostNum,
+        paymentType,
+        supplierName,
+        dueDate: paymentType === "tempo" ? dueDate : undefined,
+        occurredAt: new Date().toISOString(),
+        purchaseId: "preview",
+        verifications: [],
+      });
+    } catch {
+      return null;
+    }
+  }, [item, qtyNum, totalCostNum, paymentType, supplierName, dueDate]);
+
+  function handleQtyChange(next: string) {
+    const clean = next.replace(/[^\d.]/g, "");
+    setQtyStr(clean);
+    setError("");
+    const n = Number(clean);
+    if (Number.isFinite(n) && n > 0) {
+      setTotalCostStr(String(Math.round(n * item.purchasePrice)));
+    }
+  }
 
   function submit() {
-    const number = Number(value);
-    if (!Number.isFinite(number) || number < 0) {
-      setError("Nilai harus berupa angka 0 atau lebih.");
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      setError("Jumlah belanja harus lebih dari 0.");
       return;
     }
-    if (mode === "opname") {
-      onOpname(number);
-    } else if (mode === "price") {
-      if (number <= 0) {
-        setError("Harga beli harus lebih dari 0.");
-        return;
-      }
-      onPrice(number);
-    } else {
-      if (number <= 0) {
-        setError("Jumlah pembelian harus lebih dari 0.");
-        return;
-      }
-      onPurchase(number, Number(price) || item.price);
+    if (!Number.isFinite(totalCostNum) || totalCostNum < 0) {
+      setError("Total nota tidak valid.");
+      return;
+    }
+    if (paymentType === "tempo" && supplierName.trim().length < 2) {
+      setError("Nama supplier wajib diisi untuk belanja tempo.");
+      return;
+    }
+    if (paymentType === "tempo" && !dueDate) {
+      setError("Tanggal jatuh tempo wajib diisi.");
+      return;
+    }
+
+    const res = onSubmit({
+      ingredientId: item.id,
+      qtyPurchase: qtyNum,
+      totalCost: totalCostNum,
+      paymentType,
+      supplierName: supplierName.trim() || "Supplier Umum",
+      dueDate: paymentType === "tempo" ? dueDate : undefined,
+      note: note.trim() || undefined,
+    });
+    if (!res.ok) {
+      setError(res.error ?? "Gagal mencatat pembelian.");
+      return;
     }
     onClose();
   }
@@ -156,125 +414,380 @@ function StockModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="stock-modal-title"
+      aria-labelledby="purchase-modal-title"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
       className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
     >
-      <div className="w-full max-w-[420px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+      <div className="max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#a3938a]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               {item.name}
             </p>
             <h2
-              id="stock-modal-title"
+              id="purchase-modal-title"
               className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
             >
-              {title}
+              Belanja Stok{item.currentStock < 0 ? " & Rekonsiliasi" : ""}
             </h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-muted">
-              Stok saat ini {item.stock.toLocaleString("id-ID")} {item.usageUnit}{" "}
-              · {item.purchaseUnit} → {item.usageUnit} (×{item.conversion})
+            <p className="mt-1 text-[10.5px] text-muted">
+              Stok sekarang:{" "}
+              <b className="tabular text-ink">
+                {item.currentStock.toLocaleString("id-ID")} {item.usageUnit}
+              </b>{" "}
+              · 1 {item.purchaseUnit} = {item.conversionFactor} {item.usageUnit}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
         <div className="mt-4 space-y-3">
-          {mode === "opname" ? (
+          <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                Hasil hitung fisik ({item.usageUnit})
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Jumlah ({item.purchaseUnit})
+              </span>
+              <input
+                inputMode="decimal"
+                value={qtyStr}
+                onChange={(e) => handleQtyChange(e.target.value)}
+                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Total Nota (Rp)
               </span>
               <input
                 inputMode="numeric"
-                value={value}
-                onChange={(event) => {
-                  setValue(event.target.value.replace(/[^\d.]/g, ""));
+                value={totalCostStr}
+                onChange={(e) => {
+                  setTotalCostStr(e.target.value.replace(/[^\d]/g, ""));
                   setError("");
                 }}
-                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8] focus:bg-white"
+                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
               />
-              <span className="mt-1 block text-[9px] text-muted">
-                Selisih dicatat sebagai susut, riwayat tidak ditimpa.
-              </span>
             </label>
-          ) : null}
+          </div>
 
-          {mode === "price" ? (
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Cara Pembayaran
+            </span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentType("tunai")}
+                className={cn(
+                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  paymentType === "tunai"
+                    ? "border-brand bg-brand-deep text-white"
+                    : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
+                )}
+              >
+                Tunai (Kas)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentType("tempo")}
+                className={cn(
+                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  paymentType === "tempo"
+                    ? "border-brand bg-brand-deep text-white"
+                    : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
+                )}
+              >
+                Tempo (Utang Supplier)
+              </button>
+            </div>
+          </div>
+
+          {paymentType === "tempo" ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                  Nama Supplier
+                </span>
+                <input
+                  value={supplierName}
+                  onChange={(e) => {
+                    setSupplierName(e.target.value);
+                    setError("");
+                  }}
+                  placeholder="PT Sumber Pangan"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                  Jatuh Tempo
+                </span>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    setError("");
+                  }}
+                  className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+                />
+              </label>
+            </div>
+          ) : (
             <label className="block">
-              <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                Harga beli per {item.purchaseUnit}
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Supplier (opsional)
               </span>
-              <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#a3938a]">
-                  Rp
-                </span>
-                <input
-                  inputMode="numeric"
-                  value={value}
-                  onChange={(event) => {
-                    setValue(event.target.value.replace(/[^\d]/g, ""));
-                    setError("");
-                  }}
-                  className="tabular h-11 w-full rounded-xl border border-line bg-brand-tint/40 pl-9 pr-3.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8] focus:bg-white"
-                />
-              </div>
-              <span className="mt-1 block text-[9px] text-muted">
-                HPP semua menu yang memakai bahan ini dihitung ulang.
-              </span>
+              <input
+                value={supplierName}
+                onChange={(e) => setSupplierName(e.target.value)}
+                placeholder="Pasar / Toko langganan"
+                className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+              />
             </label>
-          ) : null}
+          )}
 
-          {mode === "purchase" ? (
-            <>
-              <label className="block">
-                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                  Jumlah beli ({item.purchaseUnit})
-                </span>
-                <input
-                  inputMode="decimal"
-                  value={value}
-                  onChange={(event) => {
-                    setValue(event.target.value.replace(/[^\d.]/g, ""));
-                    setError("");
-                  }}
-                  className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8] focus:bg-white"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                  Harga beli per {item.purchaseUnit}
-                </span>
-                <div className="relative mt-1.5">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#a3938a]">
-                    Rp
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Catatan
+            </span>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Nomor nota / keterangan..."
+              className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          {preview ? (
+            <div
+              className={cn(
+                "rounded-2xl border p-3.5 text-[10.5px]",
+                item.currentStock < 0
+                  ? "border-amber-200 bg-amber-50/70 text-[#7c2d12]"
+                  : "border-line bg-brand-tint/60 text-ink",
+              )}
+            >
+              <p className="font-bold">
+                {item.currentStock < 0
+                  ? "Simulasi Rekonsiliasi Stok Minus"
+                  : "Ringkasan Moving Weighted Average"}
+              </p>
+              <div className="mt-1.5 space-y-1 text-[10px]">
+                <div className="flex justify-between">
+                  <span>Tambahan stok</span>
+                  <span className="tabular font-bold">
+                    +{preview.purchase.qtyUsageAdded.toLocaleString("id-ID")}{" "}
+                    {item.usageUnit}
                   </span>
-                  <input
-                    inputMode="numeric"
-                    value={price}
-                    onChange={(event) => {
-                      setPrice(event.target.value.replace(/[^\d]/g, ""));
-                      setError("");
-                    }}
-                    className="tabular h-11 w-full rounded-xl border border-line bg-brand-tint/40 pl-9 pr-3.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8] focus:bg-white"
-                  />
                 </div>
-              </label>
-            </>
+                {item.currentStock < 0 ? (
+                  <>
+                    <div className="flex justify-between">
+                      <span>Menutup stok minus</span>
+                      <span className="tabular font-bold">
+                        {preview.purchase.reconciledNegativeQty.toLocaleString(
+                          "id-ID",
+                        )}{" "}
+                        {item.usageUnit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Selisih ke Penyesuaian HPP (5110)</span>
+                      <span className="tabular font-bold">
+                        {preview.priceVariance > 0 ? "+" : ""}
+                        {rupiah(preview.priceVariance)}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
+                <div className="flex justify-between">
+                  <span>Saldo &amp; Avg baru</span>
+                  <span className="tabular font-bold">
+                    {preview.ingredient.currentStock.toLocaleString("id-ID")}{" "}
+                    {item.usageUnit} ·{" "}
+                    {rupiah(
+                      Math.round(
+                        preview.ingredient.avgUnitCost > 0
+                          ? preview.ingredient.avgUnitCost
+                          : preview.ingredient.lastValidAvgCost,
+                      ),
+                    )}
+                    /{item.usageUnit}
+                  </span>
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="h-11 flex-[1.4] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              Simpan Belanja
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OpnameModal({
+  item,
+  onClose,
+  onSubmit,
+}: {
+  item: Ingredient;
+  onClose: () => void;
+  onSubmit: (
+    ingredientId: string,
+    countedQty: number,
+    actualUnitCost?: number,
+    note?: string,
+  ) => { ok: boolean; error?: string };
+}) {
+  const [countedStr, setCountedStr] = useState(
+    String(Math.max(0, item.currentStock)),
+  );
+  const [unitCostStr, setUnitCostStr] = useState(
+    String(Math.round(effectiveUnitCost(item))),
+  );
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  function submit() {
+    const counted = Number(countedStr);
+    if (!Number.isFinite(counted) || counted < 0) {
+      setError("Hasil hitung fisik harus 0 atau lebih.");
+      return;
+    }
+    const costNum =
+      item.currentStock < 0 && Number(unitCostStr) > 0
+        ? Number(unitCostStr)
+        : undefined;
+    const res = onSubmit(item.id, counted, costNum, note.trim() || undefined);
+    if (!res.ok) {
+      setError(res.error ?? "Gagal mencatat opname.");
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="opname-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+    >
+      <div className="w-full max-w-[430px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+              {item.name}
+            </p>
+            <h2
+              id="opname-modal-title"
+              className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
+            >
+              Opname Fisik Stok
+            </h2>
+            <p className="mt-1 text-[10.5px] text-muted">
+              Stok sistem saat ini:{" "}
+              <b className="tabular text-ink">
+                {item.currentStock.toLocaleString("id-ID")} {item.usageUnit}
+              </b>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Hasil Hitung Fisik ({item.usageUnit})
+            </span>
+            <input
+              inputMode="decimal"
+              value={countedStr}
+              onChange={(e) => {
+                setCountedStr(e.target.value.replace(/[^\d.]/g, ""));
+                setError("");
+              }}
+              className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+            <span className="mt-1 block text-[10px] text-muted">
+              {item.currentStock < 0
+                ? "Membersihkan antrean stok minus & menyesuaikan Penyesuaian HPP (5110)."
+                : "Selisih kurang dicatat ke Beban Susut (6500); selisih lebih ke Penyesuaian HPP (5110)."}
+            </span>
+          </label>
+
+          {item.currentStock < 0 ? (
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Estimasi Harga Satuan (Rp/{item.usageUnit})
+              </span>
+              <input
+                inputMode="numeric"
+                value={unitCostStr}
+                onChange={(e) =>
+                  setUnitCostStr(e.target.value.replace(/[^\d.]/g, ""))
+                }
+                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+              />
+            </label>
+          ) : null}
+
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Catatan Opname
+            </span>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Misal: Hitung ulang gudang sore"
+              className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          {error ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -292,7 +805,553 @@ function StockModal({
               onClick={submit}
               className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
-              Simpan
+              Simpan Opname
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WasteModal({
+  item,
+  onClose,
+  onSubmit,
+}: {
+  item: Ingredient;
+  onClose: () => void;
+  onSubmit: (
+    ingredientId: string,
+    qtyUsage: number,
+    note?: string,
+  ) => { ok: boolean; error?: string };
+}) {
+  const [qtyStr, setQtyStr] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  const qtyNum = Number(qtyStr);
+  const estLoss =
+    Number.isFinite(qtyNum) && qtyNum > 0
+      ? Math.round(qtyNum * effectiveUnitCost(item))
+      : 0;
+
+  function submit() {
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      setError("Jumlah susut/waste harus lebih dari 0.");
+      return;
+    }
+    const res = onSubmit(item.id, qtyNum, note.trim() || undefined);
+    if (!res.ok) {
+      setError(res.error ?? "Gagal mencatat waste.");
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="waste-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+    >
+      <div className="w-full max-w-[420px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+              {item.name}
+            </p>
+            <h2
+              id="waste-modal-title"
+              className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
+            >
+              Catat Waste / Susut
+            </h2>
+            <p className="mt-1 text-[10.5px] text-muted">
+              Nilai bahan rusak/tumpah dicatat ke Beban Susut &amp; Waste (6500).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Jumlah Susut ({item.usageUnit})
+            </span>
+            <input
+              inputMode="decimal"
+              value={qtyStr}
+              onChange={(e) => {
+                setQtyStr(e.target.value.replace(/[^\d.]/g, ""));
+                setError("");
+              }}
+              placeholder={`Contoh: 250 (${item.usageUnit})`}
+              className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Alasan / Catatan
+            </span>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Misal: Basi, tumpah saat racik, kedaluwarsa"
+              className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          {estLoss > 0 ? (
+            <div className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[10.5px] font-semibold text-rose-700">
+              Estimasi nilai susut:{" "}
+              <span className="tabular font-extrabold">{rupiah(estLoss)}</span>
+            </div>
+          ) : null}
+
+          {error ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="h-11 flex-[1.3] rounded-full bg-rose-600 text-[11px] font-bold text-white transition hover:bg-rose-700"
+            >
+              Catat Waste
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PriceRefModal({
+  item,
+  onClose,
+  onSubmit,
+}: {
+  item: Ingredient;
+  onClose: () => void;
+  onSubmit: (price: number) => void;
+}) {
+  const [priceStr, setPriceStr] = useState(String(item.purchasePrice));
+  const [error, setError] = useState("");
+
+  function submit() {
+    const num = Number(priceStr);
+    if (!Number.isFinite(num) || num <= 0) {
+      setError("Harga referensi harus lebih dari 0.");
+      return;
+    }
+    onSubmit(num);
+    onClose();
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="price-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+    >
+      <div className="w-full max-w-[420px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+              {item.name}
+            </p>
+            <h2
+              id="price-modal-title"
+              className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
+            >
+              Harga Referensi Beli
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Harga Referensi per {item.purchaseUnit} (Rp)
+            </span>
+            <input
+              inputMode="numeric"
+              value={priceStr}
+              onChange={(e) => {
+                setPriceStr(e.target.value.replace(/[^\d]/g, ""));
+                setError("");
+              }}
+              className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+            <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
+              Digunakan sebagai estimasi saran belanja berikutnya. Nilai stok
+              Average positif yang sudah ada tetap terjaga hingga belanja baru
+              dicatat.
+            </span>
+          </label>
+
+          {error ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              Simpan Harga
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AddIngredientModal({
+  onClose,
+  onAdd,
+}: {
+  onClose: () => void;
+  onAdd: (input: {
+    name: string;
+    purchaseUnit: string;
+    usageUnit: string;
+    conversionFactor: number;
+    purchasePrice: number;
+    currentStock: number;
+    minStock: number;
+    dailyUsage: number;
+    leadTimeDays: number;
+    safetyStock: number;
+  }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [purchaseUnit, setPurchaseUnit] = useState("kg");
+  const [usageUnit, setUsageUnit] = useState("g");
+  const [customConversionStr, setCustomConversionStr] = useState("1");
+  const [priceStr, setPriceStr] = useState("");
+  const [stockPurchaseStr, setStockPurchaseStr] = useState("0");
+  const [minStr, setMinStr] = useState("0");
+  const [error, setError] = useState("");
+
+  const inferred = inferUnitConversion(purchaseUnit, usageUnit);
+  const effectiveConversion = inferred.auto
+    ? (inferred.factor ?? 1)
+    : Number(customConversionStr);
+
+  const stockPurchaseNum = Math.max(0, Number(stockPurchaseStr) || 0);
+  const convertedStockPreview =
+    Number.isFinite(effectiveConversion) && effectiveConversion > 0
+      ? Math.round(stockPurchaseNum * effectiveConversion * 100) / 100
+      : 0;
+
+  function handlePurchaseUnitChange(nextPurchase: string) {
+    setPurchaseUnit(nextPurchase);
+    const suggestedUsage = defaultUsageUnitForPurchase(nextPurchase);
+    setUsageUnit(suggestedUsage);
+    const nextConv = inferUnitConversion(nextPurchase, suggestedUsage);
+    if (!nextConv.auto) {
+      setCustomConversionStr("1");
+    }
+    setError("");
+  }
+
+  function handleUsageUnitChange(nextUsage: string) {
+    setUsageUnit(nextUsage);
+    const nextConv = inferUnitConversion(purchaseUnit, nextUsage);
+    if (!nextConv.auto) {
+      setCustomConversionStr("1");
+    }
+    setError("");
+  }
+
+  function submit() {
+    if (name.trim().length < 2) {
+      setError("Nama bahan minimal 2 huruf.");
+      return;
+    }
+    const conv = effectiveConversion;
+    const price = Number(priceStr);
+    if (!Number.isFinite(conv) || conv <= 0) {
+      setError("Isi konversi per satuan beli harus lebih dari 0.");
+      return;
+    }
+    if (!Number.isFinite(price) || price < 0 || priceStr.trim() === "") {
+      setError("Harga beli referensi wajib diisi.");
+      return;
+    }
+    const initialStockUsage = Math.max(0, stockPurchaseNum * conv);
+    onAdd({
+      name: name.trim(),
+      purchaseUnit: purchaseUnit.trim() || "unit",
+      usageUnit: usageUnit.trim() || "unit",
+      conversionFactor: conv,
+      purchasePrice: price,
+      currentStock: initialStockUsage,
+      minStock: Math.max(0, Number(minStr) || 0),
+      // Pemakaian/hari menunggu data pemakaian nyata dari transaksi kasir
+      dailyUsage: 0,
+      leadTimeDays: 1,
+      safetyStock: 0,
+    });
+    onClose();
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-ing-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
+    >
+      <div className="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+              Master Bahan Baku
+            </p>
+            <h2
+              id="add-ing-title"
+              className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
+            >
+              Tambah Bahan Baru
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3.5">
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Nama Bahan
+            </span>
+            <input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError("");
+              }}
+              placeholder="Misal: Gula Pasir, Susu UHT, Telur Ayam"
+              className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Satuan Beli
+              </span>
+              <select
+                value={purchaseUnit}
+                onChange={(e) => handlePurchaseUnitChange(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold text-ink outline-none focus:border-brand focus:bg-white"
+              >
+                {PURCHASE_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Satuan Pakai di Resep
+              </span>
+              <select
+                value={usageUnit}
+                onChange={(e) => handleUsageUnitChange(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold text-ink outline-none focus:border-brand focus:bg-white"
+              >
+                {USAGE_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-[#fdfaf8] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold text-ink">
+                Konversi Satuan
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[9.5px] font-bold",
+                  inferred.auto
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-800",
+                )}
+              >
+                {inferred.auto ? "Otomatis" : "Kemasan Kustom"}
+              </span>
+            </div>
+            {inferred.auto ? (
+              <p className="mt-1.5 text-[11.5px] font-semibold text-brand-deep">
+                {inferred.hint}
+              </p>
+            ) : (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-[#6b5a50]">
+                  1 {purchaseUnit} =
+                </span>
+                <input
+                  inputMode="decimal"
+                  aria-label="Isi konversi per satuan beli"
+                  value={customConversionStr}
+                  onChange={(e) =>
+                    setCustomConversionStr(
+                      e.target.value.replace(/[^\d.]/g, ""),
+                    )
+                  }
+                  placeholder="Misal: 500"
+                  className="tabular h-10 w-24 rounded-xl border border-line bg-white px-3 text-right text-[12px] font-bold text-ink outline-none focus:border-brand"
+                />
+                <span className="text-[11px] font-semibold text-[#6b5a50]">
+                  {usageUnit}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Harga per {purchaseUnit} (Rp)
+              </span>
+              <input
+                inputMode="numeric"
+                value={priceStr}
+                onChange={(e) => {
+                  setPriceStr(e.target.value.replace(/[^\d]/g, ""));
+                  setError("");
+                }}
+                placeholder="Misal: 18000"
+                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Stok Awal ({purchaseUnit})
+              </span>
+              <input
+                inputMode="decimal"
+                value={stockPurchaseStr}
+                onChange={(e) =>
+                  setStockPurchaseStr(e.target.value.replace(/[^\d.]/g, ""))
+                }
+                placeholder="0"
+                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+              />
+              <span className="mt-1 block text-[10px] text-muted">
+                Masuk kartu stok:{" "}
+                <b className="tabular text-ink">
+                  {convertedStockPreview.toLocaleString("id-ID")} {usageUnit}
+                </b>
+              </span>
+            </label>
+          </div>
+
+          <label className="block">
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Batas Peringatan Stok Menipis ({usageUnit}) — Opsional
+            </span>
+            <input
+              inputMode="numeric"
+              value={minStr}
+              onChange={(e) => setMinStr(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="0 (kosongkan jika belum perlu)"
+              className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+            />
+          </label>
+
+          <div className="rounded-xl border border-line bg-brand-tint/40 px-3 py-2.5 text-[10.5px] leading-relaxed text-[#6b5a50]">
+            <strong className="font-bold text-ink">
+              Pemakaian/hari dihitung otomatis:
+            </strong>{" "}
+            Tidak perlu menebak konsumsi harian. Racik akan menghitung rata-rata
+            pemakaian/hari dan ROP otomatis dari transaksi penjualan nyata.
+          </div>
+
+          {error ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              Tambah Bahan
             </button>
           </div>
         </div>
@@ -303,162 +1362,404 @@ function StockModal({
 
 export default function StokPage() {
   const {
-    stock,
-    movements,
+    ingredients,
+    stockMovements,
+    purchases,
+    verifications,
     settings,
     recordPurchase,
+    settlePayable,
     recordOpname,
+    recordWaste,
     updateStockPrice,
+    addIngredient,
+    role,
+    permissions,
   } = useData();
+
   const [query, setQuery] = useState("");
-  const [purchased, setPurchased] = useState(false);
-  const [modal, setModal] = useState<{ item: StockItem; mode: ModalMode } | null>(
-    null,
-  );
+  const [purchasedBatch, setPurchasedBatch] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [modal, setModal] = useState<ModalState>(null);
+  const [stockCardIngredient, setStockCardIngredient] =
+    useState<Ingredient | null>(null);
+
+  const isOwner = role === "owner";
+  const canPurchase = isOwner || permissions.recordStockPurchase;
+  const canOpnameOrWaste = isOwner || permissions.recordStockOpnameAndWaste;
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return stock.filter(
+    return ingredients.filter(
       (item) =>
         !needle ||
         item.name.toLowerCase().includes(needle) ||
         item.purchaseUnit.toLowerCase().includes(needle),
     );
-  }, [stock, query]);
+  }, [ingredients, query]);
 
-  const critical = stock.filter((item) => stockStatus(item) !== "Aman");
-
-  const totalValue = stock.reduce(
-    (total, item) => total + (item.stock / item.conversion) * item.price,
-    0,
+  const critical = useMemo(
+    () => ingredients.filter((item) => stockStatus(item) !== "Aman"),
+    [ingredients],
   );
 
-  const suggestions = critical
-    .map((item) => {
-      const qty = suggestedPurchaseQty(item);
-      return {
-        item,
-        qty,
-        cost: qty * item.price,
+  const totalValue = useMemo(
+    () => ingredients.reduce((total, item) => total + item.inventoryValue, 0),
+    [ingredients],
+  );
+
+  const openVerifications = useMemo(
+    () => verifications.filter((v) => !v.resolvedAt),
+    [verifications],
+  );
+
+  const verificationQueue = useMemo(() => {
+    const byIngredient = new Map<
+      string,
+      {
+        ingredient: Ingredient;
+        shortageTotal: number;
+        openItems: typeof openVerifications;
+      }
+    >();
+
+    for (const ing of ingredients) {
+      if (ing.needsVerification || ing.currentStock < 0) {
+        byIngredient.set(ing.id, {
+          ingredient: ing,
+          shortageTotal: Math.max(0, Math.abs(Math.min(0, ing.currentStock))),
+          openItems: [],
+        });
+      }
+    }
+
+    for (const v of openVerifications) {
+      const ing = ingredients.find((i) => i.id === v.ingredientId);
+      if (!ing) continue;
+      const existing = byIngredient.get(ing.id) ?? {
+        ingredient: ing,
+        shortageTotal: Math.max(0, Math.abs(Math.min(0, ing.currentStock))),
+        openItems: [],
       };
-    })
-    .filter((entry) => entry.qty > 0);
+      existing.openItems.push(v);
+      byIngredient.set(ing.id, existing);
+    }
 
-  const suggestionTotal = suggestions.reduce(
-    (total, entry) => total + entry.cost,
-    0,
+    return [...byIngredient.values()];
+  }, [ingredients, openVerifications]);
+
+  const unpaidPurchases = useMemo(
+    () => purchases.filter((p) => p.status === "belum_lunas"),
+    [purchases],
   );
+
+  const totalUnpaidPayables = useMemo(
+    () =>
+      unpaidPurchases.reduce(
+        (sum, p) => sum + Math.max(0, p.totalCost - p.paidAmount),
+        0,
+      ),
+    [unpaidPurchases],
+  );
+
+  const suggestions = useMemo(
+    () =>
+      critical
+        .map((item) => {
+          const qty = suggestedPurchaseQty(item);
+          return {
+            item,
+            qty,
+            cost: qty * item.purchasePrice,
+          };
+        })
+        .filter((entry) => entry.qty > 0),
+    [critical],
+  );
+
+  const suggestionTotal = useMemo(
+    () => suggestions.reduce((total, entry) => total + entry.cost, 0),
+    [suggestions],
+  );
+
+  function showNotice(msg: string) {
+    setNotice(msg);
+    window.setTimeout(() => setNotice(""), 3200);
+  }
 
   function recordAllPurchases() {
-    suggestions.forEach((entry) =>
-      recordPurchase(entry.item.id, entry.qty),
+    let varianceSum = 0;
+    for (const entry of suggestions) {
+      const res = recordPurchase({
+        ingredientId: entry.item.id,
+        qtyPurchase: entry.qty,
+        totalCost: entry.cost,
+        paymentType: "tunai",
+        supplierName: "Belanja Harian",
+        note: "Restock otomatis dari saran ROP",
+      });
+      if (res.ok) {
+        varianceSum += res.data.priceVariance;
+      }
+    }
+    setPurchasedBatch(true);
+    showNotice(
+      varianceSum !== 0
+        ? `Belanja dicatat (Penyesuaian HPP ${rupiah(varianceSum)}).`
+        : "Semua saran belanja tunai berhasil dicatat.",
     );
-    setPurchased(true);
   }
 
   return (
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a3938a]">
-            Stok bahan · {stock.length} SKU · ambang margin {settings.minMargin}%
+          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+            Moving Weighted Average · {ingredients.length} SKU · ambang margin{" "}
+            {settings.minMargin}%
           </p>
           <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
             Stok &amp; Pembelian
           </h1>
           <p className="mt-2 text-[11px] font-medium text-muted">
-            Pantau sisa bahan, hari tersisa, dan saran beli.
+            Pantau harga rata-rata bergerak, verifikasi stok minus, belanja
+            tempo, waste, dan kartu stok.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const first = stock[0];
-            if (first) setModal({ item: first, mode: "opname" });
-          }}
-          className="flex h-11 items-center gap-2 rounded-full border border-line bg-white/80 px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-white"
-        >
-          <PackageCheck size={15} />
-          Opname Stok
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          {isOwner ? (
+            <button
+              type="button"
+              onClick={() => setModal({ mode: "add" })}
+              className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              <Plus size={15} />
+              Tambah Bahan
+            </button>
+          ) : null}
+          {canOpnameOrWaste ? (
+            <button
+              type="button"
+              onClick={() => {
+                const first = ingredients[0];
+                if (first) setModal({ item: first, mode: "opname" });
+              }}
+              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              <PackageCheck size={15} />
+              Opname Fisik
+            </button>
+          ) : null}
+          {!isOwner && !canPurchase && !canOpnameOrWaste ? (
+            <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50]">
+              Akses Kasir · Baca Saja
+            </span>
+          ) : null}
+        </div>
       </div>
+
+      {notice ? (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800">
+          {notice}
+        </div>
+      ) : null}
+
+      {verificationQueue.length > 0 ? (
+        <section className="mt-4 rounded-[20px] border border-rose-200 bg-rose-50/80 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-600 text-white">
+                <TriangleExclamationPoint size={18} />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-extrabold text-rose-900">
+                  Perlu Verifikasi Nota/Opname ({verificationQueue.length} bahan)
+                </h2>
+                <p className="mt-0.5 text-[11px] text-rose-800">
+                  Kasir tetap berjalan saat stok sistem minus memakai estimasi{" "}
+                  <span className="font-bold">last valid average cost</span>.
+                  Rekonsiliasi nota belanja atau opname fisik untuk menutup
+                  selisih HPP.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+            {verificationQueue.map((entry) => {
+              const suggestedPacks = Math.max(
+                1,
+                Math.ceil(
+                  (entry.shortageTotal + entry.ingredient.minStock) /
+                    Math.max(1, entry.ingredient.conversionFactor),
+                ),
+              );
+              return (
+                <div
+                  key={entry.ingredient.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-rose-200/80 bg-white p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[16px]"
+                        style={{ backgroundColor: entry.ingredient.tint }}
+                      >
+                        {entry.ingredient.emoji}
+                      </span>
+                      <div>
+                        <p className="text-[12px] font-bold text-ink">
+                          {entry.ingredient.name}
+                        </p>
+                        <p className="text-[10px] text-rose-700">
+                          Stok sistem:{" "}
+                          <b className="tabular">
+                            {entry.ingredient.currentStock.toLocaleString(
+                              "id-ID",
+                            )}{" "}
+                            {entry.ingredient.usageUnit}
+                          </b>{" "}
+                          · Est. biaya{" "}
+                          <b className="tabular">
+                            {rupiah(
+                              Math.round(entry.ingredient.lastValidAvgCost),
+                            )}
+                            /{entry.ingredient.usageUnit}
+                          </b>
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+                      {entry.openItems.length} antrean
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {canPurchase ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setModal({
+                            mode: "purchase",
+                            item: entry.ingredient,
+                            reconcileHint: suggestedPacks,
+                          })
+                        }
+                        className="h-11 flex-1 rounded-full bg-brand-deep px-3.5 text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                      >
+                        Rekonsiliasi Nota Belanja
+                      </button>
+                    ) : null}
+                    {canOpnameOrWaste ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setModal({ mode: "opname", item: entry.ingredient })
+                        }
+                        className="h-11 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                      >
+                        Opname Fisik
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           {
             label: "Total bahan",
-            value: `${stock.length} SKU`,
+            value: `${ingredients.length} SKU`,
+            note: `${verificationQueue.length} perlu verifikasi`,
             icon: Boxes,
             tint: "bg-brand-tint text-brand",
           },
           {
             label: "Perlu perhatian",
             value: `${critical.length} bahan`,
+            note: "Di bawah ROP / menipis",
             icon: TriangleExclamationPoint,
             tint: "bg-amber-50 text-amber-600",
           },
           {
-            label: "Nilai stok",
+            label: "Valuasi Persediaan",
             value: rupiah(totalValue),
+            note: "Moving Weighted Average",
             icon: Wallet,
             tint: "bg-sky-50 text-sky-600",
           },
           {
-            label: "Saran beli",
-            value: rupiah(suggestionTotal),
+            label: "Utang Supplier",
+            value: rupiah(totalUnpaidPayables),
+            note: `${unpaidPurchases.length} nota belum lunas`,
             icon: ShoppingCart,
             tint: "bg-emerald-50 text-emerald-600",
           },
-        ].map((item) => (
-          <div key={item.label} className="card p-4">
+        ].map((card) => (
+          <div key={card.label} className="card p-4">
             <div
               className={cn(
                 "grid h-9 w-9 place-items-center rounded-xl",
-                item.tint,
+                card.tint,
               )}
             >
-              <item.icon size={16} />
+              <card.icon size={16} />
             </div>
-            <p className="mt-3 text-[9.5px] font-semibold text-muted">
-              {item.label}
+            <p className="mt-3 text-[10px] font-semibold text-muted">
+              {card.label}
             </p>
-            <p className="mt-1 text-[15px] font-extrabold text-ink">
-              {item.value}
+            <p className="tabular mt-1 text-[15px] font-extrabold text-ink">
+              {card.value}
             </p>
+            <p className="mt-0.5 text-[9.5px] text-muted">{card.note}</p>
           </div>
         ))}
       </div>
 
-      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_300px]">
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_320px]">
         <section className="card min-w-0 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">
-              Daftar Bahan
-            </h2>
-            <div className="relative">
+            <div>
+              <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">
+                Daftar Bahan &amp; Valuasi Average
+              </h2>
+              <p className="mt-0.5 text-[10px] text-muted">
+                Klik ikon kartu stok pada tiap baris untuk melihat mutasi
+                append-only.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-[220px]">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#a3938a]"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b5a50]"
               />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Cari bahan..."
-                className="h-9 w-[190px] rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[11px] font-medium text-ink outline-none transition placeholder:text-[#b3a196] focus:border-[#f5c9a8] focus:bg-white"
+                className="h-11 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[11.5px] font-medium text-ink outline-none transition placeholder:text-[#8a7a6e] focus:border-brand focus:bg-white"
               />
             </div>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left">
+            <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[9px] font-bold uppercase tracking-[0.08em] text-[#a3938a]">
+                <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line pb-2.5">Bahan</th>
                   <th className="border-b border-line pb-2.5 text-right">
                     Stok
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">
-                    Min.
+                    Avg Cost
+                  </th>
+                  <th className="border-b border-line pb-2.5 text-right">
+                    Nilai Stok
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">
                     Cukup
@@ -466,7 +1767,7 @@ export default function StokPage() {
                   <th className="border-b border-line pb-2.5 text-right">
                     ROP
                   </th>
-                  <th className="border-b border-line pb-2.5 pl-5">Status</th>
+                  <th className="border-b border-line pb-2.5 pl-4">Status</th>
                   <th className="border-b border-line pb-2.5 text-right">
                     Aksi
                   </th>
@@ -475,16 +1776,22 @@ export default function StokPage() {
               <tbody>
                 {filtered.map((item) => {
                   const status = stockStatus(item);
-                  const days = stockDays(item);
+                  const days = daysLeft(item);
+                  const isNeg = item.currentStock < 0;
+                  const unitAvg =
+                    item.currentStock > 0 && item.avgUnitCost > 0
+                      ? item.avgUnitCost
+                      : item.lastValidAvgCost;
+
                   return (
                     <tr
                       key={item.id}
-                      className="text-[11px] transition hover:bg-brand-tint/60"
+                      className="text-[11px] transition hover:bg-brand-tint/50"
                     >
                       <td className="border-b border-line/80 py-3">
                         <div className="flex items-center gap-2.5">
                           <span
-                            className="grid h-9 w-9 place-items-center rounded-xl text-[16px]"
+                            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[16px]"
                             style={{ backgroundColor: item.tint }}
                           >
                             {item.emoji}
@@ -493,68 +1800,124 @@ export default function StokPage() {
                             <p className="text-[11.5px] font-bold text-ink">
                               {item.name}
                             </p>
-                            <p className="mt-0.5 text-[9px] text-muted">
-                              {item.purchaseUnit} → {item.usageUnit} ·{" "}
-                              {rupiah(Math.round(unitCostOf(item)))}
-                              /{item.usageUnit}
+                            <p className="mt-0.5 text-[9.5px] text-muted">
+                              1 {item.purchaseUnit} = {item.conversionFactor}{" "}
+                              {item.usageUnit} · Ref {rupiah(item.purchasePrice)} ·{" "}
+                              {item.dailyUsage > 0
+                                ? `Pakai ${item.dailyUsage.toLocaleString("id-ID")} ${item.usageUnit}/hari`
+                                : "Pakai/hari menunggu data nyata"}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="tabular border-b border-line/80 py-3 text-right font-semibold text-ink">
-                        {item.stock.toLocaleString("id-ID")} {item.usageUnit}
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/80 py-3 text-right font-bold",
+                          isNeg ? "text-rose-600" : "text-ink",
+                        )}
+                      >
+                        {item.currentStock.toLocaleString("id-ID")}{" "}
+                        {item.usageUnit}
                       </td>
                       <td className="tabular border-b border-line/80 py-3 text-right text-[#6b5a50]">
-                        {item.minStock.toLocaleString("id-ID")}
+                        <span>{rupiah(Math.round(unitAvg))}</span>
+                        <span className="block text-[9px] text-muted">
+                          {item.currentStock > 0 ? "Avg" : "Last valid"}
+                        </span>
+                      </td>
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/80 py-3 text-right font-semibold",
+                          item.inventoryValue < 0
+                            ? "text-rose-600"
+                            : "text-ink",
+                        )}
+                      >
+                        {rupiah(item.inventoryValue)}
                       </td>
                       <td className="border-b border-line/80 py-3 text-right">
                         <span
                           className={cn(
-                            "font-bold",
-                            days !== null && days <= 2
-                              ? "text-rose-500"
-                              : "text-[#6b5a50]",
+                            "tabular font-bold",
+                            days === null
+                              ? "text-[10px] font-medium text-muted"
+                              : days <= 2
+                                ? "text-rose-600"
+                                : "text-[#6b5a50]",
                           )}
                         >
-                          {days === null ? "—" : `${days} hari`}
+                          {days === null ? "Menunggu data" : `${days} hari`}
                         </span>
                       </td>
                       <td className="tabular border-b border-line/80 py-3 text-right text-[#6b5a50]">
-                        {reorderPoint(item).toLocaleString("id-ID")}
+                        {item.dailyUsage <= 0 && reorderPoint(item) === 0 ? (
+                          <span className="text-[10px] font-medium text-muted">
+                            Menunggu data
+                          </span>
+                        ) : (
+                          reorderPoint(item).toLocaleString("id-ID")
+                        )}
                       </td>
-                      <td className="border-b border-line/80 py-3 pl-5">
-                        <StatusPill status={status} />
+                      <td className="border-b border-line/80 py-3 pl-4">
+                        <StatusPill
+                          status={status}
+                          needsVerification={item.needsVerification}
+                        />
                       </td>
                       <td className="border-b border-line/80 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {canPurchase ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setModal({ mode: "purchase", item })
+                              }
+                              className="h-11 rounded-full bg-brand-deep px-3 text-[10px] font-bold text-white transition hover:bg-[#7c2d12]"
+                            >
+                              Belanja
+                            </button>
+                          ) : null}
+                          {canOpnameOrWaste ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setModal({ mode: "opname", item })}
+                                aria-label={`Opname ${item.name}`}
+                                title="Opname fisik"
+                                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
+                              >
+                                <ClipboardCheck size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setModal({ mode: "waste", item })}
+                                aria-label={`Catat waste ${item.name}`}
+                                title="Catat waste / susut"
+                                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          ) : null}
+                          {isOwner ? (
+                            <button
+                              type="button"
+                              onClick={() => setModal({ mode: "price", item })}
+                              aria-label={`Ubah harga referensi ${item.name}`}
+                              title="Ubah harga referensi beli"
+                              className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          ) : null}
                           <button
                             type="button"
-                            onClick={() =>
-                              setModal({ item, mode: "price" })
-                            }
-                            aria-label={`Ubah harga ${item.name}`}
-                            title="Ubah harga beli"
-                            className="grid h-8 w-8 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
+                            onClick={() => setStockCardIngredient(item)}
+                            aria-label={`Kartu stok ${item.name}`}
+                            title="Kartu Stok Average"
+                            className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
                           >
-                            <Pencil size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setModal({ item, mode: "opname" })
-                            }
-                            aria-label={`Opname ${item.name}`}
-                            title="Opname stok"
-                            className="grid h-8 w-8 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
-                          >
-                            <ClipboardCheck size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => recordPurchase(item.id, 1)}
-                            className="h-8 rounded-full border border-line bg-white px-2.5 text-[9px] font-bold text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
-                          >
-                            +1 {item.purchaseUnit}
+                            <BookOpen size={15} />
                           </button>
                         </div>
                       </td>
@@ -562,14 +1925,14 @@ export default function StokPage() {
                   );
                 })}
 
-                {stock.length === 0 ? (
+                {ingredients.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="py-10 text-center text-[11px] text-muted"
                     >
-                      Belum ada bahan. Data bahan dibuat saat onboarding, atau
-                      lengkapi resep menu di halaman Menu &amp; Resep.
+                      Belum ada bahan baku. Klik &ldquo;Tambah Bahan&rdquo;
+                      untuk mulai mencatat stok.
                     </td>
                   </tr>
                 ) : null}
@@ -578,115 +1941,351 @@ export default function StokPage() {
           </div>
         </section>
 
-        <aside className="card p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-bold text-ink">Saran Beli Besok</h2>
-            <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-bold text-amber-600">
-              {suggestions.length} bahan
-            </span>
-          </div>
-
-          {purchased ? (
-            <div className="mt-6 grid place-items-center rounded-2xl bg-emerald-50 px-4 py-8 text-center">
-              <Check size={26} className="text-emerald-600" />
-              <p className="mt-2 text-[12px] font-bold text-emerald-700">
-                Pembelian dicatat
-              </p>
-              <p className="mt-1 text-[10px] text-emerald-600">
-                Stok dan HPP terkait sudah diperbarui.
-              </p>
+        <aside className="space-y-4">
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-bold text-ink">
+                Saran Beli Besok
+              </h2>
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[9.5px] font-bold text-amber-700">
+                {suggestions.length} bahan
+              </span>
             </div>
-          ) : (
-            <>
-              <div className="mt-3 space-y-2">
-                {suggestions.map((entry) => (
-                  <div
-                    key={entry.item.id}
-                    className="rounded-2xl bg-brand-tint/60 p-3"
+
+            {purchasedBatch ? (
+              <div className="mt-5 grid place-items-center rounded-2xl bg-emerald-50 px-4 py-7 text-center">
+                <Check size={26} className="text-emerald-600" />
+                <p className="mt-2 text-[12px] font-bold text-emerald-800">
+                  Pembelian batch dicatat
+                </p>
+                <p className="mt-1 text-[10px] text-emerald-700">
+                  Average cost, jurnal, dan HPP resep diperbarui.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-3 space-y-2">
+                  {suggestions.map((entry) => (
+                    <div
+                      key={entry.item.id}
+                      className="rounded-2xl bg-brand-tint/60 p-3"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-[15px]">
+                          {entry.item.emoji}
+                        </span>
+                        <p className="flex-1 text-[11px] font-bold text-ink">
+                          {entry.item.name}
+                        </p>
+                        <p className="text-[10px] font-bold text-brand">
+                          {entry.qty} {entry.item.purchaseUnit}
+                        </p>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted">
+                        <span>Estimasi nota</span>
+                        <span className="tabular font-semibold text-ink">
+                          {rupiah(entry.cost)}
+                        </span>
+                      </div>
+                      {canPurchase ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setModal({
+                              mode: "purchase",
+                              item: entry.item,
+                              reconcileHint: entry.qty,
+                            })
+                          }
+                          className="mt-2 h-11 w-full rounded-full border border-line bg-white text-[10px] font-bold text-[#6b5a50] transition hover:border-brand/40 hover:text-brand"
+                        >
+                          Atur Nota / Belanja Tempo
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                  {suggestions.length === 0 ? (
+                    <p className="rounded-2xl bg-emerald-50 px-3 py-4 text-center text-[10.5px] font-semibold text-emerald-700">
+                      Semua bahan di atas batas aman ROP.
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px]">
+                  <span className="font-semibold text-muted">
+                    Total estimasi
+                  </span>
+                  <span className="tabular font-extrabold text-brand">
+                    {rupiah(suggestionTotal)}
+                  </span>
+                </div>
+
+                {canPurchase ? (
+                  <button
+                    type="button"
+                    onClick={recordAllPurchases}
+                    disabled={suggestions.length === 0}
+                    className="mt-3 h-11 w-full rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12] disabled:opacity-40"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[15px]">{entry.item.emoji}</span>
-                      <p className="flex-1 text-[10.5px] font-bold text-ink">
-                        {entry.item.name}
-                      </p>
-                      <p className="text-[9px] font-bold text-brand">
-                        {entry.qty} {entry.item.purchaseUnit}
-                      </p>
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-muted">
-                      <span>Estimasi biaya</span>
-                      <span className="font-semibold text-ink">
-                        {rupiah(entry.cost)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {suggestions.length === 0 ? (
-                  <p className="rounded-2xl bg-emerald-50 px-3 py-4 text-center text-[10px] font-semibold text-emerald-700">
-                    Semua bahan di atas batas aman.
-                  </p>
+                    Catat Semua Belanja (Tunai)
+                  </button>
                 ) : null}
+              </>
+            )}
+
+            <div className="mt-4 rounded-2xl bg-[#fff7ed] p-3 text-[10px] leading-relaxed text-[#9a3412]">
+              ROP = pemakaian harian × lead time + safety stock. Belanja tempo
+              otomatis masuk daftar Utang Supplier.
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-bold text-ink">
+                Utang Supplier
+              </h2>
+              <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[9.5px] font-bold text-brand">
+                {unpaidPurchases.length} nota
+              </span>
+            </div>
+
+            {unpaidPurchases.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-muted">
+                Tidak ada utang belanja stok yang belum lunas.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {unpaidPurchases.map((pur) => {
+                  const remaining = Math.max(0, pur.totalCost - pur.paidAmount);
+                  return (
+                    <div
+                      key={pur.id}
+                      className="rounded-2xl border border-line bg-brand-tint/40 p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-bold text-ink">
+                            {pur.supplierName}
+                          </p>
+                          <p className="text-[10px] text-muted">
+                            {pur.ingredientName} ·{" "}
+                            {pur.dueDate
+                              ? `Jatuh tempo ${jakartaDateLabel(pur.dueDate)}`
+                              : "Tanpa jatuh tempo"}
+                          </p>
+                        </div>
+                        <p className="tabular text-[11.5px] font-extrabold text-rose-600">
+                          {rupiah(remaining)}
+                        </p>
+                      </div>
+                      {isOwner ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = settlePayable("purchase", pur.id);
+                            if (res.ok) {
+                              showNotice(
+                                `Utang ke ${pur.supplierName} (${rupiah(res.data.paidAmount)}) telah dilunasi.`,
+                              );
+                            }
+                          }}
+                          className="mt-2.5 h-11 w-full rounded-full bg-brand-deep text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                        >
+                          Bayar Utang ({rupiah(remaining)})
+                        </button>
+                      ) : (
+                        <p className="mt-2 text-[9.5px] font-semibold text-muted">
+                          Pelunasan utang hanya dapat dilakukan Pemilik.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px]">
-                <span className="font-semibold text-muted">Total estimasi</span>
-                <span className="font-extrabold text-brand">
-                  {rupiah(suggestionTotal)}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={recordAllPurchases}
-                disabled={suggestions.length === 0}
-                className="mt-3 h-10 w-full rounded-full bg-brand-deep text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:opacity-40"
-              >
-                Catat Pembelian
-              </button>
-            </>
-          )}
-
-          <div className="mt-4 rounded-2xl bg-[#fff7ed] p-3 text-[9.5px] leading-relaxed text-[#9a3412]">
-            ROP dihitung dari pemakaian harian × lead time + safety stock.
-            Sesuaikan lead time tiap supplier agar saran beli makin akurat.
-          </div>
+            )}
+          </section>
         </aside>
       </div>
 
       <section className="card mt-4 p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-ink">
-            Riwayat pergerakan stok
-          </h2>
-          <span className="text-[9.5px] font-semibold text-muted">
-            {movements.length} entri · append-only
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-bold text-ink">
+              Riwayat Pergerakan Stok (Terbaru)
+            </h2>
+            <p className="mt-0.5 text-[10px] text-muted">
+              Ledger append-only mencocokkan nilai mutasi dengan akun 1300
+              Persediaan.
+            </p>
+          </div>
+          <span className="text-[10px] font-semibold text-muted">
+            {stockMovements.length} entri · append-only
           </span>
         </div>
-        {movements.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[10px] text-muted">
-            Belum ada pergerakan. Transaksi kasir, pembelian, dan opname akan
-            muncul di sini.
+        {stockMovements.length === 0 ? (
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[10.5px] text-muted">
+            Belum ada pergerakan stok. Transaksi kasir, belanja, waste, dan
+            opname akan muncul di sini.
           </p>
         ) : (
-          <div className="mt-2 divide-y divide-line/70">
-            {movements.slice(0, 8).map((movement) => (
-              <MovementRow key={movement.id} movement={movement} />
-            ))}
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[740px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <th className="border-b border-line pb-2">Waktu</th>
+                  <th className="border-b border-line pb-2">Tipe</th>
+                  <th className="border-b border-line pb-2">Keterangan</th>
+                  <th className="border-b border-line pb-2 text-right">Qty</th>
+                  <th className="border-b border-line pb-2 text-right">
+                    Nilai Mutasi
+                  </th>
+                  <th className="border-b border-line pb-2 text-right">
+                    Saldo Akhir
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {stockMovements.slice(0, 12).map((mov) => {
+                  const ing = ingredients.find((i) => i.id === mov.ingredientId);
+                  return (
+                    <tr key={mov.id} className="text-[11px]">
+                      <td className="border-b border-line/70 py-2.5 text-muted">
+                        {jakartaDateLabel(mov.occurredAt)}{" "}
+                        {jakartaTimeLabel(mov.occurredAt)}
+                      </td>
+                      <td className="border-b border-line/70 py-2.5">
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[9.5px] font-bold",
+                            MOVEMENT_TONE[mov.type],
+                          )}
+                        >
+                          {MOVEMENT_LABEL[mov.type]}
+                        </span>
+                      </td>
+                      <td className="border-b border-line/70 py-2.5">
+                        <span className="font-bold text-ink">
+                          {ing?.name ?? mov.ingredientId}
+                        </span>
+                        <span className="block text-[10px] text-muted">
+                          {mov.note}
+                        </span>
+                      </td>
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/70 py-2.5 text-right font-bold",
+                          mov.qty >= 0 ? "text-emerald-700" : "text-rose-600",
+                        )}
+                      >
+                        {mov.qty > 0 ? "+" : ""}
+                        {mov.qty.toLocaleString("id-ID")} {ing?.usageUnit ?? ""}
+                      </td>
+                      <td
+                        className={cn(
+                          "tabular border-b border-line/70 py-2.5 text-right font-semibold",
+                          mov.totalValue >= 0
+                            ? "text-emerald-700"
+                            : "text-rose-600",
+                        )}
+                      >
+                        {mov.totalValue > 0 ? "+" : ""}
+                        {rupiah(mov.totalValue)}
+                      </td>
+                      <td className="tabular border-b border-line/70 py-2.5 text-right font-semibold text-ink">
+                        {mov.balanceAfter.toLocaleString("id-ID")}{" "}
+                        {ing?.usageUnit ?? ""}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
 
-      {modal ? (
-        <StockModal
-          key={`${modal.item.id}-${modal.mode}`}
+      {modal?.mode === "purchase" ? (
+        <PurchaseModal
           item={modal.item}
-          mode={modal.mode}
+          reconcileHint={modal.reconcileHint}
           onClose={() => setModal(null)}
-          onPrice={(price) => updateStockPrice(modal.item.id, price)}
-          onOpname={(counted) => recordOpname(modal.item.id, counted)}
-          onPurchase={(qty, price) =>
-            recordPurchase(modal.item.id, qty, price)
+          onSubmit={(payload) => {
+            const res = recordPurchase(payload);
+            if (res.ok) {
+              setPurchasedBatch(false);
+              showNotice(
+                res.data.priceVariance !== 0
+                  ? `Belanja ${modal.item.name} dicatat & stok minus direkonsiliasi (Penyesuaian HPP ${rupiah(res.data.priceVariance)}).`
+                  : `Belanja ${modal.item.name} berhasil dicatat.`,
+              );
+              return { ok: true };
+            }
+            return { ok: false, error: res.error };
+          }}
+        />
+      ) : null}
+
+      {modal?.mode === "opname" ? (
+        <OpnameModal
+          item={modal.item}
+          onClose={() => setModal(null)}
+          onSubmit={(id, counted, actualCost, noteText) => {
+            const res = recordOpname(id, counted, actualCost, noteText);
+            if (res.ok) {
+              showNotice(`Opname fisik ${modal.item.name} berhasil dicatat.`);
+              return { ok: true };
+            }
+            return { ok: false, error: res.error };
+          }}
+        />
+      ) : null}
+
+      {modal?.mode === "waste" ? (
+        <WasteModal
+          item={modal.item}
+          onClose={() => setModal(null)}
+          onSubmit={(id, qty, noteText) => {
+            const res = recordWaste(id, qty, noteText);
+            if (res.ok) {
+              showNotice(
+                `Waste ${modal.item.name} dicatat ke Beban Susut (${rupiah(res.data.wasteValue)}).`,
+              );
+              return { ok: true };
+            }
+            return { ok: false, error: res.error };
+          }}
+        />
+      ) : null}
+
+      {modal?.mode === "price" ? (
+        <PriceRefModal
+          item={modal.item}
+          onClose={() => setModal(null)}
+          onSubmit={(price) => {
+            updateStockPrice(modal.item.id, price);
+            showNotice(`Harga referensi ${modal.item.name} diperbarui.`);
+          }}
+        />
+      ) : null}
+
+      {modal?.mode === "add" ? (
+        <AddIngredientModal
+          onClose={() => setModal(null)}
+          onAdd={(input) => {
+            addIngredient(input);
+            showNotice(`Bahan ${input.name} berhasil ditambahkan.`);
+          }}
+        />
+      ) : null}
+
+      {stockCardIngredient ? (
+        <StockCardDrawer
+          ingredient={
+            ingredients.find((i) => i.id === stockCardIngredient.id) ??
+            stockCardIngredient
           }
+          movements={stockMovements}
+          onClose={() => setStockCardIngredient(null)}
         />
       ) : null}
     </>

@@ -1,20 +1,45 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
-  ChevronDown,
-  Globe,
+  Boxes,
   LogOut,
   Menu,
   Search,
+  ShieldCheck,
+  User,
+  UtensilsCrossed,
+  Wallet,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { stockStatus } from "@/lib/calc";
+import { canAccessRoute } from "@/lib/security/rbac";
 import type { SessionUser } from "@/lib/session";
+import { useData } from "@/lib/store";
+import { cn, jakartaDateLabel, rupiah } from "@/lib/utils";
 
 type TopbarProps = {
   onMenu: () => void;
+  menuOpen: boolean;
   user: SessionUser;
 };
+
+const QUICK_ROUTES = [
+  { label: "Dashboard", href: "/dashboard", hint: "Ringkasan harian" },
+  { label: "Kasir POS", href: "/kasir", hint: "Catat transaksi" },
+  { label: "Menu & Resep", href: "/menu", hint: "HPP & takaran" },
+  { label: "Stok Bahan", href: "/stok", hint: "Belanja, opname & verifikasi" },
+  { label: "Smart Pricing", href: "/pricing", hint: "Simulasi harga & margin" },
+  { label: "Laporan Penjualan", href: "/laporan", hint: "Heatmap & channel" },
+  { label: "Keuangan SAK EMKM", href: "/keuangan", hint: "Laba rugi, arus kas & neraca" },
+  { label: "Tim & Hak Akses", href: "/akses", hint: "Akun staf & izin RBAC" },
+  { label: "AI Konsultan", href: "/ai", hint: "Tanya data toko" },
+  { label: "Pengaturan", href: "/pengaturan", hint: "Profil, konteks & biaya rutin" },
+];
 
 function initials(name: string) {
   return name
@@ -25,75 +50,400 @@ function initials(name: string) {
     .join("");
 }
 
-export function Topbar({ onMenu, user }: TopbarProps) {
+export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
+  const router = useRouter();
+  const {
+    menus,
+    ingredients,
+    verifications,
+    role,
+    permissions,
+    forecast14,
+  } = useData();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const notifBoxRef = useRef<HTMLDivElement>(null);
+  const userBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      if (searchBoxRef.current && !searchBoxRef.current.contains(target)) {
+        setSearchOpen(false);
+      }
+      if (notifBoxRef.current && !notifBoxRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+      if (userBoxRef.current && !userBoxRef.current.contains(target)) {
+        setUserMenuOpen(false);
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        setNotifOpen(false);
+        setUserMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const canViewMenu = canAccessRoute(role, permissions, "/menu");
+    const canViewStock = canAccessRoute(role, permissions, "/stok");
+
+    const menuHits = canViewMenu
+      ? menus
+          .filter(
+            (m) =>
+              m.name.toLowerCase().includes(q) ||
+              m.category.toLowerCase().includes(q),
+          )
+          .slice(0, 4)
+          .map((m) => ({
+            id: `m-${m.id}`,
+            title: m.name,
+            subtitle: `Menu · ${m.category} · ${rupiah(m.price)}`,
+            href: `/menu?id=${encodeURIComponent(m.id)}`,
+            kind: "menu" as const,
+          }))
+      : [];
+
+    const ingHits = canViewStock
+      ? ingredients
+          .filter((i) => i.name.toLowerCase().includes(q))
+          .slice(0, 3)
+          .map((i) => ({
+            id: `i-${i.id}`,
+            title: i.name,
+            subtitle: `Bahan · ${i.currentStock.toLocaleString("id-ID")} ${i.usageUnit} (${stockStatus(i)})`,
+            href: "/stok",
+            kind: "stock" as const,
+          }))
+      : [];
+
+    const pageHits = QUICK_ROUTES.filter(
+      (r) =>
+        canAccessRoute(role, permissions, r.href) &&
+        (r.label.toLowerCase().includes(q) ||
+          r.hint.toLowerCase().includes(q)),
+    )
+      .slice(0, 3)
+      .map((r) => ({
+        id: `r-${r.href}`,
+        title: r.label,
+        subtitle: r.hint,
+        href: r.href,
+        kind: "page" as const,
+      }));
+
+    return [...menuHits, ...ingHits, ...pageHits].slice(0, 8);
+  }, [searchQuery, menus, ingredients, role, permissions]);
+
+  const alerts = useMemo(() => {
+    const items: Array<{
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+      tone: "danger" | "warning";
+    }> = [];
+
+    const openVers = verifications.filter((v) => !v.resolvedAt);
+    if (openVers.length > 0 && canAccessRoute(role, permissions, "/stok")) {
+      const names = [...new Set(openVers.map((v) => v.ingredientName))]
+        .slice(0, 2)
+        .join(", ");
+      items.push({
+        id: "verifications",
+        title: `${openVers.length} transaksi perlu verifikasi stok`,
+        detail: `${names}${openVers.length > 2 ? ", dll." : ""} — input nota beli atau opname fisik.`,
+        href: "/stok",
+        tone: "warning",
+      });
+    }
+
+    const lowIngredients = ingredients
+      .filter((i) => stockStatus(i) !== "Aman")
+      .sort((a, b) => a.currentStock - b.currentStock);
+
+    if (lowIngredients.length > 0 && canAccessRoute(role, permissions, "/stok")) {
+      const critical = lowIngredients.filter(
+        (i) => stockStatus(i) === "Habis" || stockStatus(i) === "Kritis",
+      );
+      const lead = lowIngredients[0];
+      items.push({
+        id: "stock-alert",
+        title:
+          critical.length > 0
+            ? `${critical.length} bahan kritis/habis`
+            : `${lowIngredients.length} bahan menipis`,
+        detail: `${lead.name} sisa ${lead.currentStock.toLocaleString("id-ID")} ${lead.usageUnit}.`,
+        href: "/stok",
+        tone: critical.length > 0 ? "danger" : "warning",
+      });
+    }
+
+    if (role === "owner") {
+      if (
+        forecast14.cashCrunchWarning.hasRisk &&
+        forecast14.cashCrunchWarning.firstCrunchDate
+      ) {
+        items.push({
+          id: "cash-crunch",
+          title: forecast14.cashCrunchWarning.isCritical
+            ? "Risiko defisit kas 14 hari"
+            : "Kas mendekati batas aman",
+          detail: `Diperkirakan terjadi ${jakartaDateLabel(forecast14.cashCrunchWarning.firstCrunchDate)} (kurang ${rupiah(forecast14.cashCrunchWarning.shortfallAmount)} dari buffer).`,
+          href: "/keuangan",
+          tone: forecast14.cashCrunchWarning.isCritical ? "danger" : "warning",
+        });
+      }
+    }
+
+    return items;
+  }, [ingredients, verifications, role, permissions, forecast14]);
+
+  function navigateTo(href: string) {
+    setSearchOpen(false);
+    setSearchQuery("");
+    router.push(href);
+  }
+
   return (
-    <header className="flex items-center gap-2.5 sm:gap-3 print:hidden">
+    <header className="flex items-center gap-2 sm:gap-3 print:hidden">
       <button
         type="button"
         onClick={onMenu}
-        aria-label="Buka menu"
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-line bg-white/80 text-brand-deep lg:hidden"
+        aria-label="Buka menu navigasi"
+        aria-expanded={menuOpen}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-line bg-white/85 text-brand-deep transition hover:bg-white lg:hidden"
       >
         <Menu size={19} />
       </button>
 
-      <div className="relative min-w-0 flex-1 sm:max-w-[430px]">
+      <div ref={searchBoxRef} className="relative min-w-0 flex-1 sm:max-w-[390px]">
         <Search
-          size={17}
-          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#a3938a]"
+          size={16}
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9b897d]"
         />
         <input
           type="search"
-          placeholder="Cari menu, bahan, atau transaksi..."
-          className="h-11 w-full rounded-full border border-line bg-white/80 pl-11 pr-4 text-[12.5px] font-medium text-ink outline-none transition placeholder:text-[#b3a196] focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/50"
+          value={searchQuery}
+          onFocus={() => setSearchOpen(true)}
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setSearchOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && searchResults.length > 0) {
+              event.preventDefault();
+              navigateTo(searchResults[0].href);
+            }
+          }}
+          placeholder="Cari menu, bahan..."
+          aria-label="Cari menu, bahan, atau halaman"
+          className="h-11 w-full rounded-full border border-line bg-white/85 pl-10 pr-3.5 text-[12.5px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/50"
         />
+
+        {searchOpen && searchQuery.trim().length > 0 ? (
+          <div className="absolute left-0 right-0 top-[50px] z-50 overflow-hidden rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)]">
+            {searchResults.length === 0 ? (
+              <p className="px-3 py-4 text-center text-[11px] text-muted">
+                Tidak ada menu atau bahan yang cocok.
+              </p>
+            ) : (
+              <div className="space-y-0.5">
+                {searchResults.map((hit) => (
+                  <button
+                    key={hit.id}
+                    type="button"
+                    onClick={() => navigateTo(hit.href)}
+                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-brand-tint"
+                  >
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-tint text-brand-deep">
+                      {hit.kind === "menu" ? (
+                        <UtensilsCrossed size={13} />
+                      ) : hit.kind === "stock" ? (
+                        <Boxes size={13} />
+                      ) : (
+                        <Wallet size={13} />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11.5px] font-bold text-ink">
+                        {hit.title}
+                      </span>
+                      <span className="block truncate text-[10px] text-muted">
+                        {hit.subtitle}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
 
-      <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <button
-          type="button"
-          className="hidden h-11 items-center gap-2 rounded-full border border-line bg-white/70 px-3.5 text-[11px] font-bold text-[#6b5a50] transition hover:bg-white sm:flex"
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        {/* Read-only authenticated role badge linking to /akses */}
+        <Link
+          href="/akses"
+          aria-label={`Akun aktif: ${role === "owner" ? "Admin / Pemilik" : "Kasir"}. Klik untuk lihat hak akses.`}
+          className={cn(
+            "flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-bold transition",
+            role === "owner"
+              ? "border-brand/30 bg-brand-tint text-brand-deep hover:bg-brand-soft"
+              : "border-line bg-white/90 text-ink hover:bg-brand-tint",
+          )}
         >
-          <Globe size={15} />
-          ID
-          <ChevronDown size={13} className="text-[#a3938a]" />
-        </button>
+          {role === "owner" ? <ShieldCheck size={14} /> : <User size={14} />}
+          <span>{role === "owner" ? "Admin · Pemilik" : "Akun Kasir"}</span>
+        </Link>
 
-        <button
-          type="button"
-          aria-label="Notifikasi"
-          className="relative grid h-11 w-11 place-items-center rounded-full border border-line bg-white/70 text-[#6b5a50] transition hover:bg-white"
-        >
-          <Bell size={17} />
-          <span className="absolute right-3 top-3 h-1.5 w-1.5 rounded-full bg-[#f97316] ring-2 ring-white" />
-        </button>
+        {/* Live notification bell popover */}
+        <div ref={notifBoxRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setNotifOpen((prev) => !prev)}
+            aria-label={`Notifikasi (${alerts.length} peringatan)`}
+            aria-expanded={notifOpen}
+            className="relative grid h-11 w-11 place-items-center rounded-full border border-line bg-white/85 text-[#6b5a50] transition hover:bg-white hover:text-ink"
+          >
+            <Bell size={17} />
+            {alerts.length > 0 ? (
+              <span className="tabular absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white">
+                {alerts.length}
+              </span>
+            ) : null}
+          </button>
 
-        <div className="flex items-center gap-2 rounded-full border border-line bg-white/70 p-1 pr-1.5 transition hover:bg-white sm:pr-2">
-          <span className="relative grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[11px] font-extrabold text-white">
-            {initials(user.name)}
-            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400" />
-          </span>
-          <span className="hidden text-left md:block">
-            <span className="block max-w-[130px] truncate text-[11.5px] font-bold leading-tight text-ink">
-              {user.name}
+          {notifOpen ? (
+            <div className="absolute right-0 top-[50px] z-50 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-3.5 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)]">
+              <div className="flex items-center justify-between border-b border-line pb-2.5">
+                <p className="text-[12.5px] font-extrabold text-ink">
+                  Peringatan Usaha
+                </p>
+                <span className="text-[10px] font-bold text-muted">
+                  {alerts.length} aktif
+                </span>
+              </div>
+
+              {alerts.length === 0 ? (
+                <p className="py-6 text-center text-[11px] text-muted">
+                  Semua stok, verifikasi, dan proyeksi kas dalam kondisi aman.
+                </p>
+              ) : (
+                <div className="mt-2.5 space-y-2">
+                  {alerts.map((alert) => (
+                    <Link
+                      key={alert.id}
+                      href={alert.href}
+                      onClick={() => setNotifOpen(false)}
+                      className="flex min-h-[44px] items-start gap-2.5 rounded-xl border border-line/80 p-2.5 transition hover:bg-brand-tint/60"
+                    >
+                      <span
+                        className={cn(
+                          "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full",
+                          alert.tone === "danger"
+                            ? "bg-rose-50 text-rose-600"
+                            : "bg-amber-50 text-amber-600",
+                        )}
+                      >
+                        <AlertTriangle size={12} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-bold text-ink">
+                          {alert.title}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] leading-snug text-muted">
+                          {alert.detail}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {/* User pill (compact popover on mobile, full pill + logout on md+) */}
+        <div ref={userBoxRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setUserMenuOpen((prev) => !prev)}
+            aria-label="Profil akun"
+            aria-expanded={userMenuOpen}
+            className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white/85 md:hidden"
+          >
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[11px] font-extrabold text-white">
+              {initials(user.name)}
             </span>
-            <span className="block max-w-[130px] truncate text-[9.5px] font-medium leading-tight text-muted">
-              {user.email}
+          </button>
+
+          {userMenuOpen ? (
+            <div className="absolute right-0 top-[50px] z-50 w-56 rounded-2xl border border-line bg-white p-3 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)] md:hidden">
+              <p className="truncate text-[12px] font-bold text-ink">{user.name}</p>
+              <p className="truncate text-[10px] text-muted">{user.email}</p>
+              <Link
+                href="/akses"
+                onClick={() => setUserMenuOpen(false)}
+                className="mt-2.5 flex min-h-[44px] w-full items-center justify-center rounded-full border border-line bg-white text-[11px] font-bold text-ink transition hover:bg-brand-tint"
+              >
+                {role === "owner" ? "Kelola Tim & Hak Akses" : "Lihat Hak Akses Saya"}
+              </Link>
+              <form action={logoutAction} className="mt-2">
+                <button
+                  type="submit"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-brand-tint/60 text-[11px] font-bold text-brand-deep"
+                >
+                  <LogOut size={14} />
+                  Keluar
+                </button>
+              </form>
+            </div>
+          ) : null}
+
+          <div className="hidden items-center gap-2 rounded-full border border-line bg-white/85 p-1 pr-1.5 md:flex">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[11px] font-extrabold text-white">
+              {initials(user.name)}
             </span>
-          </span>
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              aria-label="Keluar"
-              title="Keluar"
-              className="grid h-8 w-8 place-items-center rounded-full text-[#a3938a] transition hover:bg-brand-tint hover:text-brand"
-            >
-              <LogOut size={14} />
-            </button>
-          </form>
+            <span className="text-left">
+              <span className="block max-w-[120px] truncate text-[11.5px] font-bold leading-tight text-ink">
+                {user.name}
+              </span>
+              <span className="block max-w-[120px] truncate text-[9.5px] font-medium leading-tight text-muted">
+                {role === "owner" ? "Pemilik" : "Kasir"} · {user.business}
+              </span>
+            </span>
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                aria-label="Keluar"
+                title="Keluar"
+                className="grid h-9 w-9 place-items-center rounded-full text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand-deep"
+              >
+                <LogOut size={14} />
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </header>
   );
 }
-

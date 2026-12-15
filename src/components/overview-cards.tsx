@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { ArrowUpRight, Ellipsis, Plus } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -16,10 +16,23 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { menuMargin, salesData } from "@/lib/data";
-import type { MenuItem, SaleRecord, StockItem } from "@/lib/data";
-import { stockDays, stockStatus } from "@/lib/calc";
-import { cn, compactRupiah, rupiah } from "@/lib/utils";
+import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
+import {
+  daysLeft,
+  marginPercent,
+  percentDelta,
+  stockStatus,
+} from "@/lib/calc";
+import { historicalMenuEconomics } from "@/lib/engines";
+import {
+  addJakartaDays,
+  cn,
+  compactRupiah,
+  jakartaDateKey,
+  jakartaWeekday,
+  rupiah,
+} from "@/lib/utils";
+import type { Ingredient, MenuItem, SaleRecord, StoreSnapshot } from "@/types/racik";
 
 function CardHeader({
   title,
@@ -33,15 +46,7 @@ function CardHeader({
       <h2 className="text-[15px] font-bold tracking-[-0.015em] text-ink">
         {title}
       </h2>
-      {action ?? (
-        <button
-          type="button"
-          aria-label={`Opsi ${title}`}
-          className="grid h-8 w-8 place-items-center rounded-full text-[#a3938a] transition hover:bg-brand-tint hover:text-brand"
-        >
-          <Ellipsis size={17} />
-        </button>
-      )}
+      {action ?? null}
     </div>
   );
 }
@@ -62,7 +67,7 @@ function EmptyHint({
       </p>
       <Link
         href={href}
-        className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-tint px-3 text-[10px] font-bold text-brand-deep transition hover:bg-brand-soft"
+        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-tint px-4 text-[11px] font-bold text-brand-deep transition hover:bg-brand-soft"
       >
         <Plus size={12} />
         {cta}
@@ -73,48 +78,71 @@ function EmptyHint({
 
 type SalesTooltipProps = {
   active?: boolean;
-  payload?: Array<{ value?: number }>;
+  payload?: Array<{ value?: number; payload?: { dateLabel?: string; txCount?: number } }>;
   label?: string;
 };
 
 function SalesTooltip({ active, payload, label }: SalesTooltipProps) {
   const value = payload?.[0]?.value;
+  const meta = payload?.[0]?.payload;
   if (!active || value === undefined) return null;
 
   return (
     <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-[0_12px_30px_-16px_rgba(28,20,16,0.45)]">
       <p className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted">
-        {label}
+        {meta?.dateLabel ?? label}
       </p>
-      <p className="mt-0.5 text-[13px] font-extrabold text-ink">
+      <p className="mt-0.5 text-[13px] font-extrabold text-ink tabular">
         {rupiah(value * 1000)}
       </p>
+      {meta?.txCount !== undefined ? (
+        <p className="mt-0.5 text-[9.5px] text-muted tabular">
+          {meta.txCount} transaksi
+        </p>
+      ) : null}
     </div>
   );
 }
 
 export function RadarCard({ menus }: { menus: MenuItem[] }) {
-  const averageMargin =
-    menus.length > 0
-      ? Math.round(
-          menus.reduce((total, item) => total + menuMargin(item), 0) /
-            menus.length,
-        )
-      : 0;
-  const activeMenus = menus.filter((item) => item.status === "Aktif").length;
+  const { averageMargin, activeMenus, radarData } = useMemo(() => {
+    const avg =
+      menus.length > 0
+        ? Math.round(
+            menus.reduce(
+              (total, item) => total + marginPercent(item.price, item.hpp),
+              0,
+            ) / menus.length,
+          )
+        : 0;
+    const active = menus.filter((item) => item.status !== "Nonaktif").length;
 
-  const counts = new Map<string, number>();
-  for (const menu of menus) {
-    counts.set(menu.category, (counts.get(menu.category) ?? 0) + 1);
-  }
-  const radarData = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([category, value]) => ({ subject: category, value }));
+    const counts = new Map<string, number>();
+    for (const menu of menus) {
+      counts.set(menu.category, (counts.get(menu.category) ?? 0) + 1);
+    }
+    const data = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([category, value]) => ({ subject: category, value }));
+
+    return { averageMargin: avg, activeMenus: active, radarData: data };
+  }, [menus]);
 
   return (
     <section className="card flex h-full flex-col p-5">
-      <CardHeader title="Distribusi Menu" />
+      <CardHeader
+        title="Distribusi Menu"
+        action={
+          <Link
+            href="/menu"
+            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+          >
+            Resep
+            <ArrowUpRight size={12} />
+          </Link>
+        }
+      />
       <div className="mt-1 min-h-[228px] flex-1">
         {radarData.length >= 3 ? (
           <ResponsiveContainer width="100%" height="100%">
@@ -122,7 +150,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
               <PolarGrid stroke="#f1e2d6" />
               <PolarAngleAxis
                 dataKey="subject"
-                tick={{ fill: "#a08d81", fontSize: 9.5 }}
+                tick={{ fill: "#8a7a6e", fontSize: 10 }}
               />
               <Radar
                 name="Menu"
@@ -130,7 +158,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
                 stroke="#ea580c"
                 strokeWidth={2}
                 fill="#f97316"
-                fillOpacity={0.13}
+                fillOpacity={0.14}
                 dot={{ r: 2.6, fill: "#ea580c", strokeWidth: 0 }}
                 isAnimationActive={false}
               />
@@ -140,7 +168,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
           <div className="flex h-full flex-col justify-center gap-3 px-1">
             {radarData.map((entry) => (
               <div key={entry.subject}>
-                <div className="flex items-center justify-between text-[10px] font-semibold">
+                <div className="flex items-center justify-between text-[10.5px] font-semibold">
                   <span className="text-[#6b5a50]">{entry.subject}</span>
                   <span className="tabular text-ink">{entry.value} menu</span>
                 </div>
@@ -167,16 +195,16 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2 border-t border-line pt-3">
         <div>
-          <p className="text-[9px] font-medium text-muted">Total menu</p>
-          <p className="mt-0.5 text-[15px] font-extrabold">{menus.length}</p>
+          <p className="text-[9.5px] font-medium text-muted">Total menu</p>
+          <p className="tabular mt-0.5 text-[15px] font-extrabold">{menus.length}</p>
         </div>
         <div>
-          <p className="text-[9px] font-medium text-muted">Rata-rata margin</p>
-          <p className="mt-0.5 text-[15px] font-extrabold">{averageMargin}%</p>
+          <p className="text-[9.5px] font-medium text-muted">Rata-rata margin</p>
+          <p className="tabular mt-0.5 text-[15px] font-extrabold">{averageMargin}%</p>
         </div>
         <div>
-          <p className="text-[9px] font-medium text-muted">Menu aktif</p>
-          <p className="mt-0.5 text-[15px] font-extrabold">{activeMenus}</p>
+          <p className="text-[9.5px] font-medium text-muted">Menu aktif</p>
+          <p className="tabular mt-0.5 text-[15px] font-extrabold">{activeMenus}</p>
         </div>
       </div>
     </section>
@@ -185,23 +213,39 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
 
 export function TopSellersCard({
   menus,
-  stock,
+  sales,
+  ingredients,
+  minMargin,
 }: {
   menus: MenuItem[];
-  stock: StockItem[];
+  sales: SaleRecord[];
+  ingredients: Ingredient[];
+  minMargin: number;
 }) {
-  const topSellers = [...menus]
-    .filter((menu) => menu.status !== "Nonaktif")
-    .sort((a, b) => b.sold - a.sold)
-    .slice(0, 3);
-  const lowStockItems = stock
-    .filter((item) => stockStatus(item) !== "Aman")
-    .sort((a, b) => {
-      const daysA = stockDays(a) ?? 999;
-      const daysB = stockDays(b) ?? 999;
-      return daysA - daysB;
-    })
-    .slice(0, 3);
+  const topSellers = useMemo(
+    () =>
+      historicalMenuEconomics(sales, menus, minMargin)
+        .filter((row) => row.menu.status !== "Nonaktif" && row.unitsSold > 0)
+        .sort((a, b) => b.unitsSold - a.unitsSold)
+        .slice(0, 3),
+    [sales, menus, minMargin],
+  );
+
+  const lowStockItems = useMemo(
+    () =>
+      ingredients
+        .filter((item) => stockStatus(item) !== "Aman" || item.needsVerification)
+        .sort((a, b) => {
+          if (a.needsVerification !== b.needsVerification) {
+            return a.needsVerification ? -1 : 1;
+          }
+          const daysA = daysLeft(a) ?? 999;
+          const daysB = daysLeft(b) ?? 999;
+          return daysA - daysB;
+        })
+        .slice(0, 3),
+    [ingredients],
+  );
 
   return (
     <section className="card flex h-full flex-col p-5">
@@ -221,27 +265,27 @@ export function TopSellersCard({
       {topSellers.length === 0 ? (
         <div className="mt-3 flex flex-1">
           <EmptyHint
-            text="Belum ada menu. Menu terlaris muncul setelah kamu berjualan."
-            href="/menu"
-            cta="Tambah menu"
+            text="Belum ada transaksi. Menu terlaris dihitung dari penjualan kasir."
+            href="/kasir"
+            cta="Buka kasir"
           />
         </div>
       ) : (
         <div className="mt-3 grid grid-cols-3 gap-2.5">
-          {topSellers.map((item) => (
+          {topSellers.map((row) => (
             <div
-              key={item.id}
+              key={row.menu.id}
               className="rounded-2xl p-2.5"
-              style={{ backgroundColor: item.tint }}
+              style={{ backgroundColor: row.menu.tint }}
             >
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-white/70 text-[20px] shadow-[0_6px_14px_-10px_rgba(28,20,16,0.4)]">
-                {item.emoji}
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-white/75 text-[20px] shadow-[0_6px_14px_-10px_rgba(28,20,16,0.4)]">
+                {row.menu.emoji}
               </div>
               <p className="mt-2 line-clamp-2 text-[10.5px] font-bold leading-tight text-ink">
-                {item.name}
+                {row.menu.name}
               </p>
-              <p className="mt-1 text-[9.5px] font-medium text-[#7a675c]">
-                {item.sold > 0 ? `${item.sold} porsi` : "Belum terjual"}
+              <p className="tabular mt-1 text-[9.5px] font-medium text-[#6b5a50]">
+                {row.unitsSold.toLocaleString("id-ID")} porsi
               </p>
             </div>
           ))}
@@ -250,7 +294,7 @@ export function TopSellersCard({
 
       <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-[12px] font-bold text-ink">Bahan Menipis</h3>
+          <h3 className="text-[12px] font-bold text-ink">Stok Perlu Perhatian</h3>
           <Link
             href="/stok"
             className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
@@ -260,8 +304,8 @@ export function TopSellersCard({
           </Link>
         </div>
         <div className="mt-1.5 space-y-1.5">
-          {stock.length === 0 ? (
-            <p className="rounded-xl bg-brand-tint/60 px-2.5 py-2 text-[10px] font-semibold text-[#7a675c]">
+          {ingredients.length === 0 ? (
+            <p className="rounded-xl bg-brand-tint/60 px-2.5 py-2 text-[10px] font-semibold text-[#6b5a50]">
               Belum ada bahan. Tambahkan dari halaman Stok.
             </p>
           ) : lowStockItems.length === 0 ? (
@@ -270,14 +314,15 @@ export function TopSellersCard({
             </p>
           ) : (
             lowStockItems.map((item) => {
-              const days = stockDays(item);
+              const days = daysLeft(item);
+              const status = stockStatus(item);
               const critical =
-                stockStatus(item) === "Kritis" || stockStatus(item) === "Habis";
+                item.needsVerification || status === "Kritis" || status === "Habis";
               return (
                 <Link
                   key={item.id}
                   href="/stok"
-                  className="flex items-center gap-2 rounded-xl px-1 py-1 transition hover:bg-brand-tint/70"
+                  className="flex items-center gap-2 rounded-xl px-1.5 py-1.5 transition hover:bg-brand-tint/70"
                 >
                   <span
                     className={cn(
@@ -285,16 +330,20 @@ export function TopSellersCard({
                       critical ? "bg-rose-500" : "bg-amber-400",
                     )}
                   />
-                  <span className="flex-1 text-[11px] font-medium text-[#5c4a40]">
+                  <span className="flex-1 truncate text-[11px] font-medium text-[#5c4a40]">
                     {item.name}
                   </span>
                   <span
                     className={cn(
-                      "text-[10px] font-bold",
-                      critical ? "text-rose-500" : "text-amber-600",
+                      "tabular text-[10px] font-bold",
+                      critical ? "text-rose-600" : "text-amber-700",
                     )}
                   >
-                    {days === null ? stockStatus(item) : `${days} hari`}
+                    {item.needsVerification
+                      ? "Perlu verifikasi"
+                      : days === null
+                        ? status
+                        : `${days} hari`}
                   </span>
                 </Link>
               );
@@ -306,58 +355,93 @@ export function TopSellersCard({
   );
 }
 
-type DayPoint = { day: string; value: number };
+type DayPoint = {
+  day: string;
+  dateLabel: string;
+  value: number;
+  rawTotal: number;
+  txCount: number;
+};
 
 const WEEKDAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
-function buildDailySeries(sales: SaleRecord[], endKey: string): DayPoint[] {
-  const end = new Date(`${endKey}T12:00:00`);
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(end);
-    date.setDate(end.getDate() - (6 - index));
-    const key = date.toISOString().slice(0, 10);
-    const total = sales
-      .filter(
-        (sale) => !sale.voidedAt && sale.occurredAt.slice(0, 10) === key,
-      )
-      .reduce((sum, sale) => sum + sale.total, 0);
-    return { day: WEEKDAYS[date.getDay()], value: Math.round(total / 1000) };
+function buildDailySeries(
+  sales: SaleRecord[],
+  endKey: string,
+): { series: DayPoint[]; total7: number; prevTotal7: number } {
+  const valid = sales.filter((sale) => sale.status !== "voided" && !sale.voidedAt);
+  const dailyTotals = new Map<string, { total: number; count: number }>();
+
+  for (const sale of valid) {
+    const key = jakartaDateKey(sale.occurredAt);
+    const prev = dailyTotals.get(key) ?? { total: 0, count: 0 };
+    dailyTotals.set(key, {
+      total: prev.total + sale.total,
+      count: prev.count + 1,
+    });
+  }
+
+  let total7 = 0;
+  let prevTotal7 = 0;
+
+  const series: DayPoint[] = Array.from({ length: 7 }, (_, index) => {
+    const dateKey = addJakartaDays(endKey, -(6 - index));
+    const prevKey = addJakartaDays(endKey, -(13 - index));
+    const bucket = dailyTotals.get(dateKey) ?? { total: 0, count: 0 };
+    const prevBucket = dailyTotals.get(prevKey) ?? { total: 0, count: 0 };
+
+    total7 += bucket.total;
+    prevTotal7 += prevBucket.total;
+
+    const wd = jakartaWeekday(dateKey);
+    return {
+      day: WEEKDAYS[wd] ?? "Sen",
+      dateLabel: dateKey,
+      value: Math.round(bucket.total / 1000),
+      rawTotal: bucket.total,
+      txCount: bucket.count,
+    };
   });
+
+  return { series, total7, prevTotal7 };
 }
 
-export function SalesCard({
-  sales,
-  demo,
-}: {
-  sales: SaleRecord[];
-  demo: boolean;
-}) {
-  const valid = sales.filter((sale) => !sale.voidedAt);
-  const anchor = valid
-    .map((sale) => sale.occurredAt.slice(0, 10))
-    .sort()
-    .at(-1);
-
-  const series: DayPoint[] | null =
-    !demo && anchor ? buildDailySeries(valid, anchor) : null;
-  const chartData = demo ? salesData : series;
-  const total7 = demo
-    ? 13_990_000
-    : series
-      ? series.reduce((sum, point) => sum + point.value, 0) * 1000
-      : 0;
-  const maxValue = series
-    ? Math.max(1000, ...series.map((point) => point.value))
-    : 3200;
+export function SalesCard({ snapshot }: { snapshot: StoreSnapshot }) {
+  const { hasSales, series, total7, delta, maxValue } = useMemo(() => {
+    const validSales = snapshot.sales.filter(
+      (sale) => sale.status !== "voided" && !sale.voidedAt,
+    );
+    const anchor = resolveSnapshotAnchorDate(snapshot);
+    const has = validSales.length > 0;
+    const built = buildDailySeries(validSales, anchor);
+    return {
+      hasSales: has,
+      series: built.series,
+      total7: built.total7,
+      delta: has ? percentDelta(built.total7, built.prevTotal7) : null,
+      maxValue: Math.max(500, ...built.series.map((point) => point.value)),
+    };
+  }, [snapshot]);
 
   return (
     <section className="card flex h-full flex-col p-5">
-      <CardHeader title="Total Penjualan" />
+      <CardHeader
+        title="Penjualan 7 Hari Terakhir"
+        action={
+          <Link
+            href="/laporan"
+            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+          >
+            Analitik
+            <ArrowUpRight size={12} />
+          </Link>
+        }
+      />
       <div className="mt-2 min-h-[228px] flex-1">
-        {chartData === null ? (
+        {!hasSales ? (
           <div className="flex h-full items-center justify-center">
             <EmptyHint
-              text="Belum ada transaksi. Grafik muncul setelah kasir pertama."
+              text="Belum ada transaksi. Grafik muncul setelah penjualan pertama di kasir."
               href="/kasir"
               cta="Buka kasir"
             />
@@ -365,7 +449,7 @@ export function SalesCard({
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
-              data={chartData ?? []}
+              data={series}
               margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
             >
               <defs>
@@ -384,14 +468,14 @@ export function SalesCard({
                 axisLine={false}
                 tickLine={false}
                 dy={7}
-                tick={{ fill: "#a3938a", fontSize: 9.5 }}
+                tick={{ fill: "#8a7a6e", fontSize: 10 }}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
-                width={38}
-                domain={[0, Math.ceil(maxValue * 1.2)]}
-                tick={{ fill: "#a3938a", fontSize: 9.5 }}
+                width={42}
+                domain={[0, Math.ceil(maxValue * 1.18)]}
+                tick={{ fill: "#8a7a6e", fontSize: 10 }}
                 tickFormatter={(value: number) =>
                   value === 0
                     ? "0"
@@ -424,20 +508,32 @@ export function SalesCard({
       </div>
       <div className="mt-2 flex items-center justify-between border-t border-line pt-3">
         <div>
-          <p className="text-[9px] font-medium text-muted">Total 7 hari</p>
-          <p className="mt-0.5 text-[15px] font-extrabold">
-            {demo ? "Rp 13,99 jt" : compactRupiah(total7)}
+          <p className="text-[9.5px] font-medium text-muted">Total 7 hari</p>
+          <p className="tabular mt-0.5 text-[15px] font-extrabold">
+            {compactRupiah(total7)}
           </p>
         </div>
-        {demo ? (
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-600">
-            +8,4% vs minggu lalu
-          </span>
-        ) : chartData === null ? (
-          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-bold text-[#7a675c]">
+        {!hasSales ? (
+          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-bold text-[#6b5a50]">
             Menunggu transaksi
           </span>
-        ) : null}
+        ) : delta !== null ? (
+          <span
+            className={cn(
+              "tabular rounded-full px-2.5 py-1 text-[10px] font-bold",
+              delta >= 0
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-amber-50 text-amber-700",
+            )}
+          >
+            {delta >= 0 ? "+" : ""}
+            {delta.toFixed(1).replace(".", ",")}% vs 7 hari lalu
+          </span>
+        ) : (
+          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-bold text-[#6b5a50]">
+            Minggu pertama berjalan
+          </span>
+        )}
       </div>
     </section>
   );

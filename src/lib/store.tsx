@@ -10,41 +10,83 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import { demoSettings } from "@/lib/data";
+import { clamp, marginPercent } from "@/lib/calc";
 import {
-  initialExpenses,
-  initialMenus,
-  initialSettings,
-  initialStock,
-  recentSales,
-  recipes as initialRecipes,
-  type BusinessSettings,
-  type Expense,
-  type MenuItem,
-  type Recipe,
-  type RecipeLine,
-  type SaleRecord,
-  type StockItem,
-  type StockMovement,
-} from "@/lib/data";
+  buildDemoSnapshot,
+  buildSnapshotFromOnboarding,
+  calculateRecipeHpp,
+  deductStockForSale,
+  effectiveUnitCost,
+  forecastCashflow,
+  journalForExpense,
+  journalForOpname,
+  journalForOwnerTx,
+  journalForPayableSettlement,
+  journalForPurchase,
+  journalForSale,
+  journalForVoid,
+  journalForWaste,
+  recordOpnameReconciliation,
+  recordPurchaseWithReconciliation,
+  recordWasteMovement,
+  restoreStockForVoid,
+  syncObservedDailyUsage,
+} from "@/lib/engines";
 import {
-  calculateMenuHpp,
-  marginPercent,
-  unitCostOf,
-} from "@/lib/calc";
-import type { WorkspaceSeed } from "@/lib/onboarding";
-import { onboardingSeedKey, workspaceStorageKey } from "@/lib/workspace";
+  buildBusinessContext,
+  type WorkspaceSeed,
+} from "@/lib/onboarding";
+import {
+  localStorageRepository,
+  migrateToStoreSnapshot,
+  supabaseSyncAdapter,
+} from "@/lib/repository";
+import { normalizePermissions } from "@/lib/security/rbac";
+import {
+  sanitizeMenuPatch,
+  sanitizeRecipePatch,
+  sanitizeRecurringExpenseInput,
+  sanitizeSettingsPatch,
+} from "@/lib/security/sanitize";
+import { onboardingSeedKey } from "@/lib/workspace";
+import type {
+  BusinessContext,
+  BusinessSettings,
+  CashflowForecast,
+  Expense,
+  Ingredient,
+  JournalEntry,
+  MenuItem,
+  OwnerTransaction,
+  PaymentMethod,
+  PurchaseRecord,
+  Recipe,
+  RecipeLine,
+  RecurringExpense,
+  SaleRecord,
+  StaffPermissions,
+  StockMovement,
+  StoreSnapshot,
+  UserRole,
+  VerificationItem,
+} from "@/types/racik";
 
 type UserIdentity = {
   name: string;
   business: string;
   email: string;
   plan?: string;
+  role?: UserRole;
+  workspaceKey?: string;
+  permissions?: StaffPermissions;
 };
 
 export type SaleInput = {
   items: Array<{ menuId: string; qty: number; note?: string }>;
   channel: string;
-  payment: string;
+  paymentMethod?: PaymentMethod;
+  mdrPct?: number;
   discount?: number;
   idempotencyKey?: string;
   occurredAt?: string;
@@ -54,109 +96,116 @@ export type SaleResult =
   | { ok: true; sale: SaleRecord }
   | { ok: false; error: string };
 
-type DataState = {
-  menus: MenuItem[];
-  stock: StockItem[];
-  recipes: Record<string, Recipe>;
-  sales: SaleRecord[];
-  expenses: Expense[];
-  movements: StockMovement[];
-  settings: BusinessSettings;
-  offlineQueue: string[];
-  lastSyncedAt: string | null;
+export type ActionResult<T = unknown> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+export type PurchaseInput = {
+  ingredientId: string;
+  qtyPurchase: number;
+  totalCost: number;
+  paymentType?: "tunai" | "tempo";
+  supplierName?: string;
+  dueDate?: string;
+  occurredAt?: string;
+  note?: string;
+};
+
+export type AddExpenseInput = {
+  category: Expense["category"];
+  amount: number;
+  paymentType?: "tunai" | "tempo";
+  supplierName?: string;
+  dueDate?: string;
+  paidAmount?: number;
+  occurredAt?: string;
+  note: string;
+};
+
+export type AddOwnerTransactionInput = {
+  type: OwnerTransaction["type"];
+  amount: number;
+  occurredAt?: string;
+  note: string;
+};
+
+export type AddIngredientInput = {
+  name: string;
+  purchaseUnit: string;
+  usageUnit: string;
+  conversionFactor: number;
+  purchasePrice: number;
+  currentStock?: number;
+  minStock?: number;
+  dailyUsage?: number;
+  leadTimeDays?: number;
+  safetyStock?: number;
+  emoji?: string;
+  tint?: string;
+};
+
+type StoreState = {
+  snapshot: StoreSnapshot;
   hydrated: boolean;
+  dirty: boolean;
 };
 
-type Action =
-  | { type: "hydrate"; state: DataState }
-  | { type: "addMenu"; menu: MenuItem; recipe?: Recipe }
-  | { type: "updateMenu"; id: string; patch: Partial<MenuItem> }
-  | { type: "deleteMenu"; id: string }
-  | { type: "duplicateMenu"; id: string }
-  | { type: "updateRecipe"; menuId: string; patch: Partial<Recipe> }
-  | { type: "updateStockPrice"; id: string; price: number }
-  | { type: "recordPurchase"; id: string; qty: number; price?: number }
-  | { type: "recordOpname"; id: string; counted: number }
-  | {
-      type: "recordSale";
-      sale: SaleRecord;
-      input: SaleInput;
-      offline: boolean;
-    }
-  | { type: "voidSale"; id: string }
-  | { type: "syncQueue" }
-  | { type: "updateSettings"; patch: Partial<BusinessSettings> }
-  | { type: "resetDemo" };
-
-const demoState: DataState = {
-  menus: initialMenus,
-  stock: initialStock,
-  recipes: initialRecipes,
-  sales: recentSales,
-  expenses: initialExpenses,
-  movements: [],
-  settings: initialSettings,
-  offlineQueue: [],
-  lastSyncedAt: null,
-  hydrated: false,
-};
+type StoreAction =
+  | { type: "hydrate"; snapshot: StoreSnapshot; dirty?: boolean }
+  | { type: "replaceSnapshot"; snapshot: StoreSnapshot }
+  | { type: "updateSnapshot"; updater: (prev: StoreSnapshot) => StoreSnapshot };
 
 const blankSettings: BusinessSettings = {
-  ...initialSettings,
+  ...demoSettings,
   name: "Usaha Saya",
   owner: "",
   category: "Usaha makanan",
   city: "—",
   scale: "—",
   employees: 0,
+  role: "owner",
 };
 
-function createBaseState(
-  user: { name: string; business: string },
-  demo: boolean,
-): DataState {
-  if (demo) {
-    return {
-      ...demoState,
-      settings: {
-        ...demoState.settings,
-        name: user.business || demoState.settings.name,
-        owner: user.name || demoState.settings.owner,
-      },
-    };
-  }
-
+function makeEmptySnapshot(identity: { name: string; business: string }): StoreSnapshot {
   return {
     menus: [],
-    stock: [],
+    ingredients: [],
     recipes: {},
     sales: [],
+    purchases: [],
     expenses: [],
+    recurringExpenses: [],
+    ownerTransactions: [],
     movements: [],
+    journals: [],
+    verifications: [],
     settings: {
       ...blankSettings,
-      name: user.business || blankSettings.name,
-      owner: user.name,
+      name: identity.business || blankSettings.name,
+      owner: identity.name,
     },
     offlineQueue: [],
     lastSyncedAt: null,
-    hydrated: false,
+    demo: false,
   };
 }
 
-function withSeed(base: DataState, seed: WorkspaceSeed): DataState {
-  return {
-    ...base,
-    menus: seed.menus,
-    stock: seed.stock,
-    recipes: seed.recipes,
-    settings: { ...base.settings, ...seed.settings },
-    hydrated: true,
-  };
-}
-
-function makeId(prefix: string) {
+function makeId(prefix: string): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function roundCost(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function normalizePaymentMethod(raw?: string): PaymentMethod {
+  if (raw === "QRIS" || raw === "Kartu" || raw === "Transfer" || raw === "Tunai") {
+    return raw;
+  }
+  return "Tunai";
 }
 
 function menuStatusFor(
@@ -165,443 +214,195 @@ function menuStatusFor(
   minMargin: number,
 ): MenuItem["status"] {
   if (menu.status === "Nonaktif") return "Nonaktif";
-  return marginPercent(menu.price, hpp) < minMargin
-    ? "Margin rendah"
-    : "Aktif";
+  return marginPercent(menu.price, hpp) < minMargin ? "Margin rendah" : "Aktif";
 }
 
-function withRecipeHpp(
-  menu: MenuItem,
-  recipe: Recipe | undefined,
-  minMargin: number,
-): MenuItem {
-  const result = calculateMenuHpp(recipe);
-  if (!result.valid) return menu;
+function syncRecipeLinesWithIngredients(
+  recipe: Recipe,
+  ingredients: Ingredient[],
+): Recipe {
+  const ingMap = new Map(ingredients.map((ing) => [ing.id, ing]));
   return {
-    ...menu,
-    hpp: result.hpp,
-    hppRaw: result.hppRaw,
-    hppCalculatedAt: new Date().toISOString(),
-    status: menuStatusFor(menu, result.hpp, minMargin),
+    ...recipe,
+    lines: recipe.lines.map((line) => {
+      const ing = ingMap.get(line.ingredientId);
+      const unitCost = ing ? effectiveUnitCost(ing) : line.unitCost;
+      return {
+        ...line,
+        name: ing?.name ?? line.name,
+        unit: ing?.usageUnit ?? line.unit,
+        unitCost,
+        cost: Math.round(line.qty * unitCost),
+      };
+    }),
   };
 }
 
-function recalcMenus(
-  menus: MenuItem[],
-  recipes: Record<string, Recipe>,
+function withCalculatedMenuHpp(
+  menu: MenuItem,
+  recipe: Recipe | undefined,
+  ingredients: Ingredient[],
   minMargin: number,
-) {
-  return menus.map((menu) => withRecipeHpp(menu, recipes[menu.id], minMargin));
+): MenuItem {
+  const breakdown = calculateRecipeHpp(recipe, ingredients);
+  if (!breakdown.valid) {
+    return {
+      ...menu,
+      status: menuStatusFor(menu, menu.hpp, minMargin),
+    };
+  }
+  return {
+    ...menu,
+    hpp: breakdown.hppRounded,
+    hppRaw: breakdown.hppRaw,
+    hppCalculatedAt: new Date().toISOString(),
+    status: menuStatusFor(menu, breakdown.hppRounded, minMargin),
+  };
 }
 
-function recalcRecipesForIngredient(
-  recipes: Record<string, Recipe>,
-  item: StockItem,
-) {
-  const nextUnitCost = unitCostOf(item);
-  const next: Record<string, Recipe> = {};
-  for (const [menuId, recipe] of Object.entries(recipes)) {
-    const lines = recipe.lines.map((line) =>
-      line.ingredientId === item.id
-        ? { ...line, unitCost: nextUnitCost, cost: line.qty * nextUnitCost }
-        : line,
+function refreshAllRecipesAndMenus(snapshot: StoreSnapshot): StoreSnapshot {
+  const nextRecipes: Record<string, Recipe> = {};
+  for (const [menuId, recipe] of Object.entries(snapshot.recipes)) {
+    nextRecipes[menuId] = syncRecipeLinesWithIngredients(
+      recipe,
+      snapshot.ingredients,
     );
-    next[menuId] = { ...recipe, lines };
   }
-  return next;
+  const nextMenus = snapshot.menus.map((menu) =>
+    withCalculatedMenuHpp(
+      menu,
+      nextRecipes[menu.id],
+      snapshot.ingredients,
+      snapshot.settings.minMargin,
+    ),
+  );
+  return {
+    ...snapshot,
+    recipes: nextRecipes,
+    menus: nextMenus,
+  };
 }
 
-function stockForSale(
-  input: SaleInput,
-  menus: MenuItem[],
-  stock: StockItem[],
-  recipes: Record<string, Recipe>,
-): string | null {
-  for (const cartItem of input.items) {
-    const menu = menus.find((entry) => entry.id === cartItem.menuId);
-    if (!menu) return "Ada menu yang tidak ditemukan.";
-    if (menu.status === "Nonaktif") {
-      return `${menu.name} sedang nonaktif dan tidak bisa dijual.`;
-    }
-    const recipe = recipes[menu.id];
-    if (!recipe || recipe.lines.length === 0) continue;
-    if (recipe.yieldPct <= 0) {
-      return `Yield resep ${menu.name} 0%. Perbaiki resep dulu.`;
-    }
-    for (const line of recipe.lines) {
-      const item = stock.find((entry) => entry.id === line.ingredientId);
-      if (!item) continue;
-      const required = line.qty * cartItem.qty;
-      if (required > item.stock) {
-        return `Stok ${item.name} tidak cukup untuk ${menu.name}. Butuh ${Math.ceil(
-          required,
-        ).toLocaleString("id-ID")} ${item.usageUnit}, sisa ${item.stock.toLocaleString(
-          "id-ID",
-        )} ${item.usageUnit}.`;
-      }
-    }
-  }
-  return null;
-}
-
-function reducer(state: DataState, action: Action): DataState {
+function reducer(state: StoreState, action: StoreAction): StoreState {
   switch (action.type) {
     case "hydrate":
-      return action.state;
-
-    case "addMenu": {
-      const menu = action.recipe
-        ? withRecipeHpp(action.menu, action.recipe, state.settings.minMargin)
-        : action.menu;
       return {
-        ...state,
-        menus: [menu, ...state.menus],
-        recipes: action.recipe
-          ? { ...state.recipes, [menu.id]: action.recipe }
-          : state.recipes,
+        snapshot: action.snapshot,
+        hydrated: true,
+        dirty: Boolean(action.dirty),
       };
-    }
-
-    case "updateMenu": {
-      const menus = state.menus.map((menu) =>
-        menu.id === action.id ? { ...menu, ...action.patch } : menu,
-      );
-      return {
-        ...state,
-        menus: menus.map((menu) =>
-          menu.id === action.id
-            ? {
-                ...menu,
-                status: menuStatusFor(
-                  menu,
-                  menu.hpp,
-                  state.settings.minMargin,
-                ),
-              }
-            : menu,
-        ),
-      };
-    }
-
-    case "deleteMenu": {
-      const recipes = { ...state.recipes };
-      delete recipes[action.id];
-      return {
-        ...state,
-        menus: state.menus.filter((menu) => menu.id !== action.id),
-        recipes,
-      };
-    }
-
-    case "duplicateMenu": {
-      const source = state.menus.find((menu) => menu.id === action.id);
-      if (!source) return state;
-      const id = makeId("menu");
-      const copy: MenuItem = {
-        ...source,
-        id,
-        name: `${source.name} (varian)`,
-        sold: 0,
-        status: source.status === "Nonaktif" ? "Nonaktif" : "Aktif",
-      };
-      const recipe = state.recipes[source.id];
-      const nextRecipe = recipe
-        ? {
-            ...recipe,
-            menuId: id,
-            lines: recipe.lines.map((line) => ({ ...line })),
-          }
-        : undefined;
-      return {
-        ...state,
-        menus: [copy, ...state.menus],
-        recipes: nextRecipe
-          ? { ...state.recipes, [id]: nextRecipe }
-          : state.recipes,
-      };
-    }
-
-    case "updateRecipe": {
-      const existing = state.recipes[action.menuId];
-      const recipe: Recipe = existing ?? {
-        menuId: action.menuId,
-        yieldPct: 100,
-        wastePct: state.settings.wastePct,
-        lines: [],
-      };
-      const nextRecipe = { ...recipe, ...action.patch };
-      const recipes = { ...state.recipes, [action.menuId]: nextRecipe };
-      const menus = state.menus.map((menu) =>
-        menu.id === action.menuId
-          ? withRecipeHpp(menu, nextRecipe, state.settings.minMargin)
-          : menu,
-      );
-      return { ...state, recipes, menus };
-    }
-
-    case "updateStockPrice": {
-      const stock = state.stock.map((item) =>
-        item.id === action.id ? { ...item, price: action.price } : item,
-      );
-      const item = stock.find((entry) => entry.id === action.id);
-      if (!item) return state;
-      const recipes = recalcRecipesForIngredient(state.recipes, item);
-      return {
-        ...state,
-        stock,
-        recipes,
-        menus: recalcMenus(state.menus, recipes, state.settings.minMargin),
-      };
-    }
-
-    case "recordPurchase": {
-      const item = state.stock.find((entry) => entry.id === action.id);
-      if (!item || action.qty <= 0) return state;
-      const price = action.price ?? item.price;
-      const added = action.qty * item.conversion;
-      const stock = state.stock.map((entry) =>
-        entry.id === action.id
-          ? { ...entry, stock: entry.stock + added, price }
-          : entry,
-      );
-      const nextItem = stock.find((entry) => entry.id === action.id);
-      if (!nextItem) return state;
-      const recipes =
-        price !== item.price
-          ? recalcRecipesForIngredient(state.recipes, nextItem)
-          : state.recipes;
-      const movement: StockMovement = {
-        id: makeId("mov"),
-        ingredientId: item.id,
-        type: "masuk",
-        qty: added,
-        unitCost: unitCostOf(nextItem),
-        occurredAt: new Date().toISOString(),
-        note: `Pembelian ${action.qty} ${item.purchaseUnit}`,
-      };
-      return {
-        ...state,
-        stock,
-        recipes,
-        movements: [movement, ...state.movements],
-        menus: recalcMenus(state.menus, recipes, state.settings.minMargin),
-      };
-    }
-
-    case "recordOpname": {
-      const item = state.stock.find((entry) => entry.id === action.id);
-      if (!item) return state;
-      const diff = action.counted - item.stock;
-      if (diff === 0) return state;
-      const stock = state.stock.map((entry) =>
-        entry.id === action.id ? { ...entry, stock: action.counted } : entry,
-      );
-      const movement: StockMovement = {
-        id: makeId("mov"),
-        ingredientId: item.id,
-        type: "opname",
-        qty: diff,
-        unitCost: unitCostOf(item),
-        occurredAt: new Date().toISOString(),
-        note:
-          diff < 0
-            ? `Selisih opname: susut ${Math.abs(diff).toLocaleString("id-ID")} ${item.usageUnit}`
-            : `Selisih opname: lebih ${diff.toLocaleString("id-ID")} ${item.usageUnit}`,
-      };
-      return {
-        ...state,
-        stock,
-        movements: [movement, ...state.movements],
-      };
-    }
-
-    case "recordSale": {
-      const { sale, input, offline } = action;
-      const menus = state.menus.map((menu) => {
-        const sold = input.items
-          .filter((item) => item.menuId === menu.id)
-          .reduce((total, item) => total + item.qty, 0);
-        return sold > 0 ? { ...menu, sold: menu.sold + sold } : menu;
-      });
-
-      let stock = state.stock;
-      const movements: StockMovement[] = [];
-      for (const cartItem of input.items) {
-        const recipe = state.recipes[cartItem.menuId];
-        if (!recipe) continue;
-        for (const line of recipe.lines) {
-          const item = stock.find((entry) => entry.id === line.ingredientId);
-          if (!item) continue;
-          const used = line.qty * cartItem.qty;
-          stock = stock.map((entry) =>
-            entry.id === item.id
-              ? { ...entry, stock: Math.max(0, entry.stock - used) }
-              : entry,
-          );
-          movements.push({
-            id: makeId("mov"),
-            ingredientId: item.id,
-            type: "pakai",
-            qty: -used,
-            unitCost: unitCostOf(item),
-            occurredAt: sale.occurredAt,
-            note: `Terjual ${cartItem.qty} × ${
-              state.menus.find((menu) => menu.id === cartItem.menuId)?.name ??
-              "menu"
-            }`,
-          });
-        }
-      }
-
-      return {
-        ...state,
-        menus,
-        stock,
-        sales: [sale, ...state.sales],
-        movements: [...movements, ...state.movements],
-        offlineQueue: offline
-          ? [...state.offlineQueue, sale.id]
-          : state.offlineQueue,
-      };
-    }
-
-    case "voidSale": {
-      const sale = state.sales.find((entry) => entry.id === action.id);
-      if (!sale || sale.voidedAt) return state;
-
-      const menus = state.menus.map((menu) => {
-        const sold = sale.items
-          .filter((item) => item.menuId === menu.id)
-          .reduce((total, item) => total + item.qty, 0);
-        return sold > 0
-          ? { ...menu, sold: Math.max(0, menu.sold - sold) }
-          : menu;
-      });
-
-      let stock = state.stock;
-      const movements: StockMovement[] = [];
-      for (const item of sale.items) {
-        if (!item.menuId) continue;
-        const recipe = state.recipes[item.menuId];
-        if (!recipe) continue;
-        for (const line of recipe.lines) {
-          const stockItem = stock.find(
-            (entry) => entry.id === line.ingredientId,
-          );
-          if (!stockItem) continue;
-          const returned = line.qty * item.qty;
-          stock = stock.map((entry) =>
-            entry.id === stockItem.id
-              ? { ...entry, stock: entry.stock + returned }
-              : entry,
-          );
-          movements.push({
-            id: makeId("mov"),
-            ingredientId: stockItem.id,
-            type: "masuk",
-            qty: returned,
-            unitCost: unitCostOf(stockItem),
-            occurredAt: new Date().toISOString(),
-            note: `Void transaksi ${sale.id}`,
-          });
-        }
-      }
-
-      return {
-        ...state,
-        menus,
-        stock,
-        movements: [...movements, ...state.movements],
-        sales: state.sales.map((entry) =>
-          entry.id === sale.id
-            ? { ...entry, voidedAt: new Date().toISOString() }
-            : entry,
-        ),
-        offlineQueue: state.offlineQueue.filter((id) => id !== sale.id),
-      };
-    }
-
-    case "syncQueue":
-      return {
-        ...state,
-        offlineQueue: [],
-        lastSyncedAt: new Date().toISOString(),
-      };
-
-    case "updateSettings": {
-      const settings = { ...state.settings, ...action.patch };
-      return {
-        ...state,
-        settings,
-        menus: recalcMenus(state.menus, state.recipes, settings.minMargin),
-      };
-    }
-
+    case "replaceSnapshot":
+      return { ...state, snapshot: action.snapshot, dirty: true };
+    case "updateSnapshot":
+      return { ...state, snapshot: action.updater(state.snapshot), dirty: true };
     default:
       return state;
   }
 }
 
-type DataContextValue = {
-  menus: MenuItem[];
-  stock: StockItem[];
-  recipes: Record<string, Recipe>;
-  sales: SaleRecord[];
-  expenses: Expense[];
-  movements: StockMovement[];
-  settings: BusinessSettings;
-  offlineQueue: string[];
-  lastSyncedAt: string | null;
-  addMenu: (menu: MenuItem, recipe?: Recipe) => void;
-  updateMenu: (id: string, patch: Partial<MenuItem>) => void;
-  deleteMenu: (id: string) => void;
-  duplicateMenu: (id: string) => void;
-  updateRecipe: (menuId: string, patch: Partial<Recipe>) => void;
-  updateStockPrice: (id: string, price: number) => void;
-  recordPurchase: (id: string, qty: number, price?: number) => void;
-  recordOpname: (id: string, counted: number) => void;
-  recordSale: (input: SaleInput, options?: { offline?: boolean }) => SaleResult;
-  voidSale: (id: string) => SaleResult;
-  syncQueue: () => void;
-  updateSettings: (patch: Partial<BusinessSettings>) => void;
-  resetDemo: () => void;
-  hydrated: boolean;
-  demo: boolean;
-};
-
-const DataContext = createContext<DataContextValue | null>(null);
-
-function loadState(key: string): DataState | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as DataState;
-    if (!parsed?.menus || !parsed?.stock || !parsed?.settings) return null;
-    return {
-      ...parsed,
-      recipes: parsed.recipes ?? {},
-      expenses: parsed.expenses ?? [],
-      movements: parsed.movements ?? [],
-      sales: parsed.sales ?? [],
-      offlineQueue: parsed.offlineQueue ?? [],
-      hydrated: true,
-    };
-  } catch {
-    return null;
-  }
+function createInitialSnapshot(
+  identity: { name: string; business: string },
+  demo: boolean,
+): StoreSnapshot {
+  if (!demo) return makeEmptySnapshot(identity);
+  const demoSnap = buildDemoSnapshot();
+  return {
+    ...demoSnap,
+    settings: {
+      ...demoSnap.settings,
+      name: identity.business || demoSnap.settings.name,
+      owner: identity.name || demoSnap.settings.owner,
+    },
+  };
 }
 
-function loadSeed(email: string): WorkspaceSeed | null {
+function loadOnboardingSeed(storeKey: string): WorkspaceSeed | null {
+  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(onboardingSeedKey(email));
+    const raw = window.localStorage.getItem(onboardingSeedKey(storeKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WorkspaceSeed;
-    if (!parsed?.menus || !parsed?.stock || !parsed?.recipes) return null;
+    if (!Array.isArray(parsed?.menus) || !parsed?.settings) return null;
     return parsed;
   } catch {
     return null;
   }
 }
+
+export type DataContextValue = {
+  snapshot: StoreSnapshot;
+  menus: MenuItem[];
+  ingredients: Ingredient[];
+  recipes: Record<string, Recipe>;
+  sales: SaleRecord[];
+  purchases: PurchaseRecord[];
+  expenses: Expense[];
+  recurringExpenses: RecurringExpense[];
+  ownerTransactions: OwnerTransaction[];
+  stockMovements: StockMovement[];
+  journals: JournalEntry[];
+  verifications: VerificationItem[];
+  settings: BusinessSettings;
+  businessContext: BusinessContext | null;
+  role: UserRole;
+  permissions: StaffPermissions;
+  forecast14: CashflowForecast;
+  offlineQueue: string[];
+  lastSyncedAt: string | null;
+  hydrated: boolean;
+  demo: boolean;
+
+  recordSale: (input: SaleInput, options?: { offline?: boolean }) => SaleResult;
+  voidSale: (id: string) => SaleResult;
+  recordPurchase: (
+    input: PurchaseInput,
+  ) => ActionResult<{ purchase: PurchaseRecord; priceVariance: number }>;
+  settlePayable: (
+    targetType: "purchase" | "expense",
+    id: string,
+    amount?: number,
+    occurredAt?: string,
+  ) => ActionResult<{ paidAmount: number }>;
+  recordOpname: (
+    ingredientId: string,
+    countedQty: number,
+    actualUnitCost?: number,
+    note?: string,
+  ) => ActionResult<{ persediaanDelta: number; counterAccount: "5110" | "6500" }>;
+  recordWaste: (
+    ingredientId: string,
+    qtyUsage: number,
+    note?: string,
+  ) => ActionResult<{ wasteValue: number }>;
+  addExpense: (input: AddExpenseInput) => ActionResult<Expense>;
+  addOwnerTransaction: (
+    input: AddOwnerTransactionInput,
+  ) => ActionResult<OwnerTransaction>;
+  upsertRecurringExpense: (
+    item: Omit<RecurringExpense, "id"> & { id?: string },
+  ) => void;
+  deleteRecurringExpense: (id: string) => void;
+
+  addMenu: (menu: MenuItem, recipe?: Recipe) => void;
+  updateMenu: (id: string, patch: Partial<MenuItem>) => void;
+  toggleMenuStatus: (id: string) => void;
+  deleteMenu: (id: string) => void;
+  duplicateMenu: (id: string) => void;
+  updateRecipe: (menuId: string, patch: Partial<Recipe>) => void;
+  addIngredient: (input: AddIngredientInput) => Ingredient;
+  updateStockPrice: (id: string, price: number) => void;
+  updateSettings: (patch: Partial<BusinessSettings>) => void;
+  updateBusinessContext: (
+    story: string,
+    overrides?: Partial<BusinessContext>,
+  ) => void;
+  syncQueue: () => void;
+  resetDemo: () => void;
+  importSnapshot: (raw: unknown) => ActionResult<StoreSnapshot>;
+  recalculateAllHpp: () => void;
+};
+
+const DataContext = createContext<DataContextValue | null>(null);
 
 export function DataProvider({
   user,
@@ -611,99 +412,107 @@ export function DataProvider({
   children: ReactNode;
 }) {
   const demo = user.plan === "Demo";
-  const email = user.email;
+  const storeKey = user.workspaceKey || user.email;
+  const sessionRole: UserRole = user.role === "cashier" ? "cashier" : "owner";
+  const permissions = useMemo(
+    () => normalizePermissions(sessionRole, user.permissions),
+    [sessionRole, user.permissions],
+  );
   const identity = useMemo(
     () => ({ name: user.name, business: user.business }),
     [user.name, user.business],
   );
-  const base = useMemo(() => createBaseState(identity, demo), [identity, demo]);
-  const [state, dispatch] = useReducer(reducer, base);
-  const stateRef = useRef(state);
 
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-
-  useEffect(() => {
-    const stored = loadState(workspaceStorageKey(email));
-    if (stored) {
-      dispatch({ type: "hydrate", state: stored });
-      return;
-    }
-
-    const seed = demo ? null : loadSeed(email);
-    dispatch({
-      type: "hydrate",
-      state: seed ? withSeed(base, seed) : { ...base, hydrated: true },
-    });
-  }, [base, demo, email]);
-
-  useEffect(() => {
-    if (!state.hydrated) return;
-    try {
-      window.localStorage.setItem(
-        workspaceStorageKey(email),
-        JSON.stringify(state),
-      );
-    } catch {
-      // Penyimpanan penuh atau diblokir: aplikasi tetap berjalan di memori.
-    }
-  }, [state, email]);
-
-  const addMenu = useCallback((menu: MenuItem, recipe?: Recipe) => {
-    dispatch({ type: "addMenu", menu, recipe });
-  }, []);
-
-  const updateMenu = useCallback((id: string, patch: Partial<MenuItem>) => {
-    dispatch({ type: "updateMenu", id, patch });
-  }, []);
-
-  const deleteMenu = useCallback((id: string) => {
-    dispatch({ type: "deleteMenu", id });
-  }, []);
-
-  const duplicateMenu = useCallback((id: string) => {
-    dispatch({ type: "duplicateMenu", id });
-  }, []);
-
-  const updateRecipe = useCallback(
-    (menuId: string, patch: Partial<Recipe>) => {
-      dispatch({ type: "updateRecipe", menuId, patch });
-    },
-    [],
+  const initialSnapshot = useMemo(
+    () => createInitialSnapshot(identity, demo),
+    [identity, demo],
   );
 
-  const updateStockPrice = useCallback((id: string, price: number) => {
-    dispatch({ type: "updateStockPrice", id, price });
-  }, []);
+  const [state, dispatch] = useReducer(reducer, {
+    snapshot: initialSnapshot,
+    hydrated: false,
+    dirty: false,
+  });
 
-  const recordPurchase = useCallback(
-    (id: string, qty: number, price?: number) => {
-      dispatch({ type: "recordPurchase", id, qty, price });
-    },
-    [],
+  const snapshotRef = useRef(state.snapshot);
+  useEffect(() => {
+    snapshotRef.current = state.snapshot;
+  }, [state.snapshot]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const stored = await localStorageRepository.load(storeKey);
+      if (!active) return;
+      if (stored) {
+        const nextStored = stored.demo
+          ? stored
+          : {
+              ...stored,
+              ingredients: syncObservedDailyUsage(
+                stored.ingredients,
+                stored.movements,
+              ),
+            };
+        dispatch({ type: "hydrate", snapshot: nextStored, dirty: false });
+        return;
+      }
+
+      if (!demo) {
+        const seed = loadOnboardingSeed(storeKey);
+        if (seed) {
+          dispatch({
+            type: "hydrate",
+            snapshot: buildSnapshotFromOnboarding(seed),
+            dirty: true,
+          });
+          return;
+        }
+      }
+
+      dispatch({ type: "hydrate", snapshot: initialSnapshot, dirty: false });
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [demo, storeKey, initialSnapshot]);
+
+  useEffect(() => {
+    if (!state.hydrated || !state.dirty) return;
+    const timer = window.setTimeout(() => {
+      void localStorageRepository.save(storeKey, snapshotRef.current);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [state.hydrated, state.dirty, state.snapshot, storeKey]);
+
+  const forecast14 = useMemo(
+    () => forecastCashflow(state.snapshot, 14),
+    [state.snapshot],
   );
-
-  const recordOpname = useCallback((id: string, counted: number) => {
-    dispatch({ type: "recordOpname", id, counted });
-  }, []);
 
   const recordSale = useCallback(
     (input: SaleInput, options?: { offline?: boolean }): SaleResult => {
-      const current = stateRef.current;
+      if (sessionRole !== "owner" && !permissions.posCheckout) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin mencatat penjualan Kasir POS.",
+        };
+      }
+      const current = snapshotRef.current;
       const cart = input.items.filter((item) => item.qty > 0);
       if (cart.length === 0) {
         return { ok: false, error: "Pesanan masih kosong." };
       }
 
       const idempotencyKey =
-        input.idempotencyKey ??
-        `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
+        input.idempotencyKey ?? makeId("sale");
       if (
         current.sales.some(
           (sale) =>
-            sale.idempotencyKey === idempotencyKey && !sale.voidedAt,
+            sale.idempotencyKey === idempotencyKey &&
+            sale.status !== "voided" &&
+            !sale.voidedAt,
         )
       ) {
         return {
@@ -712,28 +521,31 @@ export function DataProvider({
         };
       }
 
-      const stockError = stockForSale(
-        { ...input, items: cart },
-        current.menus,
-        current.stock,
-        current.recipes,
-      );
-      if (stockError) return { ok: false, error: stockError };
+      const saleId = idempotencyKey;
+      const occurredAt = input.occurredAt ?? new Date().toISOString();
 
-      const saleItems = cart.map((item) => {
-        const menu = current.menus.find((entry) => entry.id === item.menuId);
+      let deduction;
+      try {
+        deduction = deductStockForSale({
+          items: cart,
+          menus: current.menus,
+          recipes: current.recipes,
+          ingredients: current.ingredients,
+          saleId,
+          occurredAt,
+        });
+      } catch (err) {
         return {
-          menuId: item.menuId,
-          name: menu?.name ?? "Menu",
-          qty: item.qty,
-          price: menu?.price ?? 0,
-          unitHpp: menu?.hpp ?? 0,
-          note: item.note,
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Gagal memproses pengurangan stok penjualan.",
         };
-      });
+      }
 
-      const subtotal = saleItems.reduce(
-        (total, item) => total + item.price * item.qty,
+      const subtotal = deduction.itemSpecs.reduce(
+        (sum, item) => sum + item.unitPrice * item.qty,
         0,
       );
       const discount = Math.min(
@@ -741,112 +553,1090 @@ export function DataProvider({
         Math.max(0, Math.round(input.discount ?? 0)),
       );
       const total = subtotal - discount;
-      const occurredAt = input.occurredAt ?? new Date().toISOString();
+      const paymentMethod = normalizePaymentMethod(input.paymentMethod);
+      const defaultMdr =
+        current.settings.defaultChannelMdr[input.channel] ??
+        current.settings.defaultChannelMdr[paymentMethod] ??
+        0;
+      const mdrPct = clamp(input.mdrPct ?? defaultMdr, 0, 100);
+      const mdrAmount = Math.round((total * mdrPct) / 100);
+      const netCashIn = total - mdrAmount;
+
       const sale: SaleRecord = {
-        id: idempotencyKey,
-        time: new Date(occurredAt).toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        id: saleId,
         occurredAt,
-        items: saleItems,
+        items: deduction.itemSpecs,
         subtotal,
         discount,
         total,
         channel: input.channel,
-        payment: input.payment,
+        paymentMethod,
+        mdrPct,
+        mdrAmount,
+        netCashIn,
+        status: "completed",
+        negativeStockTriggered: deduction.negativeStockTriggered,
         idempotencyKey,
       };
 
+      const journal = journalForSale(sale, deduction.cogsTotal);
+      const offline = options?.offline ?? false;
+
       dispatch({
-        type: "recordSale",
-        sale,
-        input: { ...input, items: cart, discount },
-        offline: options?.offline ?? false,
+        type: "updateSnapshot",
+        updater: (prev) => {
+          const soldDelta = new Map<string, number>();
+          for (const item of cart) {
+            soldDelta.set(
+              item.menuId,
+              (soldDelta.get(item.menuId) ?? 0) + item.qty,
+            );
+          }
+
+          const nextMenus = prev.menus.map((menu) => {
+            const added = soldDelta.get(menu.id) ?? 0;
+            return added > 0 ? { ...menu, sold: menu.sold + added } : menu;
+          });
+
+          const nextMovements = [...deduction.newMovements, ...prev.movements];
+          const syncedIngredients = syncObservedDailyUsage(
+            deduction.ingredients,
+            nextMovements,
+          );
+
+          const nextSnap: StoreSnapshot = {
+            ...prev,
+            menus: nextMenus,
+            ingredients: syncedIngredients,
+            sales: [sale, ...prev.sales],
+            movements: nextMovements,
+            verifications: [...deduction.newVerifications, ...prev.verifications],
+            journals: [journal, ...prev.journals],
+            offlineQueue: offline
+              ? [...prev.offlineQueue, sale.id]
+              : prev.offlineQueue,
+          };
+
+          return refreshAllRecipesAndMenus(nextSnap);
+        },
+      });
+
+      supabaseSyncAdapter.enqueue({
+        id: makeId("sync"),
+        userKey: storeKey,
+        kind: "sale",
+        occurredAt,
+        payload: sale,
       });
 
       return { ok: true, sale };
     },
-    [],
+    [storeKey, sessionRole, permissions.posCheckout],
   );
 
-  const voidSale = useCallback((id: string): SaleResult => {
-    const current = stateRef.current;
-    const sale = current.sales.find((entry) => entry.id === id);
-    if (!sale) return { ok: false, error: "Transaksi tidak ditemukan." };
-    if (sale.voidedAt) return { ok: false, error: "Transaksi sudah dibatalkan." };
-    const ageMinutes =
-      (Date.now() - new Date(sale.occurredAt).getTime()) / 60_000;
-    if (ageMinutes > 5) {
-      return {
-        ok: false,
-        error: "Batas pembatalan 5 menit sudah lewat. Koreksi dengan entri baru.",
-      };
-    }
-    dispatch({ type: "voidSale", id });
-    return { ok: true, sale: { ...sale, voidedAt: new Date().toISOString() } };
-  }, []);
+  const voidSale = useCallback(
+    (id: string): SaleResult => {
+      if (sessionRole !== "owner" && !permissions.posVoidRecent) {
+        return {
+          ok: false,
+          error: "Akun Kasir ini tidak diizinkan melakukan void transaksi.",
+        };
+      }
+      const current = snapshotRef.current;
+      const sale = current.sales.find((entry) => entry.id === id);
+      if (!sale) {
+        return { ok: false, error: "Transaksi tidak ditemukan." };
+      }
+      if (sale.status === "voided" || sale.voidedAt) {
+        return { ok: false, error: "Transaksi sudah dibatalkan." };
+      }
 
-  const syncQueue = useCallback(() => {
-    dispatch({ type: "syncQueue" });
-  }, []);
+      if (sessionRole === "cashier") {
+        const ageMinutes =
+          (Date.now() - new Date(sale.occurredAt).getTime()) / 60_000;
+        if (ageMinutes > 5) {
+          return {
+            ok: false,
+            error:
+              "Kasir hanya bisa void dalam 5 menit. Minta Admin/Pemilik untuk membatalkan transaksi lama.",
+          };
+        }
+      }
+
+      const occurredAt = new Date().toISOString();
+      const restored = restoreStockForVoid({
+        sale,
+        movements: current.movements,
+        ingredients: current.ingredients,
+        verifications: current.verifications,
+        occurredAt,
+      });
+
+      const voidedSale: SaleRecord = {
+        ...sale,
+        status: "voided",
+        voidedAt: occurredAt,
+      };
+      const voidJournal = journalForVoid(voidedSale, restored.restoredValue);
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => {
+          const voidedQty = new Map<string, number>();
+          for (const item of sale.items) {
+            voidedQty.set(
+              item.menuId,
+              (voidedQty.get(item.menuId) ?? 0) + item.qty,
+            );
+          }
+
+          const nextMenus = prev.menus.map((menu) => {
+            const sub = voidedQty.get(menu.id) ?? 0;
+            return sub > 0
+              ? { ...menu, sold: Math.max(0, menu.sold - sub) }
+              : menu;
+          });
+
+          const nextMovements = [...restored.newMovements, ...prev.movements];
+          const syncedIngredients = syncObservedDailyUsage(
+            restored.ingredients,
+            nextMovements,
+          );
+
+          const nextSnap: StoreSnapshot = {
+            ...prev,
+            menus: nextMenus,
+            ingredients: syncedIngredients,
+            movements: nextMovements,
+            verifications: restored.verifications,
+            sales: prev.sales.map((entry) =>
+              entry.id === sale.id ? voidedSale : entry,
+            ),
+            journals: [voidJournal, ...prev.journals],
+            offlineQueue: prev.offlineQueue.filter((qId) => qId !== sale.id),
+          };
+
+          return refreshAllRecipesAndMenus(nextSnap);
+        },
+      });
+
+      supabaseSyncAdapter.enqueue({
+        id: makeId("sync"),
+        userKey: storeKey,
+        kind: "void",
+        occurredAt,
+        payload: { saleId: sale.id },
+      });
+
+      return { ok: true, sale: voidedSale };
+    },
+    [storeKey, sessionRole, permissions.posVoidRecent],
+  );
+
+  const recordPurchase = useCallback(
+    (
+      input: PurchaseInput,
+    ): ActionResult<{ purchase: PurchaseRecord; priceVariance: number }> => {
+      if (sessionRole !== "owner" && !permissions.recordStockPurchase) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin mencatat nota belanja stok.",
+        };
+      }
+      const current = snapshotRef.current;
+
+      const ing = current.ingredients.find(
+        (item) => item.id === input.ingredientId,
+      );
+      if (!ing) {
+        return { ok: false, error: "Bahan tidak ditemukan." };
+      }
+
+      const occurredAt = input.occurredAt ?? new Date().toISOString();
+      const purchaseId = makeId("pur");
+
+      let result;
+      try {
+        result = recordPurchaseWithReconciliation({
+          ingredient: ing,
+          qtyPurchase: input.qtyPurchase,
+          totalCost: input.totalCost,
+          paymentType: input.paymentType ?? "tunai",
+          supplierName: input.supplierName ?? "Supplier Umum",
+          dueDate: input.dueDate,
+          occurredAt,
+          purchaseId,
+          verifications: current.verifications,
+          note: input.note,
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : "Gagal mencatat belanja stok.",
+        };
+      }
+
+      const journal = journalForPurchase(
+        result.purchase,
+        result.persediaanDebit,
+        result.priceVariance,
+      );
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => {
+          const nextIngredients = prev.ingredients.map((item) =>
+            item.id === result.ingredient.id ? result.ingredient : item,
+          );
+          return refreshAllRecipesAndMenus({
+            ...prev,
+            ingredients: nextIngredients,
+            purchases: [result.purchase, ...prev.purchases],
+            movements: [result.movement, ...prev.movements],
+            verifications: result.verifications,
+            journals: [journal, ...prev.journals],
+          });
+        },
+      });
+
+      return {
+        ok: true,
+        data: {
+          purchase: result.purchase,
+          priceVariance: result.priceVariance,
+        },
+      };
+    },
+    [sessionRole, permissions.recordStockPurchase],
+  );
+
+  const settlePayable = useCallback(
+    (
+      targetType: "purchase" | "expense",
+      id: string,
+      amount?: number,
+      occurredAt?: string,
+    ): ActionResult<{ paidAmount: number }> => {
+      if (sessionRole !== "owner") {
+        return {
+          ok: false,
+          error: "Pelunasan utang hanya dapat dilakukan oleh akun Admin / Pemilik.",
+        };
+      }
+      const current = snapshotRef.current;
+      const txAt = occurredAt ?? new Date().toISOString();
+
+      if (targetType === "purchase") {
+        const pur = current.purchases.find((p) => p.id === id);
+        if (!pur) return { ok: false, error: "Catatan pembelian tidak ditemukan." };
+        const remaining = Math.max(0, pur.totalCost - pur.paidAmount);
+        if (remaining <= 0) {
+          return { ok: false, error: "Tagihan pembelian ini sudah lunas." };
+        }
+        const payAmount =
+          amount !== undefined
+            ? Math.min(remaining, Math.max(0, Math.round(amount)))
+            : remaining;
+        if (payAmount <= 0) {
+          return { ok: false, error: "Nominal pelunasan harus lebih dari 0." };
+        }
+
+        const journal = journalForPayableSettlement(
+          "purchase",
+          pur.id,
+          pur.supplierName,
+          payAmount,
+          txAt,
+        );
+        const nextPaid = pur.paidAmount + payAmount;
+        const nextStatus: PurchaseRecord["status"] =
+          nextPaid >= pur.totalCost ? "lunas" : "belum_lunas";
+
+        dispatch({
+          type: "updateSnapshot",
+          updater: (prev) => ({
+            ...prev,
+            purchases: prev.purchases.map((p) =>
+              p.id === id
+                ? { ...p, paidAmount: nextPaid, status: nextStatus }
+                : p,
+            ),
+            journals: [journal, ...prev.journals],
+          }),
+        });
+        return { ok: true, data: { paidAmount: payAmount } };
+      }
+
+      const exp = current.expenses.find((e) => e.id === id);
+      if (!exp) return { ok: false, error: "Catatan biaya tidak ditemukan." };
+      const remaining = Math.max(0, exp.amount - exp.paidAmount);
+      if (remaining <= 0) {
+        return { ok: false, error: "Tagihan biaya ini sudah lunas." };
+      }
+      const payAmount =
+        amount !== undefined
+          ? Math.min(remaining, Math.max(0, Math.round(amount)))
+          : remaining;
+      if (payAmount <= 0) {
+        return { ok: false, error: "Nominal pelunasan harus lebih dari 0." };
+      }
+
+      const journal = journalForPayableSettlement(
+        "expense",
+        exp.id,
+        exp.supplierName || exp.category,
+        payAmount,
+        txAt,
+      );
+      const nextPaid = exp.paidAmount + payAmount;
+      const nextStatus: Expense["status"] =
+        nextPaid >= exp.amount ? "lunas" : "belum_lunas";
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          expenses: prev.expenses.map((e) =>
+            e.id === id ? { ...e, paidAmount: nextPaid, status: nextStatus } : e,
+          ),
+          journals: [journal, ...prev.journals],
+        }),
+      });
+      return { ok: true, data: { paidAmount: payAmount } };
+    },
+    [sessionRole],
+  );
+
+  const recordOpname = useCallback(
+    (
+      ingredientId: string,
+      countedQty: number,
+      actualUnitCost?: number,
+      note?: string,
+    ): ActionResult<{ persediaanDelta: number; counterAccount: "5110" | "6500" }> => {
+      if (sessionRole !== "owner" && !permissions.recordStockOpnameAndWaste) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin mencatat opname fisik stok.",
+        };
+      }
+      const current = snapshotRef.current;
+      const ing = current.ingredients.find((item) => item.id === ingredientId);
+      if (!ing) return { ok: false, error: "Bahan tidak ditemukan." };
+
+      const opnameId = makeId("opn");
+      const occurredAt = new Date().toISOString();
+
+      let result;
+      try {
+        result = recordOpnameReconciliation({
+          ingredient: ing,
+          countedQty,
+          actualUnitCost,
+          occurredAt,
+          note: note ?? "",
+          verifications: current.verifications,
+          opnameId,
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Gagal mencatat opname.",
+        };
+      }
+
+      const journal =
+        result.persediaanDelta !== 0
+          ? journalForOpname(
+              ing.name,
+              result.persediaanDelta,
+              result.counterAccount,
+              occurredAt,
+              opnameId,
+            )
+          : null;
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) =>
+          refreshAllRecipesAndMenus({
+            ...prev,
+            ingredients: prev.ingredients.map((item) =>
+              item.id === result.ingredient.id ? result.ingredient : item,
+            ),
+            movements: [result.movement, ...prev.movements],
+            verifications: result.verifications,
+            journals: journal ? [journal, ...prev.journals] : prev.journals,
+          }),
+      });
+
+      return {
+        ok: true,
+        data: {
+          persediaanDelta: result.persediaanDelta,
+          counterAccount: result.counterAccount,
+        },
+      };
+    },
+    [sessionRole, permissions.recordStockOpnameAndWaste],
+  );
+
+  const recordWaste = useCallback(
+    (
+      ingredientId: string,
+      qtyUsage: number,
+      note?: string,
+    ): ActionResult<{ wasteValue: number }> => {
+      if (sessionRole !== "owner" && !permissions.recordStockOpnameAndWaste) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin mencatat bahan rusak (waste).",
+        };
+      }
+      const current = snapshotRef.current;
+      const ing = current.ingredients.find((item) => item.id === ingredientId);
+      if (!ing) return { ok: false, error: "Bahan tidak ditemukan." };
+
+      const wasteId = makeId("wst");
+      const occurredAt = new Date().toISOString();
+
+      let result;
+      try {
+        result = recordWasteMovement({
+          ingredient: ing,
+          qtyUsage,
+          occurredAt,
+          note: note ?? "",
+          wasteId,
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : "Gagal mencatat susut/waste.",
+        };
+      }
+
+      const journal =
+        result.wasteValue > 0
+          ? journalForWaste(ing.name, result.wasteValue, occurredAt, wasteId)
+          : null;
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) =>
+          refreshAllRecipesAndMenus({
+            ...prev,
+            ingredients: prev.ingredients.map((item) =>
+              item.id === result.ingredient.id ? result.ingredient : item,
+            ),
+            movements: [result.movement, ...prev.movements],
+            journals: journal ? [journal, ...prev.journals] : prev.journals,
+          }),
+      });
+
+      return { ok: true, data: { wasteValue: result.wasteValue } };
+    },
+    [sessionRole, permissions.recordStockOpnameAndWaste],
+  );
+
+  const addExpense = useCallback(
+    (input: AddExpenseInput): ActionResult<Expense> => {
+      if (sessionRole !== "owner") {
+        return {
+          ok: false,
+          error: "Pencatatan biaya operasional memerlukan akun Admin / Pemilik.",
+        };
+      }
+      const amount = Math.round(input.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return { ok: false, error: "Nominal biaya harus lebih dari 0." };
+      }
+
+      const paymentType = input.paymentType ?? "tunai";
+      const paidAmount =
+        input.paidAmount !== undefined
+          ? Math.min(amount, Math.max(0, Math.round(input.paidAmount)))
+          : paymentType === "tunai"
+            ? amount
+            : 0;
+      const status: Expense["status"] =
+        paidAmount >= amount ? "lunas" : "belum_lunas";
+
+      const expense: Expense = {
+        id: makeId("exp"),
+        category: input.category,
+        amount,
+        paymentType,
+        supplierName: input.supplierName?.trim() || undefined,
+        dueDate: paymentType === "tempo" ? input.dueDate : undefined,
+        paidAmount,
+        status,
+        occurredAt: input.occurredAt ?? new Date().toISOString(),
+        note: input.note.trim() || input.category,
+      };
+      const journal = journalForExpense(expense);
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          expenses: [expense, ...prev.expenses],
+          journals: [journal, ...prev.journals],
+        }),
+      });
+
+      return { ok: true, data: expense };
+    },
+    [sessionRole],
+  );
+
+  const addOwnerTransaction = useCallback(
+    (input: AddOwnerTransactionInput): ActionResult<OwnerTransaction> => {
+      if (sessionRole !== "owner") {
+        return {
+          ok: false,
+          error: "Transaksi modal & prive hanya dapat dicatat oleh akun Admin / Pemilik.",
+        };
+      }
+      const amount = Math.round(input.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return { ok: false, error: "Nominal transaksi pemilik harus lebih dari 0." };
+      }
+
+      const tx: OwnerTransaction = {
+        id: makeId("otx"),
+        type: input.type,
+        amount,
+        occurredAt: input.occurredAt ?? new Date().toISOString(),
+        note: input.note.trim(),
+      };
+      const journal = journalForOwnerTx(tx);
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          ownerTransactions: [tx, ...prev.ownerTransactions],
+          journals: [journal, ...prev.journals],
+        }),
+      });
+
+      return { ok: true, data: tx };
+    },
+    [sessionRole],
+  );
+
+  const upsertRecurringExpense = useCallback(
+    (item: Omit<RecurringExpense, "id"> & { id?: string }) => {
+      if (sessionRole !== "owner") return;
+      const id = item.id ?? makeId("rec");
+      const entry = sanitizeRecurringExpenseInput({ ...item, id }, id);
+      if (!entry) return;
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => {
+          const exists = prev.recurringExpenses.some((r) => r.id === entry.id);
+          return {
+            ...prev,
+            recurringExpenses: exists
+              ? prev.recurringExpenses.map((r) => (r.id === entry.id ? entry : r))
+              : [...prev.recurringExpenses, entry],
+          };
+        },
+      });
+    },
+    [sessionRole],
+  );
+
+  const deleteRecurringExpense = useCallback(
+    (id: string) => {
+      if (sessionRole !== "owner") return;
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          recurringExpenses: prev.recurringExpenses.filter((r) => r.id !== id),
+        }),
+      });
+    },
+    [sessionRole],
+  );
+
+  const addMenu = useCallback(
+    (menu: MenuItem, recipe?: Recipe) => {
+      if (sessionRole !== "owner") return;
+      dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        const syncedRecipe = recipe
+          ? syncRecipeLinesWithIngredients(recipe, prev.ingredients)
+          : undefined;
+        const nextMenu = syncedRecipe
+          ? withCalculatedMenuHpp(
+              menu,
+              syncedRecipe,
+              prev.ingredients,
+              prev.settings.minMargin,
+            )
+          : menu;
+        return {
+          ...prev,
+          menus: [nextMenu, ...prev.menus],
+          recipes: syncedRecipe
+            ? { ...prev.recipes, [nextMenu.id]: syncedRecipe }
+            : prev.recipes,
+        };
+      },
+    });
+  }, [sessionRole]);
+
+  const updateMenu = useCallback(
+    (id: string, patch: Partial<MenuItem>) => {
+      if (sessionRole !== "owner") return;
+      const safePatch = sanitizeMenuPatch(patch);
+    dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => ({
+        ...prev,
+        menus: prev.menus.map((menu) => {
+          if (menu.id !== id) return menu;
+          const merged = { ...menu, ...safePatch };
+          return {
+            ...merged,
+            status: menuStatusFor(merged, merged.hpp, prev.settings.minMargin),
+          };
+        }),
+      }),
+    });
+  }, [sessionRole]);
+
+  const toggleMenuStatus = useCallback(
+    (id: string) => {
+      if (sessionRole !== "owner") return;
+      dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => ({
+        ...prev,
+        menus: prev.menus.map((menu) => {
+          if (menu.id !== id) return menu;
+          if (menu.status === "Nonaktif") {
+            const activeStatus: MenuItem["status"] =
+              marginPercent(menu.price, menu.hpp) < prev.settings.minMargin
+                ? "Margin rendah"
+                : "Aktif";
+            return { ...menu, status: activeStatus };
+          }
+          return { ...menu, status: "Nonaktif" };
+        }),
+      }),
+    });
+  }, [sessionRole]);
+
+  const deleteMenu = useCallback(
+    (id: string) => {
+      if (sessionRole !== "owner") return;
+      dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        const recipes = { ...prev.recipes };
+        delete recipes[id];
+        return {
+          ...prev,
+          menus: prev.menus.filter((menu) => menu.id !== id),
+          recipes,
+        };
+      },
+    });
+  }, [sessionRole]);
+
+  const duplicateMenu = useCallback(
+    (id: string) => {
+      if (sessionRole !== "owner") return;
+      dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        const source = prev.menus.find((menu) => menu.id === id);
+        if (!source) return prev;
+        const newId = makeId("menu");
+        const copy: MenuItem = {
+          ...source,
+          id: newId,
+          name: `${source.name} (varian)`,
+          sold: 0,
+          status: source.status === "Nonaktif" ? "Nonaktif" : "Aktif",
+        };
+        const sourceRecipe = prev.recipes[source.id];
+        const nextRecipe = sourceRecipe
+          ? {
+              ...sourceRecipe,
+              menuId: newId,
+              lines: sourceRecipe.lines.map((line) => ({ ...line })),
+            }
+          : undefined;
+        return {
+          ...prev,
+          menus: [copy, ...prev.menus],
+          recipes: nextRecipe
+            ? { ...prev.recipes, [newId]: nextRecipe }
+            : prev.recipes,
+        };
+      },
+    });
+  }, [sessionRole]);
+
+  const updateRecipe = useCallback(
+    (menuId: string, patch: Partial<Recipe>) => {
+      if (sessionRole !== "owner") return;
+      const safePatch = sanitizeRecipePatch(patch);
+    dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        const existing = prev.recipes[menuId] ?? {
+          menuId,
+          yieldPct: 100,
+          wastePct: prev.settings.wastePct,
+          lines: [],
+        };
+        const merged = syncRecipeLinesWithIngredients(
+          { ...existing, ...safePatch, menuId },
+          prev.ingredients,
+        );
+        const recipes = { ...prev.recipes, [menuId]: merged };
+        const menus = prev.menus.map((menu) =>
+          menu.id === menuId
+            ? withCalculatedMenuHpp(
+                menu,
+                merged,
+                prev.ingredients,
+                prev.settings.minMargin,
+              )
+            : menu,
+        );
+        return { ...prev, recipes, menus };
+      },
+    });
+  }, [sessionRole]);
+
+  const addIngredient = useCallback(
+    (input: AddIngredientInput): Ingredient => {
+      const conversionFactor = Math.max(0.0001, input.conversionFactor);
+      const purchasePrice = Math.max(0, Math.round(input.purchasePrice));
+      const currentStock = Math.max(0, input.currentStock ?? 0);
+      const unitCost = roundCost(purchasePrice / conversionFactor);
+      const avgUnitCost = currentStock > 0 ? unitCost : 0;
+      const inventoryValue = Math.round(currentStock * avgUnitCost);
+
+      const ingredient: Ingredient = {
+        id: makeId("ing"),
+        name: input.name.trim(),
+        purchaseUnit: input.purchaseUnit.trim() || "unit",
+        usageUnit: input.usageUnit.trim() || "unit",
+        conversionFactor,
+        purchasePrice,
+        currentStock,
+        minStock: Math.max(0, input.minStock ?? 0),
+        dailyUsage: Math.max(0, input.dailyUsage ?? 0),
+        leadTimeDays: Math.max(0, input.leadTimeDays ?? 1),
+        safetyStock: Math.max(0, input.safetyStock ?? 0),
+        avgUnitCost,
+        lastValidAvgCost: unitCost,
+        inventoryValue,
+        needsVerification: false,
+        emoji: input.emoji ?? "",
+        tint: input.tint ?? "#fff1e2",
+      };
+
+      if (sessionRole !== "owner") {
+        return ingredient;
+      }
+
+    const nowIso = new Date().toISOString();
+    dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        let nextOwnerTxs = prev.ownerTransactions;
+        let nextMovements = prev.movements;
+        let nextJournals = prev.journals;
+
+        // Keep GL 1300 in 1:1 parity with inventoryValue if initial stock > 0 is added.
+        if (currentStock > 0 && inventoryValue > 0) {
+          const otx: OwnerTransaction = {
+            id: makeId("otx"),
+            type: "setor_modal",
+            amount: inventoryValue,
+            occurredAt: nowIso,
+            note: `Stok awal bahan ${ingredient.name}`,
+          };
+          const mov: StockMovement = {
+            id: makeId("mov"),
+            ingredientId: ingredient.id,
+            type: "masuk",
+            qty: currentStock,
+            unitCost,
+            totalValue: inventoryValue,
+            balanceAfter: currentStock,
+            avgCostAfter: avgUnitCost,
+            referenceType: "seed",
+            referenceId: otx.id,
+            occurredAt: nowIso,
+            note: `Stok awal bahan ${ingredient.name}`,
+          };
+          const jrn: JournalEntry = {
+            id: `jrn-${otx.id}`,
+            occurredAt: nowIso,
+            sourceType: "opening",
+            sourceId: otx.id,
+            summary: `Setoran stok awal ${ingredient.name}`,
+            lines: [
+              {
+                accountCode: "1300",
+                accountName: "Persediaan Bahan Baku",
+                debit: inventoryValue,
+                credit: 0,
+              },
+              {
+                accountCode: "3100",
+                accountName: "Modal Pemilik",
+                debit: 0,
+                credit: inventoryValue,
+              },
+            ],
+          };
+          nextOwnerTxs = [otx, ...prev.ownerTransactions];
+          nextMovements = [mov, ...prev.movements];
+          nextJournals = [jrn, ...prev.journals];
+        }
+
+        return {
+          ...prev,
+          ingredients: [...prev.ingredients, ingredient],
+          ownerTransactions: nextOwnerTxs,
+          movements: nextMovements,
+          journals: nextJournals,
+        };
+      },
+    });
+
+    return ingredient;
+  }, [sessionRole]);
+
+  const updateStockPrice = useCallback(
+    (id: string, price: number) => {
+      if (sessionRole !== "owner") return;
+      const cleanPrice = Math.max(0, Math.round(price));
+    dispatch({
+      type: "updateSnapshot",
+      updater: (prev) => {
+        const nextIngredients = prev.ingredients.map((ing) => {
+          if (ing.id !== id) return ing;
+          const refUnitCost =
+            ing.conversionFactor > 0
+              ? roundCost(cleanPrice / ing.conversionFactor)
+              : ing.lastValidAvgCost;
+          // Preserve positive-stock Moving Weighted Average; only update fallback cost when stock <= 0.
+          const nextLastValid =
+            ing.currentStock <= 0 ? refUnitCost : ing.lastValidAvgCost;
+          return {
+            ...ing,
+            purchasePrice: cleanPrice,
+            lastValidAvgCost: nextLastValid,
+          };
+        });
+        return refreshAllRecipesAndMenus({
+          ...prev,
+          ingredients: nextIngredients,
+        });
+      },
+    });
+  }, [sessionRole]);
 
   const updateSettings = useCallback(
     (patch: Partial<BusinessSettings>) => {
-      dispatch({ type: "updateSettings", patch });
+      if (sessionRole !== "owner") return;
+      const safePatch = sanitizeSettingsPatch(patch);
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) =>
+          refreshAllRecipesAndMenus({
+            ...prev,
+            settings: { ...prev.settings, ...safePatch, role: sessionRole },
+          }),
+      });
     },
-    [],
+    [sessionRole],
   );
 
-  const resetDemo = useCallback(() => {
+  const updateBusinessContext = useCallback(
+    (story: string, overrides?: Partial<BusinessContext>) => {
+      if (sessionRole !== "owner") return;
+      const nextContext = buildBusinessContext(story, overrides);
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          businessContext: nextContext,
+        }),
+      });
+    },
+    [sessionRole],
+  );
+
+  const syncQueue = useCallback(() => {
+    const current = snapshotRef.current;
+    void supabaseSyncAdapter.sync(storeKey, current);
     dispatch({
-      type: "hydrate",
-      state: { ...base, settings: stateRef.current.settings, hydrated: true },
+      type: "updateSnapshot",
+      updater: (prev) => ({
+        ...prev,
+        offlineQueue: [],
+        lastSyncedAt: new Date().toISOString(),
+      }),
     });
-  }, [base]);
+  }, [storeKey]);
+
+  const resetDemo = useCallback(() => {
+    if (sessionRole !== "owner") return;
+    const fresh = createInitialSnapshot(identity, demo);
+    dispatch({
+      type: "replaceSnapshot",
+      snapshot: {
+        ...fresh,
+        settings: {
+          ...fresh.settings,
+          name: snapshotRef.current.settings.name,
+          owner: snapshotRef.current.settings.owner,
+        },
+      },
+    });
+  }, [identity, demo, sessionRole]);
+
+  const importSnapshot = useCallback(
+    (raw: unknown): ActionResult<StoreSnapshot> => {
+      if (sessionRole !== "owner") {
+        return {
+          ok: false,
+          error: "Impor data toko hanya dapat dilakukan oleh akun Admin / Pemilik.",
+        };
+      }
+      const migrated = migrateToStoreSnapshot(raw, demo);
+      if (!migrated) {
+        return {
+          ok: false,
+          error: "Format JSON backup Racik tidak valid atau rusak.",
+        };
+      }
+      const refreshed = refreshAllRecipesAndMenus(migrated);
+      dispatch({ type: "replaceSnapshot", snapshot: refreshed });
+      return { ok: true, data: refreshed };
+    },
+    [demo, sessionRole],
+  );
+
+  const recalculateAllHpp = useCallback(() => {
+    if (sessionRole !== "owner") return;
+    dispatch({
+      type: "updateSnapshot",
+      updater: refreshAllRecipesAndMenus,
+    });
+  }, [sessionRole]);
+
+  const effectiveSettings = useMemo(
+    () => ({
+      ...state.snapshot.settings,
+      role: sessionRole,
+    }),
+    [state.snapshot.settings, sessionRole],
+  );
 
   const value = useMemo<DataContextValue>(
     () => ({
-      ...state,
-      addMenu,
-      updateMenu,
-      deleteMenu,
-      duplicateMenu,
-      updateRecipe,
-      updateStockPrice,
-      recordPurchase,
-      recordOpname,
-      recordSale,
-      voidSale,
-      syncQueue,
-      updateSettings,
-      resetDemo,
+      snapshot: state.snapshot,
+      menus: state.snapshot.menus,
+      ingredients: state.snapshot.ingredients,
+      recipes: state.snapshot.recipes,
+      sales: state.snapshot.sales,
+      purchases: state.snapshot.purchases,
+      expenses: state.snapshot.expenses,
+      recurringExpenses: state.snapshot.recurringExpenses,
+      ownerTransactions: state.snapshot.ownerTransactions,
+      stockMovements: state.snapshot.movements,
+      journals: state.snapshot.journals,
+      verifications: state.snapshot.verifications,
+      settings: effectiveSettings,
+      businessContext: state.snapshot.businessContext ?? null,
+      role: sessionRole,
+      permissions,
+      forecast14,
+      offlineQueue: state.snapshot.offlineQueue,
+      lastSyncedAt: state.snapshot.lastSyncedAt,
       hydrated: state.hydrated,
       demo,
-    }),
-    [
-      state,
+      recordSale,
+      voidSale,
+      recordPurchase,
+      settlePayable,
+      recordOpname,
+      recordWaste,
+      addExpense,
+      addOwnerTransaction,
+      upsertRecurringExpense,
+      deleteRecurringExpense,
       addMenu,
       updateMenu,
+      toggleMenuStatus,
       deleteMenu,
       duplicateMenu,
       updateRecipe,
+      addIngredient,
       updateStockPrice,
-      recordPurchase,
-      recordOpname,
+      updateSettings,
+      updateBusinessContext,
+      syncQueue,
+      resetDemo,
+      importSnapshot,
+      recalculateAllHpp,
+    }),
+    [
+      state.snapshot,
+      effectiveSettings,
+      sessionRole,
+      permissions,
+      forecast14,
+      state.hydrated,
+      demo,
       recordSale,
       voidSale,
-      syncQueue,
+      recordPurchase,
+      settlePayable,
+      recordOpname,
+      recordWaste,
+      addExpense,
+      addOwnerTransaction,
+      upsertRecurringExpense,
+      deleteRecurringExpense,
+      addMenu,
+      updateMenu,
+      toggleMenuStatus,
+      deleteMenu,
+      duplicateMenu,
+      updateRecipe,
+      addIngredient,
+      updateStockPrice,
       updateSettings,
+      updateBusinessContext,
+      syncQueue,
       resetDemo,
-      demo,
+      importSnapshot,
+      recalculateAllHpp,
     ],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
-export function useData() {
+export function useData(): DataContextValue {
   const context = useContext(DataContext);
   if (!context) {
     throw new Error("useData harus dipakai di dalam DataProvider");

@@ -1,80 +1,153 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 import {
   Bell,
+  CalendarClock,
   Check,
   Database,
-  Link2,
+  Download,
+  RotateCcw,
   Save,
   Shield,
+  ShieldAlert,
   SlidersHorizontal,
   Store,
+  Trash2,
+  Upload,
+  UserCheck,
 } from "lucide-react";
+import { resolvePeriodRange } from "@/lib/ai/tools";
+import { localStorageRepository } from "@/lib/repository";
 import { useData } from "@/lib/store";
-import { cn, rupiah } from "@/lib/utils";
+import { cn, jakartaDateKey, rupiah } from "@/lib/utils";
+import type {
+  BusinessSettings,
+  RecurringExpense,
+} from "@/types/racik";
 
-const sections = [
-  { id: "profil", label: "Profil usaha", icon: Store },
-  { id: "hitung", label: "Preferensi hitung", icon: SlidersHorizontal },
+const SECTIONS = [
+  { id: "profil", label: "Profil & Konteks", icon: Store },
+  { id: "hitung", label: "Hitung & Komisi MDR", icon: SlidersHorizontal },
+  { id: "rutin", label: "Biaya Rutin", icon: CalendarClock },
   { id: "notif", label: "Notifikasi", icon: Bell },
-  { id: "integrasi", label: "Integrasi", icon: Link2 },
-  { id: "data", label: "Data & privasi", icon: Database },
+  { id: "data", label: "Backup & Reset", icon: Database },
 ] as const;
 
-const integrations = [
-  {
-    name: "QRIS statis",
-    note: "Catat pembayaran non-tunai tanpa biaya tambahan",
-    active: true,
-  },
-  {
-    name: "WhatsApp laporan harian",
-    note: "Kirim ringkasan omzet tiap pukul 22.00",
-    active: false,
-  },
-  {
-    name: "Supplier bahan",
-    note: "Sinkron harga beli dari pemasok langganan",
-    active: false,
-  },
-];
+type SettingsTab = (typeof SECTIONS)[number]["id"];
 
 export default function PengaturanPage() {
-  const { settings, updateSettings } = useData();
-  const [tab, setTab] = useState<(typeof sections)[number]["id"]>("profil");
+  const { hydrated } = useData();
+  const [tab, setTab] = useState<SettingsTab>("profil");
+  const [syncVersion, setSyncVersion] = useState(0);
+
+  return (
+    <PengaturanInner
+      key={`${hydrated ? "hydrated" : "ssr"}-${syncVersion}`}
+      tab={tab}
+      setTab={setTab}
+      onResetOrImport={() => setSyncVersion((v) => v + 1)}
+    />
+  );
+}
+
+function PengaturanInner({
+  tab,
+  setTab,
+  onResetOrImport,
+}: {
+  tab: SettingsTab;
+  setTab: (next: SettingsTab) => void;
+  onResetOrImport: () => void;
+}) {
+  const {
+    snapshot,
+    settings,
+    businessContext,
+    role,
+    menus,
+    ingredients,
+    recurringExpenses,
+    demo,
+    updateSettings,
+    updateBusinessContext,
+    upsertRecurringExpense,
+    deleteRecurringExpense,
+    importSnapshot,
+    resetDemo,
+  } = useData();
+
   const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(settings.name);
   const [owner, setOwner] = useState(settings.owner);
-  const [type, setType] = useState(settings.category);
+  const [category, setCategory] = useState(settings.category);
   const [city, setCity] = useState(settings.city);
   const [scale, setScale] = useState(settings.scale);
   const [employees, setEmployees] = useState(String(settings.employees));
-  const [open, setOpen] = useState(settings.openHours);
-  const [close, setClose] = useState(settings.closeHours);
+  const [openHours, setOpenHours] = useState(settings.openHours);
+  const [closeHours, setCloseHours] = useState(settings.closeHours);
   const [salesModel, setSalesModel] = useState<string[]>(settings.salesModel);
+  const [contextStory, setContextStory] = useState(
+    businessContext?.story ?? "",
+  );
 
   const [targetMargin, setTargetMargin] = useState(settings.targetMargin);
-  const [waste, setWaste] = useState(settings.wastePct);
-  const [rounding, setRounding] = useState(settings.priceRounding);
+  const [minMargin, setMinMargin] = useState(settings.minMargin);
+  const [wastePct, setWastePct] = useState(settings.wastePct);
+  const [priceRounding, setPriceRounding] = useState(settings.priceRounding);
+  const [channelMdr, setChannelMdr] = useState<Record<string, number>>(
+    () => ({
+      "Dine in": settings.defaultChannelMdr["Dine in"] ?? 0,
+      "Take away": settings.defaultChannelMdr["Take away"] ?? 0,
+      Ojol: settings.defaultChannelMdr.Ojol ?? 20,
+      QRIS: settings.defaultChannelMdr.QRIS ?? 0.7,
+      ...settings.defaultChannelMdr,
+    }),
+  );
+
   const [notifStock, setNotifStock] = useState(settings.notifStock);
   const [notifDaily, setNotifDaily] = useState(settings.notifDaily);
   const [notifAi, setNotifAi] = useState(settings.notifAi);
 
-  const save = () => {
+  const [recName, setRecName] = useState("");
+  const [recCategory, setRecCategory] =
+    useState<RecurringExpense["category"]>("Sewa");
+  const [recAmountStr, setRecAmountStr] = useState("");
+  const [recFreq, setRecFreq] =
+    useState<RecurringExpense["frequency"]>("bulanan");
+  const [recDayStr, setRecDayStr] = useState("1");
+
+  const isCashier = role === "cashier";
+  const { periodLabel } = resolvePeriodRange(snapshot, "30d");
+  const activeSalesCount = snapshot.sales.filter(
+    (s) => s.status !== "voided" && !s.voidedAt,
+  ).length;
+
+  function showNotice(msg: string) {
+    setNotice(msg);
+    window.setTimeout(() => setNotice(""), 3200);
+  }
+
+  function saveSettings() {
+    if (isCashier) return;
     if (name.trim().length < 2) {
-      setError("Nama usaha wajib diisi.");
+      setError("Nama usaha minimal 2 karakter.");
       setTab("profil");
       return;
     }
-    if (city.trim().length < 2) {
-      setError("Kota wajib diisi untuk benchmark.");
+    if (city.trim().length < 1) {
+      setError("Kota wajib diisi untuk referensi benchmark harga.");
       setTab("profil");
       return;
     }
-    if (!Number.isFinite(Number(employees)) || Number(employees) < 0) {
+    const empNum = Number(employees);
+    if (!Number.isFinite(empNum) || empNum < 0) {
       setError("Jumlah karyawan harus 0 atau lebih.");
       setTab("profil");
       return;
@@ -84,65 +157,195 @@ export default function PengaturanPage() {
       setTab("profil");
       return;
     }
-    setError("");
-    updateSettings({
+
+    const sanitizedMdr: Record<string, number> = {};
+    for (const [k, v] of Object.entries(channelMdr)) {
+      sanitizedMdr[k] = Math.min(100, Math.max(0, Number.isFinite(v) ? v : 0));
+    }
+
+    const patch: Partial<BusinessSettings> = {
       name: name.trim(),
       owner: owner.trim(),
-      category: type,
+      category,
       city: city.trim(),
       scale: scale.trim(),
-      employees: Number(employees),
-      openHours: open,
-      closeHours: close,
+      employees: Math.round(empNum),
+      openHours,
+      closeHours,
       salesModel,
       targetMargin,
-      wastePct: waste,
-      priceRounding: rounding,
+      minMargin,
+      wastePct,
+      priceRounding,
+      defaultChannelMdr: sanitizedMdr,
       notifStock,
       notifDaily,
       notifAi,
-    });
+    };
+
+    setError("");
+    updateSettings(patch);
+    if (contextStory.trim().length > 0 || businessContext) {
+      updateBusinessContext(contextStory.trim() || `${category} di ${city.trim()}`, {
+        detectedCategory: category,
+        city: city.trim(),
+        scale: scale.trim(),
+        employees: Math.round(empNum),
+        openHours,
+        closeHours,
+        salesModel,
+        suggestedWastePct: wastePct,
+      });
+    }
     setSaved(true);
+    showNotice("Pengaturan usaha, konteks rekomendasi resep, dan aturan hitung berhasil disimpan.");
     window.setTimeout(() => setSaved(false), 2200);
-  };
+  }
+
+  function handleAddRecurring() {
+    if (isCashier) return;
+    const amount = Number(recAmountStr);
+    if (recName.trim().length < 2) {
+      setError("Nama biaya rutin minimal 2 huruf.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Nominal biaya rutin harus lebih dari 0.");
+      return;
+    }
+    const dayNum = Math.max(1, Math.min(31, Number(recDayStr) || 1));
+    setError("");
+    upsertRecurringExpense({
+      name: recName.trim(),
+      category: recCategory,
+      amount: Math.round(amount),
+      frequency: recFreq,
+      dayOfMonth: recFreq === "bulanan" ? dayNum : undefined,
+      dayOfWeek: recFreq === "mingguan" ? dayNum % 7 : undefined,
+      active: true,
+    });
+    setRecName("");
+    setRecAmountStr("");
+    showNotice("Jadwal biaya rutin ditambahkan.");
+  }
+
+  function handleExportJson() {
+    const json = localStorageRepository.exportJson(snapshot);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    const slug = settings.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    anchor.download = `racik-backup-${slug || "usaha"}-${jakartaDateKey()}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    showNotice("Backup JSON lengkap berhasil diunduh.");
+  }
+
+  async function handleImportJson(file: File | undefined) {
+    if (isCashier || !file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const res = importSnapshot(parsed);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setError("");
+      onResetOrImport();
+      showNotice("Backup JSON berhasil dipulihkan ke workspace.");
+    } catch {
+      setError("File JSON tidak dapat dibaca atau formatnya rusak.");
+    }
+  }
 
   const sampleHpp = 9093;
   const samplePrice =
-    Math.round(sampleHpp / (1 - targetMargin / 100) / rounding) * rounding;
+    priceRounding > 0
+      ? Math.round(sampleHpp / (1 - targetMargin / 100) / priceRounding) *
+        priceRounding
+      : Math.round(sampleHpp / (1 - targetMargin / 100));
 
   return (
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a3938a]">
-            November 2026 · Kedai Kopi Senja
+          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+            {settings.name} · {periodLabel}
           </p>
           <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
             Pengaturan
           </h1>
           <p className="mt-2 text-[11px] font-medium text-muted">
-            Profil usaha, aturan hitung, dan preferensi notifikasi.
+            Profil usaha, peran aktif, komisi MDR channel, jadwal biaya rutin,
+            dan backup data.
           </p>
         </div>
+
         <button
           type="button"
-          onClick={save}
-          className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+          onClick={saveSettings}
+          disabled={isCashier}
+          className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {saved ? <Check size={15} /> : <Save size={15} />}
-          {saved ? "Tersimpan" : "Simpan perubahan"}
+          {saved ? "Tersimpan" : "Simpan Perubahan"}
         </button>
       </div>
 
+      {notice ? (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800">
+          {notice}
+        </div>
+      ) : null}
+
       {error ? (
-        <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+        <p className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-[11px] font-semibold text-rose-600">
           {error}
         </p>
       ) : null}
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-[236px_minmax(0,1fr)]">
-        <nav className="card h-max p-2">
-          {sections.map((s) => {
+      {/* Separate Account & RBAC Management Banner */}
+      <section className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand">
+            <UserCheck size={18} />
+          </span>
+          <div>
+            <p className="text-[12px] font-bold text-ink">
+              Akun Aktif: {role === "owner" ? "Admin / Pemilik" : "Kasir"}
+            </p>
+            <p className="text-[10.5px] text-muted">
+              Admin dan Kasir menggunakan akun login yang terpisah demi keamanan RBAC. Buat akun staf baru atau atur izin halaman di menu Tim &amp; Hak Akses.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/akses"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+        >
+          Kelola Tim &amp; Hak Akses
+        </Link>
+      </section>
+
+      {isCashier ? (
+        <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-[11px] font-semibold text-amber-900">
+          <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-700" />
+          <span>
+            Mode Kasir aktif — pengaturan margin/MDR, jadwal biaya rutin, impor
+            backup, penyimpanan profil, dan reset data dikunci (hanya-baca)
+            untuk keamanan toko.
+          </span>
+        </div>
+      ) : null}
+
+      <div className="mt-5 grid gap-4 xl:grid-cols-[240px_minmax(0,1fr)]">
+        <nav className="card flex h-max flex-row gap-1 overflow-x-auto p-2 xl:flex-col">
+          {SECTIONS.map((s) => {
             const Icon = s.icon;
             const active = tab === s.id;
             return (
@@ -151,379 +354,641 @@ export default function PengaturanPage() {
                 type="button"
                 onClick={() => setTab(s.id)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-[14px] px-3 py-2.5 text-left text-[12px] font-semibold transition",
+                  "flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-left text-[11.5px] font-semibold transition xl:w-full",
                   active
                     ? "bg-brand-deep text-white"
-                    : "text-[#7a675c] hover:bg-brand-tint",
+                    : "text-[#6b5a50] hover:bg-brand-tint",
                 )}
               >
-                <Icon size={15} className={active ? "text-brand-soft" : "text-muted"} />
+                <Icon
+                  size={15}
+                  className={active ? "text-brand-soft" : "text-[#6b5a50]"}
+                />
                 {s.label}
               </button>
             );
           })}
         </nav>
 
-        <div className="space-y-4">
-          {tab === "profil" && (
-            <div className="card p-5">
-              <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                Profil usaha
-              </h2>
-              <p className="mt-1 text-[11px] font-medium text-muted">
-                Dipakai di header, laporan, dan konteks AI Assistant.
-              </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label="Nama usaha">
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="field"
-                  />
-                </Field>
-                <Field label="Nama pemilik">
-                  <input
-                    value={owner}
-                    onChange={(e) => setOwner(e.target.value)}
-                    className="field"
-                  />
-                </Field>
-                <Field label="Jenis usaha">
-                  <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                    className="field"
-                  >
-                    {[
-                      "Coffee shop",
-                      "Warung makan",
-                      "Bakery",
-                      "Katering",
-                      "Minuman kekinian",
-                    ].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Kota">
-                  <input
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Bandung"
-                    className="field"
-                  />
-                </Field>
-                <Field label="Skala usaha">
-                  <input
-                    value={scale}
-                    onChange={(e) => setScale(e.target.value)}
-                    placeholder="40 porsi/hari"
-                    className="field"
-                  />
-                </Field>
-                <Field label="Jumlah karyawan">
-                  <input
-                    type="number"
-                    min="0"
-                    value={employees}
-                    onChange={(e) => setEmployees(e.target.value)}
-                    className="field"
-                  />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Jam buka">
+        <div className="min-w-0 space-y-4">
+          {tab === "profil" ? (
+            <>
+              <div className="card p-5">
+                <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                  Profil Usaha
+                </h2>
+                <p className="mt-1 text-[11px] font-medium text-muted">
+                  Dipakai di laporan SAK EMKM, Smart Pricing, dan konteks AI
+                  Konsultan.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <Field label="Nama usaha">
                     <input
-                      type="time"
-                      value={open}
-                      onChange={(e) => setOpen(e.target.value)}
-                      className="field"
+                      disabled={isCashier}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
                     />
                   </Field>
-                  <Field label="Jam tutup">
+                  <Field label="Nama pemilik">
                     <input
-                      type="time"
-                      value={close}
-                      onChange={(e) => setClose(e.target.value)}
-                      className="field"
+                      disabled={isCashier}
+                      value={owner}
+                      onChange={(e) => setOwner(e.target.value)}
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
                     />
                   </Field>
+                  <Field label="Jenis usaha">
+                    <select
+                      disabled={isCashier}
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {[
+                        "Coffee shop",
+                        "Warung makan",
+                        "Bakery",
+                        "Katering",
+                        "Minuman kekinian",
+                        "Usaha makanan",
+                      ].map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Kota (untuk benchmark harga pasar)">
+                    <input
+                      disabled={isCashier}
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Bandung"
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                  </Field>
+                  <Field label="Skala usaha">
+                    <input
+                      disabled={isCashier}
+                      value={scale}
+                      onChange={(e) => setScale(e.target.value)}
+                      placeholder="60 porsi/hari"
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                  </Field>
+                  <Field label="Jumlah karyawan">
+                    <input
+                      disabled={isCashier}
+                      type="number"
+                      min="0"
+                      value={employees}
+                      onChange={(e) => setEmployees(e.target.value)}
+                      className="field disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Jam buka">
+                      <input
+                        disabled={isCashier}
+                        type="time"
+                        value={openHours}
+                        onChange={(e) => setOpenHours(e.target.value)}
+                        className="field disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+                    </Field>
+                    <Field label="Jam tutup">
+                      <input
+                        disabled={isCashier}
+                        type="time"
+                        value={closeHours}
+                        onChange={(e) => setCloseHours(e.target.value)}
+                        className="field disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                      Channel penjualan aktif
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {["Dine in", "Take away", "Ojol", "Pre-order"].map(
+                        (model) => {
+                          const active = salesModel.includes(model);
+                          return (
+                            <button
+                              key={model}
+                              type="button"
+                              disabled={isCashier}
+                              aria-pressed={active}
+                              onClick={() =>
+                                setSalesModel((current) =>
+                                  active
+                                    ? current.filter((item) => item !== model)
+                                    : [...current, model],
+                                )
+                              }
+                              className={cn(
+                                "h-11 rounded-full border px-4 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                                active
+                                  ? "border-brand bg-brand-soft text-brand"
+                                  : "border-line text-[#6b5a50] hover:border-brand/40",
+                              )}
+                            >
+                              {model}
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Field label="Deskripsi & konteks usaha (sumber rekomendasi resep, tidak mengubah stok)">
+                      <textarea
+                        disabled={isCashier}
+                        rows={3}
+                        value={contextStory}
+                        onChange={(e) => setContextStory(e.target.value)}
+                        placeholder="Contoh: Kedai kopi susu gula aren dan pastry di Bandung, buka 08.00–22.00 melayani dine in dan ojol."
+                        className="w-full rounded-xl border border-line bg-brand-tint/35 p-3 text-[12px] font-medium leading-relaxed text-ink outline-none transition focus:border-brand focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+                    </Field>
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                    Model penjualan
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {["Dine in", "Take away", "Ojol"].map((model) => {
-                      const active = salesModel.includes(model);
-                      return (
+              </div>
+
+              <div className="card p-5">
+                <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                  Ringkasan Workspace Lokal
+                </h2>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                  {[
+                    {
+                      label: "Mode Data",
+                      value: demo ? "Demo Terisi" : "Workspace Aktif",
+                      note: "Tersimpan offline-first",
+                    },
+                    {
+                      label: "Katalog & Bahan",
+                      value: `${menus.length} menu`,
+                      note: `${ingredients.length} bahan baku`,
+                    },
+                    {
+                      label: "Transaksi Aktif",
+                      value: activeSalesCount.toLocaleString("id-ID"),
+                      note: `${snapshot.journals.length} entri jurnal`,
+                    },
+                  ].map((s) => (
+                    <div
+                      key={s.label}
+                      className="rounded-[16px] border border-line bg-brand-tint/50 px-4 py-3"
+                    >
+                      <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                        {s.label}
+                      </p>
+                      <p className="tabular mt-1 text-[16px] font-extrabold text-ink">
+                        {s.value}
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-medium text-muted">
+                        {s.note}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {tab === "hitung" ? (
+            <div className="space-y-4">
+              <div className="card p-5">
+                <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                  Preferensi HPP &amp; Margin
+                </h2>
+                <p className="mt-1 text-[11px] font-medium text-muted">
+                  Digunakan untuk Smart Pricing dan penandaan status margin
+                  rendah.
+                </p>
+
+                <div className="mt-4 space-y-4">
+                  <Slider
+                    label="Target margin default"
+                    value={targetMargin}
+                    min={40}
+                    max={75}
+                    suffix="%"
+                    disabled={isCashier}
+                    onChange={setTargetMargin}
+                  />
+                  <Slider
+                    label="Ambang peringatan margin minimum"
+                    value={minMargin}
+                    min={20}
+                    max={60}
+                    suffix="%"
+                    disabled={isCashier}
+                    onChange={setMinMargin}
+                  />
+                  <Slider
+                    label="Waste bahan default resep"
+                    value={wastePct}
+                    min={0}
+                    max={15}
+                    suffix="%"
+                    disabled={isCashier}
+                    onChange={setWastePct}
+                  />
+                  <div>
+                    <p className="text-[11px] font-bold text-ink">
+                      Pembulatan harga jual
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[100, 500, 1000].map((v) => (
                         <button
-                          key={model}
+                          key={v}
                           type="button"
-                          aria-pressed={active}
-                          onClick={() =>
-                            setSalesModel((current) =>
-                              active
-                                ? current.filter((item) => item !== model)
-                                : [...current, model],
-                            )
-                          }
+                          disabled={isCashier}
+                          onClick={() => setPriceRounding(v)}
                           className={cn(
-                            "rounded-full border px-3 py-1.5 text-[10.5px] font-semibold transition",
-                            active
+                            "h-11 rounded-full border px-4 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                            priceRounding === v
                               ? "border-brand bg-brand-soft text-brand"
-                              : "border-line text-muted hover:border-brand/40",
+                              : "border-line text-[#6b5a50] hover:border-brand/40",
                           )}
                         >
-                          {model}
+                          Rp {v}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="mt-4 flex items-center gap-3 rounded-[16px] bg-brand-tint px-4 py-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[13px] font-extrabold text-brand">
-                  {name.slice(0, 2).toUpperCase()}
-                </span>
-                <div>
-                  <p className="text-[12px] font-bold text-ink">{name}</p>
-                  <p className="text-[10px] font-medium text-muted">
-                    {type} · {city} · {scale} · buka {open}–{close} · {owner}
+
+                <div className="mt-5 rounded-[16px] border border-line bg-brand-tint/60 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+                    Simulasi Rumus Margin (HPP ÷ (1 − Margin))
+                  </p>
+                  <p className="mt-2 text-[11px] font-medium text-muted">
+                    HPP {rupiah(sampleHpp)} dengan target margin {targetMargin}%
+                    menjadi:
+                  </p>
+                  <p className="tabular mt-1 text-[22px] font-extrabold tracking-[-0.04em] text-ink">
+                    {rupiah(samplePrice)}
                   </p>
                 </div>
               </div>
-            </div>
-          )}
 
-          {tab === "profil" && (
-            <div className="card p-5">
-              <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                Ringkasan akun
-              </h2>
-              <p className="mt-1 text-[11px] font-medium text-muted">
-                Status paket dan data yang sudah tercatat di Racik.
-              </p>
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-                {[
-                  { label: "Paket", value: "Gratis", note: "1 outlet · 1 pengguna" },
-                  { label: "Data tercatat", value: "Nov 2026", note: "sejak 1 Nov 2026" },
-                  { label: "Anggota tim", value: "1 orang", note: "kamu sebagai owner" },
-                ].map((s) => (
-                  <div
-                    key={s.label}
-                    className="rounded-[16px] border border-line bg-brand-tint/50 px-4 py-3"
-                  >
-                    <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
-                      {s.label}
-                    </p>
-                    <p className="mt-1.5 text-[16px] font-extrabold tracking-[-0.03em] text-ink">
-                      {s.value}
-                    </p>
-                    <p className="mt-0.5 text-[10px] font-medium text-muted">
-                      {s.note}
-                    </p>
-                  </div>
-                ))}
+              <div className="card p-5">
+                <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                  Komisi Channel Default (MDR %)
+                </h2>
+                <p className="mt-1 text-[11px] font-medium text-muted">
+                  Otomatis terisi saat Kasir memilih channel atau metode bayar
+                  tertentu (default 0% untuk transaksi langsung).
+                </p>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {Object.entries(channelMdr).map(([chName, pct]) => (
+                    <label
+                      key={chName}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-brand-tint/30 px-4 py-2.5"
+                    >
+                      <span className="text-[11.5px] font-bold text-ink">
+                        {chName}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          disabled={isCashier}
+                          value={pct}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setChannelMdr((prev) => ({
+                              ...prev,
+                              [chName]: Number.isFinite(next) ? next : 0,
+                            }));
+                          }}
+                          className="tabular h-11 w-20 rounded-xl border border-line bg-white px-2.5 text-right text-[12px] font-bold outline-none focus:border-brand disabled:cursor-not-allowed disabled:opacity-60"
+                        />
+                        <span className="text-[11px] font-bold text-[#6b5a50]">
+                          %
+                        </span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
               </div>
-              <button
-                type="button"
-                className="mt-4 flex h-9 items-center gap-2 rounded-full border border-line px-4 text-[11px] font-bold text-brand transition hover:border-brand/40"
-              >
-                Undang anggota tim
-              </button>
             </div>
-          )}
+          ) : null}
 
-          {tab === "hitung" && (
+          {tab === "rutin" ? (
             <div className="card p-5">
               <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                Preferensi hitung
+                Biaya Rutin (Recurring Expenses)
               </h2>
               <p className="mt-1 text-[11px] font-medium text-muted">
-                Nilai awal untuk menu baru dan simulasi harga.
+                Dipakai oleh Prediksi Arus Kas 7/14/30 hari di halaman Keuangan.
+                Jika kosong atau nonaktif semua, prediksi memakai rata-rata
+                biaya historis.
               </p>
 
-              <div className="mt-4 space-y-4">
-                <Slider
-                  label="Target margin default"
-                  value={targetMargin}
-                  min={45}
-                  max={75}
-                  suffix="%"
-                  onChange={setTargetMargin}
-                />
-                <Slider
-                  label="Waste bahan default"
-                  value={waste}
-                  min={0}
-                  max={15}
-                  suffix="%"
-                  onChange={setWaste}
-                />
-                <div>
-                  <p className="text-[11px] font-bold text-ink">
-                    Pembulatan harga jual
+              <div className="mt-4 space-y-2.5">
+                {recurringExpenses.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[11px] text-muted">
+                    Belum ada jadwal biaya rutin.
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {[100, 500, 1000].map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setRounding(v)}
-                        className={cn(
-                          "rounded-full border px-3 py-1.5 text-[11px] font-semibold transition",
-                          rounding === v
-                            ? "border-brand bg-brand-soft text-brand"
-                            : "border-line text-muted hover:border-brand/40",
-                        )}
+                ) : (
+                  recurringExpenses.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-brand-tint/40 p-3.5"
+                    >
+                      <div>
+                        <p className="text-[12px] font-bold text-ink">
+                          {rec.name}
+                        </p>
+                        <p className="text-[10.5px] text-muted">
+                          {rec.category} ·{" "}
+                          <b className="tabular text-ink">
+                            {rupiah(rec.amount)}
+                          </b>{" "}
+                          ·{" "}
+                          {rec.frequency === "bulanan"
+                            ? `Bulanan tiap tgl ${rec.dayOfMonth ?? 1}`
+                            : `Mingguan (hari ke-${rec.dayOfWeek ?? 1})`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isCashier}
+                          onClick={() =>
+                            upsertRecurringExpense({
+                              ...rec,
+                              active: !rec.active,
+                            })
+                          }
+                          className={cn(
+                            "h-11 rounded-full px-3.5 text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-60",
+                            rec.active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-slate-100 text-slate-600",
+                          )}
+                        >
+                          {rec.active ? "Aktif" : "Nonaktif"}
+                        </button>
+                        {!isCashier ? (
+                          <button
+                            type="button"
+                            onClick={() => deleteRecurringExpense(rec.id)}
+                            aria-label={`Hapus ${rec.name}`}
+                            className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {!isCashier ? (
+                <div className="mt-5 rounded-2xl border border-line p-4">
+                  <p className="text-[12px] font-bold text-ink">
+                    Tambah Jadwal Biaya Rutin
+                  </p>
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    <input
+                      value={recName}
+                      onChange={(e) => setRecName(e.target.value)}
+                      placeholder="Nama (misal: Gaji Barista / Sewa Ruko)"
+                      className="field"
+                    />
+                    <select
+                      value={recCategory}
+                      onChange={(e) =>
+                        setRecCategory(
+                          e.target.value as RecurringExpense["category"],
+                        )
+                      }
+                      className="field"
+                    >
+                      {[
+                        "Gaji",
+                        "Sewa",
+                        "Listrik",
+                        "Marketing",
+                        "Operasional",
+                        "Lainnya",
+                      ].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      inputMode="numeric"
+                      value={recAmountStr}
+                      onChange={(e) =>
+                        setRecAmountStr(e.target.value.replace(/[^\d]/g, ""))
+                      }
+                      placeholder="Nominal (Rp)"
+                      className="tabular field"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={recFreq}
+                        onChange={(e) =>
+                          setRecFreq(e.target.value as "bulanan" | "mingguan")
+                        }
+                        className="field"
                       >
-                        Rp {v}
-                      </button>
-                    ))}
+                        <option value="bulanan">Bulanan</option>
+                        <option value="mingguan">Mingguan</option>
+                      </select>
+                      <input
+                        inputMode="numeric"
+                        value={recDayStr}
+                        onChange={(e) =>
+                          setRecDayStr(e.target.value.replace(/[^\d]/g, ""))
+                        }
+                        placeholder={
+                          recFreq === "bulanan" ? "Tgl (1-31)" : "Hari (0-6)"
+                        }
+                        className="tabular field"
+                      />
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleAddRecurring}
+                    className="mt-3 h-11 rounded-full bg-brand-deep px-5 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                  >
+                    + Tambah Biaya Rutin
+                  </button>
                 </div>
-              </div>
-
-              <div className="mt-5 rounded-[16px] border border-line bg-brand-tint/60 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#a3938a]">
-                  Contoh penerapan
-                </p>
-                <p className="mt-2 text-[11px] font-medium text-muted">
-                  HPP {rupiah(sampleHpp)} dengan margin {targetMargin}% menjadi
-                </p>
-                <p className="mt-1 text-[22px] font-extrabold tracking-[-0.04em] text-ink">
-                  {rupiah(samplePrice)}
-                </p>
-                <p className="mt-1 text-[10px] font-medium text-muted">
-                  Laba {rupiah(samplePrice - sampleHpp)} per porsi · waste{" "}
-                  {waste}% sudah masuk HPP
-                </p>
-              </div>
+              ) : null}
             </div>
-          )}
+          ) : null}
 
-          {tab === "notif" && (
+          {tab === "notif" ? (
             <div className="card p-5">
               <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                Notifikasi
+                Notifikasi &amp; Pengingat
               </h2>
               <p className="mt-1 text-[11px] font-medium text-muted">
-                Pengingat yang muncul di dashboard dan topbar.
+                Pengingat yang ditampilkan di topbar dan dashboard.
               </p>
               <div className="mt-4 divide-y divide-line">
                 <Toggle
-                  label="Bahan menipis"
-                  note="Kirim pengingat saat stok di bawah reorder point"
+                  label="Bahan menipis & verifikasi stok minus"
+                  note="Tampilkan peringatan saat stok mendekati ROP atau butuh verifikasi nota"
                   on={notifStock}
+                  disabled={isCashier}
                   onChange={setNotifStock}
                 />
                 <Toggle
                   label="Ringkasan harian"
-                  note="Omzet, transaksi, dan menu terlaris tiap pukul 22.00"
+                  note="Tampilkan ringkasan omzet dan transaksi harian di dashboard"
                   on={notifDaily}
+                  disabled={isCashier}
                   onChange={setNotifDaily}
                 />
                 <Toggle
-                  label="Saran AI"
-                  note="Insight margin dan harga dari AI Assistant"
+                  label="Saran AI & cash crunch"
+                  note="Tampilkan insight margin dan peringatan risiko kas"
                   on={notifAi}
+                  disabled={isCashier}
                   onChange={setNotifAi}
                 />
               </div>
             </div>
-          )}
+          ) : null}
 
-          {tab === "integrasi" && (
-            <div className="card p-5">
-              <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                Integrasi
-              </h2>
-              <p className="mt-1 text-[11px] font-medium text-muted">
-                Sambungkan Racik dengan alat yang sudah kamu pakai.
-              </p>
-              <div className="mt-4 space-y-2.5">
-                {integrations.map((i) => (
-                  <div
-                    key={i.name}
-                    className="flex items-center justify-between gap-3 rounded-[16px] border border-line px-4 py-3"
-                  >
-                    <div>
-                      <p className="text-[12px] font-bold text-ink">{i.name}</p>
-                      <p className="mt-0.5 text-[10px] font-medium text-muted">
-                        {i.note}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em]",
-                        i.active
-                          ? "bg-brand-soft text-brand"
-                          : "bg-[#f5efea] text-[#a3938a]",
-                      )}
-                    >
-                      {i.active ? "Aktif" : "Segera"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {tab === "data" && (
+          {tab === "data" ? (
             <div className="space-y-4">
               <div className="card p-5">
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                  Data & privasi
+                  Ekspor &amp; Impor Backup JSON
                 </h2>
                 <p className="mt-1 text-[11px] font-medium text-muted">
-                  Datamu milikmu. Ekspor kapan saja, hapus tanpa menunggu.
+                  Seluruh data menu, resep, bahan Average, transaksi, jurnal
+                  SAK EMKM, dan jadwal biaya rutin disimpan lokal di perangkat
+                  Anda.
                 </p>
-                <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
-                    className="flex items-center justify-between rounded-[16px] border border-line px-4 py-3 text-left transition hover:border-brand/40"
+                    onClick={handleExportJson}
+                    className="flex min-h-[60px] items-center justify-between rounded-[16px] border border-line px-4 py-3 text-left transition hover:border-brand/50 hover:bg-brand-tint/40"
                   >
                     <span>
                       <span className="block text-[12px] font-bold text-ink">
-                        Ekspor semua data
+                        Ekspor Backup JSON
                       </span>
                       <span className="mt-0.5 block text-[10px] font-medium text-muted">
-                        Menu, resep, stok, transaksi (CSV)
+                        Unduh seluruh StoreSnapshot (.json)
                       </span>
                     </span>
-                    <Database size={15} className="text-muted" />
+                    <Download size={16} className="text-brand" />
                   </button>
-                  <div className="flex items-center justify-between rounded-[16px] border border-line px-4 py-3">
+
+                  <button
+                    type="button"
+                    disabled={isCashier}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex min-h-[60px] items-center justify-between rounded-[16px] border border-line px-4 py-3 text-left transition hover:border-brand/50 hover:bg-brand-tint/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
                     <span>
                       <span className="block text-[12px] font-bold text-ink">
-                        Akses data
+                        Impor Backup JSON
                       </span>
                       <span className="mt-0.5 block text-[10px] font-medium text-muted">
-                        Hanya pemilik usaha
+                        {isCashier
+                          ? "Khusus peran Pemilik"
+                          : "Pulihkan data dari file .json Racik"}
                       </span>
                     </span>
-                    <Shield size={15} className="text-brand" />
-                  </div>
+                    <Upload size={16} className="text-brand" />
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    disabled={isCashier}
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleImportJson(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+
+                <div className="mt-3 flex items-center gap-3 rounded-[16px] border border-line bg-brand-tint/40 px-4 py-3">
+                  <Shield size={16} className="shrink-0 text-brand" />
+                  <p className="text-[10.5px] text-[#5c4a40]">
+                    PII (email/telepon) otomatis disaring sebelum panggilan AI
+                    route. Offline mode bekerja penuh tanpa koneksi server.
+                  </p>
                 </div>
               </div>
 
-              <div className="card border-[#fde8e8] p-5">
-                <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#dc2626]">
-                  Hapus akun
-                </h2>
-                <p className="mt-1 max-w-lg text-[11px] font-medium text-muted">
-                  Semua menu, resep, riwayat stok, dan transaksi dihapus
-                  permanen dalam 24 jam. Tindakan ini tidak bisa dibatalkan.
-                </p>
-                <button
-                  type="button"
-                  className="mt-3 h-9 rounded-full border border-[#fbd5d5] px-4 text-[11px] font-bold text-[#dc2626] transition hover:bg-[#fef5f5]"
-                >
-                  Ajukan penghapusan
-                </button>
-              </div>
+              {!isCashier ? (
+                <div className="card border-[#fde8e8] p-5">
+                  <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#dc2626]">
+                    {demo ? "Reset ke Data Demo Awal" : "Reset Workspace"}
+                  </h2>
+                  <p className="mt-1 max-w-lg text-[11px] font-medium text-muted">
+                    {demo
+                      ? "Mengembalikan seluruh stok, transaksi, jurnal, dan menu ke kondisi demo awal (Kedai Kopi Senja)."
+                      : "Menghapus seluruh transaksi, stok, dan menu di workspace lokal ini untuk mulai dari nol."}
+                  </p>
+
+                  {confirmReset ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetDemo();
+                          setConfirmReset(false);
+                          onResetOrImport();
+                          showNotice("Data workspace berhasil direset.");
+                        }}
+                        className="flex h-11 items-center gap-1.5 rounded-full bg-rose-600 px-4 text-[11px] font-bold text-white transition hover:bg-rose-700"
+                      >
+                        <RotateCcw size={14} />
+                        Ya, Reset Sekarang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="h-11 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50]"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(true)}
+                      className="mt-3 flex h-11 items-center gap-1.5 rounded-full border border-[#fbd5d5] px-4 text-[11px] font-bold text-[#dc2626] transition hover:bg-[#fef5f5]"
+                    >
+                      <RotateCcw size={14} />
+                      Reset Data
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="card border-amber-200 bg-amber-50/60 p-4 text-[11px] font-semibold text-amber-900">
+                  Reset data workspace hanya dapat dilakukan oleh Pemilik.
+                </div>
+              )}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </>
@@ -539,7 +1004,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#a3938a]">
+      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
         {label}
       </span>
       {children}
@@ -553,6 +1018,7 @@ function Slider({
   min,
   max,
   suffix,
+  disabled,
   onChange,
 }: {
   label: string;
@@ -560,13 +1026,14 @@ function Slider({
   min: number;
   max: number;
   suffix: string;
+  disabled?: boolean;
   onChange: (v: number) => void;
 }) {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-bold text-ink">{label}</p>
-        <span className="text-[11px] font-extrabold text-brand">
+        <p className="text-[11.5px] font-bold text-ink">{label}</p>
+        <span className="tabular text-[11.5px] font-extrabold text-brand">
           {value}
           {suffix}
         </span>
@@ -575,9 +1042,10 @@ function Slider({
         type="range"
         min={min}
         max={max}
+        disabled={disabled}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-brand-soft accent-brand"
+        className="mt-2 h-2 w-full cursor-pointer appearance-none rounded-full bg-brand-soft accent-brand disabled:cursor-not-allowed disabled:opacity-50"
       />
     </div>
   );
@@ -587,34 +1055,37 @@ function Toggle({
   label,
   note,
   on,
+  disabled,
   onChange,
 }: {
   label: string;
   note: string;
   on: boolean;
+  disabled?: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div>
         <p className="text-[12px] font-bold text-ink">{label}</p>
-        <p className="mt-0.5 text-[10px] font-medium text-muted">{note}</p>
+        <p className="mt-0.5 text-[10.5px] font-medium text-muted">{note}</p>
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!on)}
         className={cn(
-          "relative h-6 w-11 shrink-0 rounded-full transition",
+          "relative h-7 w-12 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50",
           on ? "bg-brand" : "bg-[#e8dcd2]",
         )}
       >
         <span
           className={cn(
-            "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-            on ? "left-[22px]" : "left-0.5",
+            "absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all",
+            on ? "left-[24px]" : "left-1",
           )}
         />
       </button>
