@@ -373,7 +373,7 @@ export interface RecordPurchaseWithReconciliationParams {
   ingredient: Ingredient;
   qtyPurchase: number;
   totalCost: number;
-  paymentType: "tunai" | "tempo";
+  paymentType: "tunai" | "bank" | "tempo";
   supplierName: string;
   dueDate?: string;
   occurredAt: string;
@@ -511,8 +511,8 @@ export function recordPurchaseWithReconciliation(
     paymentType,
     supplierName: cleanSupplier,
     dueDate: paymentType === "tempo" ? dueDate : undefined,
-    paidAmount: paymentType === "tunai" ? roundedTotalCost : 0,
-    status: paymentType === "tunai" ? "lunas" : "belum_lunas",
+    paidAmount: paymentType === "tempo" ? 0 : roundedTotalCost,
+    status: paymentType === "tempo" ? "belum_lunas" : "lunas",
     occurredAt,
     reconciledNegativeQty,
     priceVariance,

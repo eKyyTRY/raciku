@@ -55,7 +55,7 @@ export function forecastCashflow(
   for (const entry of snapshot.journals) {
     if (jakartaDateKey(entry.occurredAt) > anchorDate) continue;
     for (const line of entry.lines) {
-      if (line.accountCode === "1100") {
+      if (line.accountCode === "1100" || line.accountCode === "1110") {
         startingCash += line.debit - line.credit;
       }
     }

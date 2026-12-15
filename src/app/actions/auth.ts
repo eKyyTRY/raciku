@@ -358,5 +358,5 @@ export async function demoCashierLoginAction() {
 export async function logoutAction() {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
-  redirect("/login");
+  redirect("/");
 }

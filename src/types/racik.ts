@@ -14,6 +14,8 @@ export interface BusinessContext {
   story: string;
   presetKey: string;
   detectedCategory: string;
+  country?: string;
+  province?: string;
   city: string;
   scale: string;
   employees: number;
@@ -103,6 +105,7 @@ export interface MenuItem {
   status: MenuStatus;
   emoji: string;
   tint: string;
+  imageData?: string;
   targetMargin?: number;
   channels?: string[];
 }
@@ -146,7 +149,7 @@ export interface PurchaseRecord {
   qtyUsageAdded: number;
   totalCost: number;
   unitCostUsage: number;
-  paymentType: "tunai" | "tempo";
+  paymentType: "tunai" | "bank" | "tempo";
   supplierName: string;
   dueDate?: string;
   paidAmount: number;
@@ -171,7 +174,7 @@ export interface Expense {
   id: string;
   category: "Gaji" | "Sewa" | "Listrik" | "Marketing" | "Operasional" | "Lainnya";
   amount: number;
-  paymentType: "tunai" | "tempo";
+  paymentType: "tunai" | "bank" | "tempo";
   supplierName?: string;
   dueDate?: string;
   paidAmount: number;
@@ -195,6 +198,7 @@ export interface OwnerTransaction {
   id: string;
   type: "setor_modal" | "prive" | "beli_aset";
   amount: number;
+  paymentAccount?: "1100" | "1110";
   occurredAt: string;
   note: string;
 }
@@ -214,6 +218,7 @@ export interface VerificationItem {
 
 export type AccountCode =
   | "1100"
+  | "1110"
   | "1300"
   | "1500"
   | "2100"
@@ -229,6 +234,14 @@ export type AccountCode =
   | "6400"
   | "6500"
   | "6900";
+
+export interface CustomAccount {
+  id: string;
+  code: string;
+  name: string;
+  parentCode: AccountCode;
+  createdAt: string;
+}
 
 export interface JournalLine {
   accountCode: AccountCode;
@@ -259,6 +272,8 @@ export interface BusinessSettings {
   name: string;
   owner: string;
   category: string;
+  country?: string;
+  province?: string;
   city: string;
   scale: string;
   employees: number;
@@ -287,6 +302,7 @@ export interface StoreSnapshot {
   ownerTransactions: OwnerTransaction[];
   movements: StockMovement[];
   journals: JournalEntry[];
+  customAccounts?: CustomAccount[];
   verifications: VerificationItem[];
   activityLog?: AccountActivity[];
   settings: BusinessSettings;
@@ -362,6 +378,7 @@ export interface BalanceSheet {
   asOfDate: string;
   assets: {
     cash: number;
+    bank: number;
     inventory: number;
     equipment: number;
     totalAssets: number;
@@ -383,8 +400,20 @@ export interface BalanceSheet {
 
 export interface FinancialStatements {
   incomeStatement: IncomeStatement;
+  equityStatement: EquityStatement;
   cashFlowStatement: CashFlowStatement;
   balanceSheet: BalanceSheet;
+}
+
+export interface EquityStatement {
+  periodStart: string;
+  periodEnd: string;
+  openingEquity: number;
+  ownerContributions: number;
+  ownerWithdrawals: number;
+  netProfit: number;
+  closingEquity: number;
+  rows: StatementRow[];
 }
 
 export interface CashflowForecastDay {

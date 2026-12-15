@@ -6,6 +6,8 @@ import { useEffect, type ReactNode } from "react";
 import {
   AlertTriangle,
   Boxes,
+  CircleCheck,
+  CircleDashed,
   ChartNoAxesCombined,
   ChefHat,
   LayoutDashboard,
@@ -118,16 +120,36 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
   const openVerifications = verifications.filter((v) => !v.resolvedAt).length;
   const stockBadgeCount = lowStock + openVerifications;
 
-  const profileChecks = [
-    settings.name.trim() !== "" && settings.name !== "Usaha Saya",
-    settings.city.trim() !== "" && settings.city !== "—",
-    ingredients.length > 0,
-    menus.some((menu) => (recipes[menu.id]?.lines.length ?? 0) > 0),
-    sales.length > 0 || recurringExpenses.length > 0,
+  const readinessSteps = [
+    {
+      label: "Isi nama usaha",
+      doneLabel: "Nama usaha terisi",
+      done: settings.name.trim() !== "" && settings.name !== "Usaha Saya",
+      href: "/pengaturan",
+    },
+    {
+      label: "Isi lokasi usaha",
+      doneLabel: "Lokasi usaha terisi",
+      done: settings.city.trim() !== "" && settings.city !== "—",
+      href: "/pengaturan",
+    },
+    { label: "Tambahkan bahan baku", doneLabel: "Bahan baku tersedia", done: ingredients.length > 0, href: "/stok" },
+    {
+      label: "Tambahkan menu dan resep",
+      doneLabel: "Menu dan resep tersedia",
+      done: menus.some((menu) => (recipes[menu.id]?.lines.length ?? 0) > 0),
+      href: "/menu",
+    },
+    {
+      label: "Catat transaksi pertama atau jadwal biaya",
+      doneLabel: "Aktivitas usaha sudah dicatat",
+      done: sales.length > 0 || recurringExpenses.length > 0,
+      href: sales.length > 0 || recurringExpenses.length > 0 ? "/keuangan" : "/kasir",
+    },
   ];
-  const completedSteps = profileChecks.filter(Boolean).length;
+  const completedSteps = readinessSteps.filter((step) => step.done).length;
   const completionPct = Math.round(
-    (completedSteps / profileChecks.length) * 100,
+    (completedSteps / readinessSteps.length) * 100,
   );
   const ringCircumference = 94.2;
   const ringOffset = ringCircumference * (1 - completionPct / 100);
@@ -336,12 +358,32 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 </div>
                 <div className="min-w-0">
                   <p className="text-[12px] font-bold leading-tight text-ink">
-                    {completionPct === 100 ? "Profil Usaha Siap" : "Kesiapan Usaha"}
+                    {completionPct === 100 ? "Usaha Siap" : "Kesiapan Usaha"}
                   </p>
                   <p className="mt-0.5 text-[10px] leading-snug text-[#6b5a50]">
-                    {completedSteps}/{profileChecks.length} tahap operasional aktif
+                    {completedSteps}/{readinessSteps.length} tahap operasional
                   </p>
                 </div>
+              </div>
+              <div className="mt-3 space-y-1 border-t border-brand-deep/10 pt-2">
+                {readinessSteps.map((step) => (
+                  <Link
+                    key={step.label}
+                    href={step.href}
+                    onClick={onClose}
+                    className="flex min-h-8 items-center gap-2 rounded-lg px-1.5 text-[10px] font-medium text-[#6b5a50] transition hover:bg-white/60 hover:text-brand-deep"
+                  >
+                    {step.done ? (
+                      <CircleCheck size={13} className="shrink-0 text-emerald-700" />
+                    ) : (
+                      <CircleDashed size={13} className="shrink-0 text-amber-700" />
+                    )}
+                    <span className="flex-1">{step.done ? step.doneLabel : step.label}</span>
+                    <span className="text-[9px] font-bold">
+                      {step.done ? "Selesai" : "Lengkapi"}
+                    </span>
+                  </Link>
+                ))}
               </div>
               <Link
                 href={completionPct === 100 ? "/keuangan" : "/pengaturan"}

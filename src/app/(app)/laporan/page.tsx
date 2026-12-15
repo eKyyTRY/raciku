@@ -22,6 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
+import { MenuImage } from "@/components/menu-image";
 import {
   historicalMenuEconomics,
   type HistoricalMenuEconomicsRow,
@@ -687,12 +688,12 @@ export default function LaporanPage() {
                     <span className="w-4 text-[10px] font-bold text-[#6b5a50]">
                       {index + 1}
                     </span>
-                    <span
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[14px]"
-                      style={{ backgroundColor: row.menu.tint }}
-                    >
-                      {row.menu.emoji}
-                    </span>
+                    <MenuImage
+                      imageData={row.menu.imageData}
+                      emoji={row.menu.emoji}
+                      tint={row.menu.tint}
+                      className="h-8 w-8 rounded-lg text-[14px]"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[11px] font-bold text-ink">
                         {row.menu.name}
@@ -801,7 +802,12 @@ export default function LaporanPage() {
                   <tr key={entry.menu.id} className="text-[11px]">
                     <td className="border-b border-line/80 py-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-[15px]">{entry.menu.emoji}</span>
+                        <MenuImage
+                          imageData={entry.menu.imageData}
+                          emoji={entry.menu.emoji}
+                          tint={entry.menu.tint}
+                          className="h-7 w-7 rounded-lg text-[15px]"
+                        />
                         <span className="font-semibold text-ink">
                           {entry.menu.name}
                         </span>

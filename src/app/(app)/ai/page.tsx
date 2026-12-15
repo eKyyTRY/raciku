@@ -484,8 +484,8 @@ export default function AiPage() {
                       rupiah(statements.incomeStatement.revenueNet),
                     ],
                     [
-                      "Saldo Kas & Bank",
-                      rupiah(statements.balanceSheet.assets.cash),
+                      "Saldo Kas dan Bank",
+                      rupiah(statements.balanceSheet.assets.cash + statements.balanceSheet.assets.bank),
                     ],
                     ["Verifikasi terbuka", `${openVerifCount} item`],
                   ]

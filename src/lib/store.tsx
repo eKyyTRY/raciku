@@ -44,6 +44,7 @@ import {
 } from "@/lib/repository";
 import { normalizePermissions } from "@/lib/security/rbac";
 import {
+  sanitizeCustomAccountRecord,
   sanitizeMenuPatch,
   sanitizeRecipePatch,
   sanitizeRecurringExpenseInput,
@@ -51,10 +52,12 @@ import {
 } from "@/lib/security/sanitize";
 import { onboardingSeedKey } from "@/lib/workspace";
 import type {
+  AccountCode,
   AccountActivity,
   BusinessContext,
   BusinessSettings,
   CashflowForecast,
+  CustomAccount,
   Expense,
   Ingredient,
   JournalEntry,
@@ -105,7 +108,7 @@ export type PurchaseInput = {
   ingredientId: string;
   qtyPurchase: number;
   totalCost: number;
-  paymentType?: "tunai" | "tempo";
+  paymentType?: "tunai" | "bank" | "tempo";
   supplierName?: string;
   dueDate?: string;
   occurredAt?: string;
@@ -115,7 +118,7 @@ export type PurchaseInput = {
 export type AddExpenseInput = {
   category: Expense["category"];
   amount: number;
-  paymentType?: "tunai" | "tempo";
+  paymentType?: "tunai" | "bank" | "tempo";
   supplierName?: string;
   dueDate?: string;
   paidAmount?: number;
@@ -128,6 +131,7 @@ export type AddOwnerTransactionInput = {
   amount: number;
   occurredAt?: string;
   note: string;
+  paymentAccount?: "1100" | "1110";
 };
 
 export type AddIngredientInput = {
@@ -143,6 +147,11 @@ export type AddIngredientInput = {
   safetyStock?: number;
   emoji?: string;
   tint?: string;
+};
+
+export type AddCustomAccountInput = {
+  name: string;
+  parentCode: AccountCode;
 };
 
 type StoreState = {
@@ -179,6 +188,7 @@ function makeEmptySnapshot(identity: { name: string; business: string }): StoreS
     ownerTransactions: [],
     movements: [],
     journals: [],
+    customAccounts: [],
     verifications: [],
     activityLog: [],
     settings: {
@@ -360,6 +370,7 @@ export type DataContextValue = {
   ownerTransactions: OwnerTransaction[];
   stockMovements: StockMovement[];
   journals: JournalEntry[];
+  customAccounts: CustomAccount[];
   verifications: VerificationItem[];
   settings: BusinessSettings;
   businessContext: BusinessContext | null;
@@ -381,6 +392,7 @@ export type DataContextValue = {
     id: string,
     amount?: number,
     occurredAt?: string,
+    paymentAccount?: "1100" | "1110",
   ) => ActionResult<{ paidAmount: number }>;
   recordOpname: (
     ingredientId: string,
@@ -403,6 +415,7 @@ export type DataContextValue = {
   deleteRecurringExpense: (id: string) => void;
 
   addMenu: (menu: MenuItem, recipe?: Recipe) => void;
+  addCustomAccount: (input: AddCustomAccountInput) => ActionResult<CustomAccount>;
   updateMenu: (id: string, patch: Partial<MenuItem>) => void;
   toggleMenuStatus: (id: string) => void;
   deleteMenu: (id: string) => void;
@@ -909,6 +922,7 @@ export function DataProvider({
       id: string,
       amount?: number,
       occurredAt?: string,
+      paymentAccount: "1100" | "1110" = "1100",
     ): ActionResult<{ paidAmount: number }> => {
       if (sessionRole !== "owner") {
         return {
@@ -940,6 +954,7 @@ export function DataProvider({
           pur.supplierName,
           payAmount,
           txAt,
+          paymentAccount,
         );
         const nextPaid = pur.paidAmount + payAmount;
         const nextStatus: PurchaseRecord["status"] =
@@ -980,6 +995,7 @@ export function DataProvider({
         exp.supplierName || exp.category,
         payAmount,
         txAt,
+        paymentAccount,
       );
       const nextPaid = exp.paidAmount + payAmount;
       const nextStatus: Expense["status"] =
@@ -1176,7 +1192,7 @@ export function DataProvider({
       const paidAmount =
         input.paidAmount !== undefined
           ? Math.min(amount, Math.max(0, Math.round(input.paidAmount)))
-          : paymentType === "tunai"
+          : paymentType !== "tempo"
             ? amount
             : 0;
       const status: Expense["status"] =
@@ -1227,6 +1243,7 @@ export function DataProvider({
         id: makeId("otx"),
         type: input.type,
         amount,
+        paymentAccount: input.paymentAccount === "1110" ? "1110" : "1100",
         occurredAt: input.occurredAt ?? new Date().toISOString(),
         note: input.note.trim(),
       };
@@ -1286,29 +1303,82 @@ export function DataProvider({
     (menu: MenuItem, recipe?: Recipe) => {
       if (sessionRole !== "owner") return;
       dispatch({
-      type: "updateSnapshot",
-      updater: (prev) => {
-        const syncedRecipe = recipe
-          ? syncRecipeLinesWithIngredients(recipe, prev.ingredients)
-          : undefined;
-        const nextMenu = syncedRecipe
-          ? withCalculatedMenuHpp(
-              menu,
-              syncedRecipe,
-              prev.ingredients,
-              prev.settings.minMargin,
-            )
-          : menu;
-        return {
+        type: "updateSnapshot",
+        updater: (prev) => {
+          const safeMenu = {
+            ...menu,
+            imageData: sanitizeMenuPatch({ imageData: menu.imageData }).imageData,
+          };
+          const syncedRecipe = recipe
+            ? syncRecipeLinesWithIngredients(recipe, prev.ingredients)
+            : undefined;
+          const nextMenu = syncedRecipe
+            ? withCalculatedMenuHpp(
+                safeMenu,
+                syncedRecipe,
+                prev.ingredients,
+                prev.settings.minMargin,
+              )
+            : safeMenu;
+          return {
+            ...prev,
+            menus: [nextMenu, ...prev.menus],
+            recipes: syncedRecipe
+              ? { ...prev.recipes, [nextMenu.id]: syncedRecipe }
+              : prev.recipes,
+          };
+        },
+      });
+    },
+    [sessionRole],
+  );
+
+  const addCustomAccount = useCallback(
+    (input: AddCustomAccountInput): ActionResult<CustomAccount> => {
+      if (sessionRole !== "owner") {
+        return { ok: false, error: "Hanya pemilik yang dapat menambah akun." };
+      }
+      const current = snapshotRef.current;
+      const cleanName = input.name.trim().replace(/\s+/g, " ");
+      if (!cleanName) return { ok: false, error: "Nama akun wajib diisi." };
+      if (cleanName.length > 60) {
+        return { ok: false, error: "Nama akun maksimal 60 karakter." };
+      }
+      if ((current.customAccounts ?? []).some(
+        (account) =>
+          account.parentCode === input.parentCode &&
+          account.name.toLocaleLowerCase("id-ID") === cleanName.toLocaleLowerCase("id-ID"),
+      )) {
+        return { ok: false, error: "Nama akun itu sudah ada di kelompok tersebut." };
+      }
+
+      const existingCodes = new Set((current.customAccounts ?? []).map((account) => account.code));
+      let sequence = 1;
+      let code = `${input.parentCode}-${String(sequence).padStart(2, "0")}`;
+      while (existingCodes.has(code)) {
+        sequence += 1;
+        code = `${input.parentCode}-${String(sequence).padStart(2, "0")}`;
+      }
+      const account = sanitizeCustomAccountRecord({
+        id: makeId("akun"),
+        code,
+        name: cleanName,
+        parentCode: input.parentCode,
+        createdAt: new Date().toISOString(),
+      });
+      if (!account) return { ok: false, error: "Data akun tidak valid." };
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
           ...prev,
-          menus: [nextMenu, ...prev.menus],
-          recipes: syncedRecipe
-            ? { ...prev.recipes, [nextMenu.id]: syncedRecipe }
-            : prev.recipes,
-        };
-      },
-    });
-  }, [sessionRole]);
+          customAccounts: [...(prev.customAccounts ?? []), account],
+        }),
+      });
+      return { ok: true, data: account };
+    },
+    [sessionRole],
+  );
 
   const updateMenu = useCallback(
     (id: string, patch: Partial<MenuItem>) => {
@@ -1681,6 +1751,7 @@ export function DataProvider({
       ownerTransactions: state.snapshot.ownerTransactions,
       stockMovements: state.snapshot.movements,
       journals: state.snapshot.journals,
+      customAccounts: state.snapshot.customAccounts ?? [],
       verifications: state.snapshot.verifications,
       settings: effectiveSettings,
       businessContext: state.snapshot.businessContext ?? null,
@@ -1702,6 +1773,7 @@ export function DataProvider({
       upsertRecurringExpense,
       deleteRecurringExpense,
       addMenu,
+      addCustomAccount,
       updateMenu,
       toggleMenuStatus,
       deleteMenu,
@@ -1735,6 +1807,7 @@ export function DataProvider({
       upsertRecurringExpense,
       deleteRecurringExpense,
       addMenu,
+      addCustomAccount,
       updateMenu,
       toggleMenuStatus,
       deleteMenu,

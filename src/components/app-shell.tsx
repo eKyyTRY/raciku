@@ -24,7 +24,7 @@ export function AppShell({
     <DataProvider user={user}>
       <NavProgress />
       <PwaRegister />
-      <div className="min-h-screen overflow-x-hidden">
+      <div className="min-h-screen overflow-x-clip">
         <div className="mx-auto flex min-h-screen w-full max-w-[1560px]">
           <Sidebar
             open={sidebarOpen}

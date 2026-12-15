@@ -81,6 +81,100 @@ body {
 }
 
 @media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .financial-print-report,
+  .financial-print-report * {
+    visibility: visible !important;
+  }
+
+  .financial-print-report {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block !important;
+    width: 100%;
+    color: #111111;
+    background: #ffffff;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    line-height: 1.35;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .financial-report-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 18px;
+    text-align: center;
+  }
+
+  .financial-report-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 2px 0;
+  }
+
+  .financial-report-row strong {
+    min-width: 140px;
+    text-align: right;
+    font-weight: 400;
+  }
+
+  .financial-report-detail {
+    display: block;
+    margin-top: 2px;
+    color: #333333;
+    font-size: 9pt;
+    font-weight: 400;
+  }
+
+  .financial-report-profit,
+  .financial-report-total {
+    font-weight: 700;
+  }
+
+  .financial-report-row > span {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .financial-report-subheading,
+  .financial-report-item {
+    padding-left: 14px;
+  }
+
+  .financial-report-subheading {
+    font-weight: 700;
+  }
+
+  .financial-report-total {
+    padding-left: 34px;
+  }
+
+  .financial-report-total strong {
+    font-weight: 700;
+  }
+
+  .financial-report-profit strong {
+    font-weight: 700;
+  }
+
+  .financial-report-section {
+    margin: 14px 0 2px;
+    font-size: 10pt;
+    font-weight: 700;
+  }
+
+  .financial-report-spacer {
+    height: 9px;
+  }
+
   body {
     background: #ffffff;
   }
@@ -91,6 +185,7 @@ body {
   }
 
   @page {
-    margin: 14mm;
+    size: A4 portrait;
+    margin: 16mm;
   }
 }

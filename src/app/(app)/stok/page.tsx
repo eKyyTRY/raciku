@@ -51,12 +51,12 @@ type ModalState =
   | null;
 
 const MOVEMENT_LABEL: Record<StockMovement["type"], string> = {
-  masuk: "Masuk",
-  pakai: "Pakai",
-  waste: "Susut",
-  opname: "Opname",
-  reconcile: "Rekonsiliasi",
-  void_restore: "Void Kembali",
+  masuk: "Pembelian",
+  pakai: "Terpakai",
+  waste: "Rusak / susut",
+  opname: "Penyesuaian stok",
+  reconcile: "Koreksi stok",
+  void_restore: "Penjualan dibatalkan",
 };
 
 const MOVEMENT_TONE: Record<StockMovement["type"], string> = {
@@ -142,7 +142,7 @@ function StockCardDrawer({
         <div className="flex items-start justify-between gap-4 border-b border-line p-5">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
-              Kartu Stok Average · Append-Only
+              Riwayat perubahan stok
             </p>
             <h2
               id="stock-card-title"
@@ -160,7 +160,7 @@ function StockCardDrawer({
                 </b>
               </span>
               <span className="rounded-full bg-brand-tint px-3 py-1 font-semibold text-ink">
-                {ingredient.currentStock > 0 ? "Avg Cost" : "Est. Terakhir"}:{" "}
+                {ingredient.currentStock > 0 ? "Biaya rata-rata" : "Biaya terakhir"}:{" "}
                 <b className="tabular">
                   {rupiah(Math.round(unitCostDisplay))}/{ingredient.usageUnit}
                 </b>
@@ -239,7 +239,7 @@ function StockCardDrawer({
                         {mov.priceVariance !== undefined &&
                         mov.priceVariance !== 0 ? (
                           <p className="mt-0.5 text-[9.5px] font-bold text-brand-deep">
-                            Penyesuaian HPP (5110):{" "}
+                            Penyesuaian biaya bahan:{" "}
                             {mov.priceVariance > 0 ? "+" : ""}
                             {rupiah(mov.priceVariance)}
                           </p>
@@ -302,7 +302,7 @@ function PurchaseModal({
     ingredientId: string;
     qtyPurchase: number;
     totalCost: number;
-    paymentType: "tunai" | "tempo";
+    paymentType: "tunai" | "bank" | "tempo";
     supplierName: string;
     dueDate?: string;
     note?: string;
@@ -325,7 +325,7 @@ function PurchaseModal({
   const [totalCostStr, setTotalCostStr] = useState(
     String(Math.round(defaultPacks * item.purchasePrice)),
   );
-  const [paymentType, setPaymentType] = useState<"tunai" | "tempo">("tunai");
+  const [paymentType, setPaymentType] = useState<"tunai" | "bank" | "tempo">("tunai");
   const [supplierName, setSupplierName] = useState("Supplier Langganan");
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
@@ -483,7 +483,7 @@ function PurchaseModal({
             <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Cara Pembayaran
             </span>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setPaymentType("tunai")}
@@ -494,7 +494,19 @@ function PurchaseModal({
                     : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
                 )}
               >
-                Tunai (Kas)
+                Kas
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentType("bank")}
+                className={cn(
+                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  paymentType === "bank"
+                    ? "border-brand bg-brand-deep text-white"
+                    : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
+                )}
+              >
+                Bank
               </button>
               <button
                 type="button"
@@ -506,7 +518,7 @@ function PurchaseModal({
                     : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
                 )}
               >
-                Tempo (Utang Supplier)
+                Tempo
               </button>
             </div>
           </div>
@@ -580,7 +592,7 @@ function PurchaseModal({
               <p className="font-bold">
                 {item.currentStock < 0
                   ? "Simulasi Rekonsiliasi Stok Minus"
-                  : "Ringkasan Moving Weighted Average"}
+                  : "Ringkasan biaya bahan"}
               </p>
               <div className="mt-1.5 space-y-1 text-[10px]">
                 <div className="flex justify-between">
@@ -593,7 +605,7 @@ function PurchaseModal({
                 {item.currentStock < 0 ? (
                   <>
                     <div className="flex justify-between">
-                      <span>Menutup stok minus</span>
+                      <span>Menutup selisih stok</span>
                       <span className="tabular font-bold">
                         {preview.purchase.reconciledNegativeQty.toLocaleString(
                           "id-ID",
@@ -602,7 +614,7 @@ function PurchaseModal({
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Selisih ke Penyesuaian HPP (5110)</span>
+                      <span>Selisih biaya bahan</span>
                       <span className="tabular font-bold">
                         {preview.priceVariance > 0 ? "+" : ""}
                         {rupiah(preview.priceVariance)}
@@ -753,8 +765,8 @@ function OpnameModal({
             />
             <span className="mt-1 block text-[10px] text-muted">
               {item.currentStock < 0
-                ? "Membersihkan antrean stok minus & menyesuaikan Penyesuaian HPP (5110)."
-                : "Selisih kurang dicatat ke Beban Susut (6500); selisih lebih ke Penyesuaian HPP (5110)."}
+                ? "Menyesuaikan stok dan biaya bahan setelah pemeriksaan."
+                : "Selisih kurang dicatat sebagai bahan susut; selisih lebih mengurangi biaya bahan."}
             </span>
           </label>
 
@@ -839,12 +851,12 @@ function WasteModal({
 
   function submit() {
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      setError("Jumlah susut/waste harus lebih dari 0.");
+      setError("Jumlah bahan rusak atau susut harus lebih dari 0.");
       return;
     }
     const res = onSubmit(item.id, qtyNum, note.trim() || undefined);
     if (!res.ok) {
-      setError(res.error ?? "Gagal mencatat waste.");
+      setError(res.error ?? "Gagal mencatat bahan rusak.");
       return;
     }
     onClose();
@@ -1021,7 +1033,7 @@ function PriceRefModal({
             />
             <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
               Digunakan sebagai estimasi saran belanja berikutnya. Nilai stok
-              Average positif yang sudah ada tetap terjaga hingga belanja baru
+              Biaya rata-rata yang sudah tercatat tetap terjaga hingga pembelian baru
               dicatat.
             </span>
           </label>
@@ -1326,10 +1338,10 @@ function AddIngredientModal({
 
           <div className="rounded-xl border border-line bg-brand-tint/40 px-3 py-2.5 text-[10.5px] leading-relaxed text-[#6b5a50]">
             <strong className="font-bold text-ink">
-              Pemakaian/hari dihitung otomatis:
+              Pemakaian harian dihitung otomatis:
             </strong>{" "}
-            Tidak perlu menebak konsumsi harian. Racik akan menghitung rata-rata
-            pemakaian/hari dan ROP otomatis dari transaksi penjualan nyata.
+            Racik menghitung pemakaian harian dan memberi saran belanja dari
+            catatan penjualan.
           </div>
 
           {error ? (
@@ -1381,6 +1393,7 @@ export default function StokPage() {
   const [purchasedBatch, setPurchasedBatch] = useState(false);
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<ModalState>(null);
+  const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const [stockCardIngredient, setStockCardIngredient] =
     useState<Ingredient | null>(null);
 
@@ -1496,7 +1509,7 @@ export default function StokPage() {
         totalCost: entry.cost,
         paymentType: "tunai",
         supplierName: "Belanja Harian",
-        note: "Restock otomatis dari saran ROP",
+        note: "Pembelian dari saran stok",
       });
       if (res.ok) {
         varianceSum += res.data.priceVariance;
@@ -1505,7 +1518,7 @@ export default function StokPage() {
     setPurchasedBatch(true);
     showNotice(
       varianceSum !== 0
-        ? `Belanja dicatat (Penyesuaian HPP ${rupiah(varianceSum)}).`
+        ? `Belanja dicatat. Biaya bahan disesuaikan ${rupiah(varianceSum)}.`
         : "Semua saran belanja tunai berhasil dicatat.",
     );
   }
@@ -1515,15 +1528,13 @@ export default function StokPage() {
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            Moving Weighted Average · {ingredients.length} SKU · ambang margin{" "}
-            {settings.minMargin}%
+            {ingredients.length} bahan · batas margin {settings.minMargin}%
           </p>
           <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
             Stok &amp; Pembelian
           </h1>
           <p className="mt-2 text-[11px] font-medium text-muted">
-            Pantau harga rata-rata bergerak, verifikasi stok minus, belanja
-            tempo, waste, dan kartu stok.
+            Pantau biaya bahan, periksa stok, catat pembelian, dan lihat riwayatnya.
           </p>
         </div>
 
@@ -1580,7 +1591,7 @@ export default function StokPage() {
                   Kasir tetap berjalan saat stok sistem minus memakai estimasi{" "}
                   <span className="font-bold">last valid average cost</span>.
                   Rekonsiliasi nota belanja atau opname fisik untuk menutup
-                  selisih HPP.
+                  selisih biaya bahan.
                 </p>
               </div>
             </div>
@@ -1674,7 +1685,7 @@ export default function StokPage() {
         {[
           {
             label: "Total bahan",
-            value: `${ingredients.length} SKU`,
+            value: `${ingredients.length} bahan`,
             note: `${verificationQueue.length} perlu verifikasi`,
             icon: Boxes,
             tint: "bg-brand-tint text-brand",
@@ -1682,14 +1693,14 @@ export default function StokPage() {
           {
             label: "Perlu perhatian",
             value: `${critical.length} bahan`,
-            note: "Di bawah ROP / menipis",
+            note: "Mendekati batas minimum",
             icon: TriangleExclamationPoint,
             tint: "bg-amber-50 text-amber-600",
           },
           {
             label: "Valuasi Persediaan",
             value: rupiah(totalValue),
-            note: "Moving Weighted Average",
+            note: "Dari harga pembelian",
             icon: Wallet,
             tint: "bg-sky-50 text-sky-600",
           },
@@ -1726,11 +1737,11 @@ export default function StokPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">
-                Daftar Bahan &amp; Valuasi Average
+                Daftar Bahan &amp; Nilai Persediaan
               </h2>
               <p className="mt-0.5 text-[10px] text-muted">
                 Klik ikon kartu stok pada tiap baris untuk melihat mutasi
-                append-only.
+                                sebelumnya.
               </p>
             </div>
             <div className="relative w-full sm:w-[220px]">
@@ -1756,7 +1767,7 @@ export default function StokPage() {
                     Stok
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">
-                    Avg Cost
+                    Harga rata-rata
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">
                     Nilai Stok
@@ -1765,7 +1776,7 @@ export default function StokPage() {
                     Cukup
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">
-                    ROP
+                    Batas minimum
                   </th>
                   <th className="border-b border-line pb-2.5 pl-4">Status</th>
                   <th className="border-b border-line pb-2.5 text-right">
@@ -1883,7 +1894,7 @@ export default function StokPage() {
                                 type="button"
                                 onClick={() => setModal({ mode: "opname", item })}
                                 aria-label={`Opname ${item.name}`}
-                                title="Opname fisik"
+                                title="Hitung stok"
                                 className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
                               >
                                 <ClipboardCheck size={15} />
@@ -1891,8 +1902,8 @@ export default function StokPage() {
                               <button
                                 type="button"
                                 onClick={() => setModal({ mode: "waste", item })}
-                                aria-label={`Catat waste ${item.name}`}
-                                title="Catat waste / susut"
+                                aria-label={`Catat bahan rusak ${item.name}`}
+                                title="Catat bahan rusak atau susut"
                                 className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-rose-50 hover:text-rose-600"
                               >
                                 <Trash2 size={15} />
@@ -1914,7 +1925,7 @@ export default function StokPage() {
                             type="button"
                             onClick={() => setStockCardIngredient(item)}
                             aria-label={`Kartu stok ${item.name}`}
-                            title="Kartu Stok Average"
+                            title="Riwayat perubahan stok"
                             className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
                           >
                             <BookOpen size={15} />
@@ -1959,7 +1970,7 @@ export default function StokPage() {
                   Pembelian batch dicatat
                 </p>
                 <p className="mt-1 text-[10px] text-emerald-700">
-                  Average cost, jurnal, dan HPP resep diperbarui.
+                  Biaya bahan, catatan transaksi, dan biaya resep diperbarui.
                 </p>
               </div>
             ) : (
@@ -2006,7 +2017,7 @@ export default function StokPage() {
                   ))}
                   {suggestions.length === 0 ? (
                     <p className="rounded-2xl bg-emerald-50 px-3 py-4 text-center text-[10.5px] font-semibold text-emerald-700">
-                      Semua bahan di atas batas aman ROP.
+                      Semua bahan masih cukup.
                     </p>
                   ) : null}
                 </div>
@@ -2034,8 +2045,8 @@ export default function StokPage() {
             )}
 
             <div className="mt-4 rounded-2xl bg-[#fff7ed] p-3 text-[10px] leading-relaxed text-[#9a3412]">
-              ROP = pemakaian harian × lead time + safety stock. Belanja tempo
-              otomatis masuk daftar Utang Supplier.
+              Saran belanja memakai pemakaian harian, waktu pengiriman, dan
+              stok cadangan. Belanja tempo masuk daftar tagihan.
             </div>
           </section>
 
@@ -2048,6 +2059,20 @@ export default function StokPage() {
                 {unpaidPurchases.length} nota
               </span>
             </div>
+
+            {unpaidPurchases.length > 0 ? (
+              <label className="mt-3 flex items-center justify-between gap-3 text-[10px] font-semibold text-[#6b5a50]">
+                Bayar dari
+                <select
+                  value={paymentAccount}
+                  onChange={(event) => setPaymentAccount(event.target.value as "1100" | "1110")}
+                  className="h-10 rounded-xl border border-line bg-white px-3 text-[11px] text-ink"
+                >
+                  <option value="1100">Kas</option>
+                  <option value="1110">Bank</option>
+                </select>
+              </label>
+            ) : null}
 
             {unpaidPurchases.length === 0 ? (
               <p className="mt-3 rounded-2xl border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-muted">
@@ -2082,7 +2107,7 @@ export default function StokPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            const res = settlePayable("purchase", pur.id);
+                            const res = settlePayable("purchase", pur.id, undefined, undefined, paymentAccount);
                             if (res.ok) {
                               showNotice(
                                 `Utang ke ${pur.supplierName} (${rupiah(res.data.paidAmount)}) telah dilunasi.`,
@@ -2114,17 +2139,16 @@ export default function StokPage() {
               Riwayat Pergerakan Stok (Terbaru)
             </h2>
             <p className="mt-0.5 text-[10px] text-muted">
-              Ledger append-only mencocokkan nilai mutasi dengan akun 1300
-              Persediaan.
+              Riwayat perubahan bahan menyesuaikan nilai persediaan pada laporan.
             </p>
           </div>
           <span className="text-[10px] font-semibold text-muted">
-            {stockMovements.length} entri · append-only
+            {stockMovements.length} catatan
           </span>
         </div>
         {stockMovements.length === 0 ? (
           <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[10.5px] text-muted">
-            Belum ada pergerakan stok. Transaksi kasir, belanja, waste, dan
+            Belum ada perubahan stok. Penjualan, pembelian, bahan rusak, dan
             opname akan muncul di sini.
           </p>
         ) : (
@@ -2215,7 +2239,7 @@ export default function StokPage() {
               setPurchasedBatch(false);
               showNotice(
                 res.data.priceVariance !== 0
-                  ? `Belanja ${modal.item.name} dicatat & stok minus direkonsiliasi (Penyesuaian HPP ${rupiah(res.data.priceVariance)}).`
+                  ? `Belanja ${modal.item.name} dicatat dan stok minus diperiksa (selisih biaya ${rupiah(res.data.priceVariance)}).`
                   : `Belanja ${modal.item.name} berhasil dicatat.`,
               );
               return { ok: true };
@@ -2248,7 +2272,7 @@ export default function StokPage() {
             const res = recordWaste(id, qty, noteText);
             if (res.ok) {
               showNotice(
-                `Waste ${modal.item.name} dicatat ke Beban Susut (${rupiah(res.data.wasteValue)}).`,
+                `${modal.item.name} dicatat sebagai bahan rusak (${rupiah(res.data.wasteValue)}).`,
               );
               return { ok: true };
             }

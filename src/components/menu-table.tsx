@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { marginPercent } from "@/lib/calc";
 import { cn, rupiah } from "@/lib/utils";
+import { MenuImage } from "@/components/menu-image";
 import type { MenuItem, MenuStatus, Recipe } from "@/types/racik";
 
 type MenuTableProps = {
@@ -340,12 +341,12 @@ export function MenuTable({
                   </td>
                   <td className="border-b border-line/80 py-3">
                     <div className="flex items-center gap-3">
-                      <span
-                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[18px]"
-                        style={{ backgroundColor: item.tint }}
-                      >
-                        {item.emoji}
-                      </span>
+                      <MenuImage
+                        imageData={item.imageData}
+                        emoji={item.emoji}
+                        tint={item.tint}
+                        className="h-10 w-10 rounded-xl text-[18px]"
+                      />
                       <div className="min-w-0">
                         <Link
                           href={`/menu?id=${encodeURIComponent(item.id)}`}

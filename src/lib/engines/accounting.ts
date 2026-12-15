@@ -5,6 +5,7 @@ import type {
   BalanceSheet,
   CashFlowStatement,
   Expense,
+  EquityStatement,
   FinancialStatements,
   IncomeStatement,
   JournalEntry,
@@ -25,7 +26,8 @@ export interface CoaAccount {
 }
 
 export const COA: Record<AccountCode, CoaAccount> = {
-  "1100": { code: "1100", name: "Kas & Bank", normalSide: "debit", group: "asset" },
+  "1100": { code: "1100", name: "Kas", normalSide: "debit", group: "asset" },
+  "1110": { code: "1110", name: "Bank", normalSide: "debit", group: "asset" },
   "1300": { code: "1300", name: "Persediaan Bahan Baku", normalSide: "debit", group: "asset" },
   "1500": { code: "1500", name: "Peralatan & Aset Tetap", normalSide: "debit", group: "asset" },
   "2100": { code: "2100", name: "Utang Supplier", normalSide: "credit", group: "liability" },
@@ -116,7 +118,8 @@ export function journalForSale(
   const cogs = Math.round(cogsTotal);
 
   const lines: JournalLine[] = [];
-  if (netCashIn > 0) lines.push(makeLine("1100", netCashIn, 0));
+  const settlementAccount: AccountCode = sale.paymentMethod === "Tunai" ? "1100" : "1110";
+  if (netCashIn > 0) lines.push(makeLine(settlementAccount, netCashIn, 0));
   if (mdrAmount > 0) lines.push(makeLine("6400", mdrAmount, 0));
   if (discount > 0) lines.push(makeLine("4200", discount, 0));
   if (cogs > 0) lines.push(makeLine("5100", cogs, 0));
@@ -147,7 +150,8 @@ export function journalForVoid(
   const lines: JournalLine[] = [];
   if (subtotal > 0) lines.push(makeLine("4100", subtotal, 0));
   if (cogs > 0) lines.push(makeLine("1300", cogs, 0));
-  if (netCashIn > 0) lines.push(makeLine("1100", 0, netCashIn));
+  const settlementAccount: AccountCode = sale.paymentMethod === "Tunai" ? "1100" : "1110";
+  if (netCashIn > 0) lines.push(makeLine(settlementAccount, 0, netCashIn));
   if (mdrAmount > 0) lines.push(makeLine("6400", 0, mdrAmount));
   if (discount > 0) lines.push(makeLine("4200", 0, discount));
   if (cogs > 0) lines.push(makeLine("5100", 0, cogs));
@@ -171,7 +175,7 @@ export function journalForPurchase(
   const invDebit = Math.round(persediaanDebit);
   const variance = Math.round(priceVariance);
   const creditAccount: AccountCode =
-    purchase.paymentType === "tempo" ? "2100" : "1100";
+    purchase.paymentType === "tempo" ? "2100" : purchase.paymentType === "bank" ? "1110" : "1100";
 
   const lines: JournalLine[] = [];
   if (invDebit > 0) {
@@ -190,7 +194,7 @@ export function journalForPurchase(
     lines.push(makeLine(creditAccount, 0, totalCost));
   }
 
-  const methodLabel = purchase.paymentType === "tempo" ? "tempo" : "tunai";
+  const methodLabel = purchase.paymentType === "tempo" ? "tempo" : purchase.paymentType === "bank" ? "bank" : "kas";
   return assertJournalBalanced({
     id: `jrn-${purchase.id}`,
     occurredAt: purchase.occurredAt,
@@ -207,10 +211,11 @@ export function journalForPayableSettlement(
   supplierName: string,
   amount: number,
   occurredAt: string,
+  paymentAccount: "1100" | "1110" = "1100",
 ): JournalEntry {
   const amt = Math.round(amount);
   const lines: JournalLine[] =
-    amt > 0 ? [makeLine("2100", amt, 0), makeLine("1100", 0, amt)] : [];
+    amt > 0 ? [makeLine("2100", amt, 0), makeLine(paymentAccount, 0, amt)] : [];
 
   const label = targetType === "purchase" ? "pembelian stok" : "biaya operasional";
   const tsToken = occurredAt.replace(/[^a-zA-Z0-9]/g, "") || "0";
@@ -237,7 +242,7 @@ export function journalForExpense(expense: Expense): JournalEntry {
   const amt = Math.round(expense.amount);
   const debitAccount = EXPENSE_ACCOUNT_MAP[expense.category] ?? "6900";
   const creditAccount: AccountCode =
-    expense.paymentType === "tempo" ? "2100" : "1100";
+    expense.paymentType === "tempo" ? "2100" : expense.paymentType === "bank" ? "1110" : "1100";
 
   const lines: JournalLine[] =
     amt > 0
@@ -256,18 +261,19 @@ export function journalForExpense(expense: Expense): JournalEntry {
 
 export function journalForOwnerTx(tx: OwnerTransaction): JournalEntry {
   const amt = Math.round(tx.amount);
+  const paymentAccount: AccountCode = tx.paymentAccount === "1110" ? "1110" : "1100";
   let lines: JournalLine[] = [];
   let summary = tx.note;
 
   if (amt > 0) {
     if (tx.type === "setor_modal") {
-      lines = [makeLine("1100", amt, 0), makeLine("3100", 0, amt)];
+      lines = [makeLine(paymentAccount, amt, 0), makeLine("3100", 0, amt)];
       summary = tx.note || "Setor modal pemilik";
     } else if (tx.type === "prive") {
-      lines = [makeLine("3200", amt, 0), makeLine("1100", 0, amt)];
+      lines = [makeLine("3200", amt, 0), makeLine(paymentAccount, 0, amt)];
       summary = tx.note || "Penarikan pribadi pemilik (Prive)";
     } else {
-      lines = [makeLine("1500", amt, 0), makeLine("1100", 0, amt)];
+      lines = [makeLine("1500", amt, 0), makeLine(paymentAccount, 0, amt)];
       summary = tx.note || "Pembelian peralatan & aset usaha";
     }
   }
@@ -355,6 +361,8 @@ export function generateFinancialStatements(
   let cashForEquipment = 0;
   let cashFromOwnerCapital = 0;
   let cashToOwnerPrive = 0;
+  const purchaseIds = new Set(snapshot.purchases.map((purchase) => purchase.id));
+  const expenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
 
   for (const entry of snapshot.journals) {
     const entryDate = jakartaDateKey(entry.occurredAt);
@@ -388,7 +396,7 @@ export function generateFinancialStatements(
         );
       }
 
-      if (line.accountCode === "1100") {
+      if (line.accountCode === "1100" || line.accountCode === "1110") {
         if (isBeforePeriod) openingCash += signedDebitMinusCredit;
         if (inPeriod) entryCashDelta += signedDebitMinusCredit;
       }
@@ -402,10 +410,13 @@ export function generateFinancialStatements(
         cashFromSales += entryCashDelta;
       } else if (
         entry.sourceType === "purchase" ||
-        entry.sourceType === "payable_settlement"
+        (entry.sourceType === "payable_settlement" && purchaseIds.has(entry.sourceId))
       ) {
         cashForInventoryAndSuppliers += entryCashDelta;
-      } else if (entry.sourceType === "expense") {
+      } else if (
+        entry.sourceType === "expense" ||
+        (entry.sourceType === "payable_settlement" && expenseIds.has(entry.sourceId))
+      ) {
         cashForOpex += entryCashDelta;
       } else if (entry.sourceType === "opening") {
         cashFromOwnerCapital += entryCashDelta;
@@ -521,6 +532,7 @@ export function generateFinancialStatements(
     "6500": "Nilai bahan rusak, kedaluwarsa, atau susut dari opname.",
     "6900": "Pengeluaran operasional dan promosi lain di luar bahan baku.",
     "1100": "",
+    "1110": "",
     "1300": "",
     "1500": "",
     "2100": "",
@@ -593,78 +605,78 @@ export function generateFinancialStatements(
       label: "Saldo Kas Awal Periode",
       amount: openingCash,
       explanation: "Uang tunai dan saldo bank yang tersedia sebelum periode dimulai.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
       isTotal: true,
     },
     {
       label: "Kas Masuk dari Penjualan",
       amount: cashFromSales,
       explanation: "Uang riil yang diterima kasir setelah potongan diskon dan MDR.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
     },
     {
       label: "Kas Keluar untuk Belanja Stok & Supplier",
       amount: cashForInventoryAndSuppliers,
       explanation: "Pembayaran tunai belanja bahan dan pelunasan utang supplier.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
     },
     {
       label: "Kas Keluar untuk Biaya Operasional",
       amount: cashForOpex,
       explanation: "Pembayaran tunai gaji, sewa, listrik, marketing, dan operasional.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
     },
     {
       label: "Arus Kas Bersih Aktivitas Operasi",
       amount: netOperating,
       explanation: "Selisih kas masuk penjualan terhadap kas keluar operasional rutin.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
       isTotal: true,
     },
     {
       label: "Kas Keluar Pembelian Peralatan & Aset",
       amount: cashForEquipment,
       explanation: "Pengeluaran kas untuk pembelian mesin, alat kasir, atau aset tetap.",
-      accountCodes: ["1100", "1500"],
+      accountCodes: ["1100", "1110", "1500"],
     },
     {
       label: "Arus Kas Bersih Aktivitas Investasi",
       amount: netInvesting,
       explanation: "Total perubahan kas dari pembelian aset jangka panjang.",
-      accountCodes: ["1100", "1500"],
+      accountCodes: ["1100", "1110", "1500"],
       isTotal: true,
     },
     {
       label: "Setoran Modal Pemilik",
       amount: cashFromOwnerCapital,
       explanation: "Tambahan dana pribadi pemilik yang dimasukkan ke kas usaha.",
-      accountCodes: ["1100", "3100"],
+      accountCodes: ["1100", "1110", "3100"],
     },
     {
       label: "Penarikan Prive Pemilik",
       amount: cashToOwnerPrive,
       explanation: "Uang kas usaha yang ditarik pemilik untuk keperluan pribadi.",
-      accountCodes: ["1100", "3200"],
+      accountCodes: ["1100", "1110", "3200"],
     },
     {
       label: "Arus Kas Bersih Aktivitas Pendanaan",
       amount: netFinancing,
       explanation: "Perubahan kas dari setoran modal dikurangi penarikan prive pemilik.",
-      accountCodes: ["1100", "3100", "3200"],
+      accountCodes: ["1100", "1110", "3100", "3200"],
       isTotal: true,
     },
     {
       label: "Kenaikan / (Penurunan) Kas Bersih",
       amount: netCashFlow,
       explanation: "Gabungan arus kas operasi, investasi, dan pendanaan periode ini.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
       isTotal: true,
     },
     {
       label: "Saldo Kas Akhir Periode",
       amount: closingCash,
       explanation: "Saldo kas akhir yang harus cocok dengan neraca per akhir periode.",
-      accountCodes: ["1100"],
+      accountCodes: ["1100", "1110"],
       isTotal: true,
     },
   ];
@@ -695,9 +707,10 @@ export function generateFinancialStatements(
 
   // 3. Neraca Ringkas (Kumulatif s.d. periodEnd)
   const cash = getC("1100");
+  const bank = getC("1110");
   const inventory = getC("1300");
   const equipment = getC("1500");
-  const totalAssets = cash + inventory + equipment;
+  const totalAssets = cash + bank + inventory + equipment;
 
   const accountsPayable = getC("2100");
   const totalLiabilities = accountsPayable;
@@ -709,16 +722,41 @@ export function generateFinancialStatements(
   const cumOpex = OPEX_ACCOUNTS.reduce((sum, code) => sum + getC(code), 0);
   const retainedAndCurrentEarnings = cumRevenue - cumCogs - cumOpex;
   const totalEquity = ownerCapital - ownerPrive + retainedAndCurrentEarnings;
+  const ownerContributions = getP("3100");
+  const ownerWithdrawals = getP("3200");
+  const openingEquity = totalEquity - ownerContributions + ownerWithdrawals - netProfit;
+  const equityStatement: EquityStatement = {
+    periodStart: startKey,
+    periodEnd: endKey,
+    openingEquity,
+    ownerContributions,
+    ownerWithdrawals,
+    netProfit,
+    closingEquity: totalEquity,
+    rows: [
+      { label: "Ekuitas awal periode", amount: openingEquity, explanation: "Saldo hak pemilik pada awal periode.", accountCodes: ["3100", "3200"], isTotal: true },
+      { label: "Setoran modal", amount: ownerContributions, explanation: "Tambahan modal pemilik selama periode.", accountCodes: ["3100"] },
+      { label: "Penarikan pribadi", amount: -ownerWithdrawals, explanation: "Dana usaha yang diambil pemilik untuk keperluan pribadi.", accountCodes: ["3200"] },
+      { label: "Laba / (rugi) periode ini", amount: netProfit, explanation: "Hasil usaha selama periode yang dipilih.", accountCodes: ["4100", "4200", "5100", "5110", ...OPEX_ACCOUNTS] },
+      { label: "Ekuitas akhir periode", amount: totalEquity, explanation: "Hak pemilik setelah perubahan selama periode.", accountCodes: ["3100", "3200", "4100", "4200", "5100", "5110", ...OPEX_ACCOUNTS], isTotal: true },
+    ],
+  };
 
   const isBalanced = totalAssets === totalLiabilities + totalEquity;
   const hasNegativeInventory = snapshot.ingredients.some((i) => i.currentStock < 0);
 
   const balanceRows: StatementRow[] = [
     {
-      label: "Kas & Bank",
+      label: "Kas",
       amount: cash,
-      explanation: "Uang tunai dan saldo bank usaha per akhir periode.",
-      accountCodes: ["1100"],
+      explanation: "Uang tunai yang tersedia di usaha.",
+      accountCodes: ["1100", "1110"],
+    },
+    {
+      label: "Bank",
+      amount: bank,
+      explanation: "Saldo QRIS, transfer, dan kartu yang diterima melalui bank.",
+      accountCodes: ["1110"],
     },
     {
       label: "Persediaan Bahan Baku",
@@ -738,7 +776,7 @@ export function generateFinancialStatements(
       label: "Total Aset",
       amount: totalAssets,
       explanation: "Jumlah seluruh kekayaan usaha (kas, stok bahan, dan peralatan).",
-      accountCodes: ["1100", "1300", "1500"],
+      accountCodes: ["1100", "1110", "1300", "1500"],
       isTotal: true,
     },
     {
@@ -785,6 +823,7 @@ export function generateFinancialStatements(
     asOfDate: endKey,
     assets: {
       cash,
+      bank,
       inventory,
       equipment,
       totalAssets,
@@ -806,6 +845,7 @@ export function generateFinancialStatements(
 
   return {
     incomeStatement,
+    equityStatement,
     cashFlowStatement,
     balanceSheet,
   };

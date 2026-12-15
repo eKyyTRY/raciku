@@ -144,4 +144,4 @@ public/sw.js            service worker
 - LLM eksternal belum dipanggil; AI memakai rule engine lokal agar angka 100% konsisten.
 - Export PDF memakai dialog cetak browser (Simpan sebagai PDF).
 - Drizzle ORM belum diaktifkan di runtime; skema SQL siap dimigrasikan.
-- QR menu, OCR nota, scan barcode, multi-outlet, dan pembayaran/EDC berada di P1/P2 dan tidak termasuk MVP.
+- QR menu, OCR nota, scan barcode, multi-outlet, dan integrasi terminal EDC berada di P1/P2.

@@ -9,6 +9,7 @@ import {
   hasOwnForbiddenKey,
   sanitizeBusinessContext,
   sanitizeChannelMdr,
+  sanitizeCustomAccountRecord,
   sanitizeJournalEntry,
   sanitizeMenuRecord,
   sanitizeOwnerTransaction,
@@ -21,6 +22,7 @@ import { legacyWorkspaceStorageKeys, workspaceStorageKey } from "@/lib/workspace
 import type {
   BusinessSettings,
   AccountActivity,
+  CustomAccount,
   Expense,
   Ingredient,
   JournalEntry,
@@ -77,6 +79,8 @@ function normalizeSettings(raw: unknown): BusinessSettings {
     name: asString(obj.name, demoSettings.name),
     owner: asString(obj.owner, ""),
     category: asString(obj.category, demoSettings.category),
+    country: typeof obj.country === "string" ? asString(obj.country, "") : undefined,
+    province: typeof obj.province === "string" ? asString(obj.province, "") : undefined,
     city: asString(obj.city, "—"),
     scale: asString(obj.scale, "—"),
     employees: Math.max(0, Math.round(asNumber(obj.employees, 1))),
@@ -252,11 +256,11 @@ function normalizeExpense(raw: UnknownRecord): Expense {
     ? (rawCategory as Expense["category"])
     : "Lainnya";
   const amount = Math.max(0, Math.round(asNumber(raw.amount, 0)));
-  const paymentType = raw.paymentType === "tempo" ? "tempo" : "tunai";
+  const paymentType = raw.paymentType === "tempo" ? "tempo" : raw.paymentType === "bank" ? "bank" : "tunai";
   const paidAmount =
     raw.paidAmount !== undefined
       ? Math.min(amount, Math.max(0, Math.round(asNumber(raw.paidAmount, 0))))
-      : paymentType === "tunai"
+      : paymentType !== "tempo"
         ? amount
         : 0;
   const status =
@@ -392,6 +396,18 @@ export function migrateToStoreSnapshot(
         )
         .filter((item): item is RecurringExpense => item !== null)
     : [];
+  const customAccounts: CustomAccount[] = [];
+  const accountIds = new Set<string>();
+  const accountCodes = new Set<string>();
+  if (Array.isArray(raw.customAccounts)) {
+    for (const item of raw.customAccounts.slice(0, 500)) {
+      const account = sanitizeCustomAccountRecord(item);
+      if (!account || accountIds.has(account.id) || accountCodes.has(account.code)) continue;
+      accountIds.add(account.id);
+      accountCodes.add(account.code);
+      customAccounts.push(account);
+    }
+  }
   const ownerTransactions = Array.isArray(raw.ownerTransactions)
     ? raw.ownerTransactions
         .slice(0, MAX_IMPORT_ITEMS)
@@ -451,6 +467,22 @@ export function migrateToStoreSnapshot(
         .filter((item): item is JournalEntry => item !== null)
     : [];
 
+  const historicalSalePayments = new Map(sales.map((sale) => [sale.id, sale.paymentMethod]));
+  journals = journals.map((entry) => {
+    const paymentMethod = historicalSalePayments.get(entry.sourceId);
+    return {
+      ...entry,
+      lines: entry.lines.map((line) => {
+        if (line.accountCode === "1100" && paymentMethod && paymentMethod !== "Tunai") {
+          return { ...line, accountCode: "1110" as const, accountName: "Bank" };
+        }
+        if (line.accountCode === "1100") return { ...line, accountName: "Kas" };
+        if (line.accountCode === "1110") return { ...line, accountName: "Bank" };
+        return line;
+      }),
+    };
+  });
+
   // Legacy v1/v2 data had no double-entry journals; reconstruct balanced opening & historical entries.
   // Never synthesize opening cash on an already-v3 StoreSnapshot whose journals array is intentionally empty.
   if (
@@ -503,7 +535,7 @@ export function migrateToStoreSnapshot(
           },
           {
             accountCode: "1100",
-            accountName: "Kas & Bank",
+            accountName: "Kas",
             debit: 0,
             credit: openingInvBalance,
           },
@@ -555,6 +587,7 @@ export function migrateToStoreSnapshot(
     purchases,
     expenses,
     recurringExpenses,
+    customAccounts,
     ownerTransactions,
     movements,
     journals,

@@ -541,6 +541,8 @@ export function buildBusinessContext(
     story: (overrides?.story ?? analyzed.story).trim(),
     presetKey: chosenPreset.key,
     detectedCategory: overrides?.detectedCategory?.trim() || chosenPreset.label,
+    country: overrides?.country?.trim() || undefined,
+    province: overrides?.province?.trim() || undefined,
     city: overrides?.city?.trim() || analyzed.city,
     scale: overrides?.scale?.trim() || chosenPreset.scale,
     employees:
@@ -583,6 +585,8 @@ export function buildSeed(
   const context = buildBusinessContext(result.story || result.label, {
     presetKey: overrides?.presetKey ?? result.preset.key,
     detectedCategory: overrides?.detectedCategory ?? result.label,
+    country: overrides?.country,
+    province: overrides?.province,
     city: overrides?.city ?? result.city,
     scale: overrides?.scale ?? result.preset.scale,
     employees: overrides?.employees ?? result.employees,
@@ -602,6 +606,8 @@ export function buildSeed(
       name: identity.name,
       owner: identity.owner,
       category: context.detectedCategory,
+      country: context.country,
+      province: context.province,
       city: context.city,
       scale: context.scale,
       employees: context.employees,

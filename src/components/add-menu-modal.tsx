@@ -13,6 +13,13 @@ import {
 } from "@/lib/onboarding";
 import { useData } from "@/lib/store";
 import { cn, rupiah } from "@/lib/utils";
+import { MenuImageInput } from "@/components/menu-image";
+import {
+  PURCHASE_UNITS,
+  USAGE_UNITS,
+  defaultUsageUnitForPurchase,
+  inferUnitConversion,
+} from "@/lib/units";
 import type {
   Ingredient,
   MenuItem,
@@ -109,6 +116,8 @@ export function AddMenuModal({
   const [price, setPrice] = useState(
     initialDraft?.suggestedPrice ? String(initialDraft.suggestedPrice) : "",
   );
+  const [imageData, setImageData] = useState<string | undefined>();
+  const [imageProcessing, setImageProcessing] = useState(false);
   const [wastePct, setWastePct] = useState(
     String(initialDraft?.wastePct ?? defaultWastePct),
   );
@@ -116,6 +125,15 @@ export function AddMenuModal({
   const [pickIngId, setPickIngId] = useState(ingredients[0]?.id ?? "");
   const effectivePickIngId = pickIngId || ingredients[0]?.id || "";
   const [pickQty, setPickQty] = useState("10");
+  const [showManualIngredient, setShowManualIngredient] = useState(false);
+  const [manualIngredientName, setManualIngredientName] = useState("");
+  const [manualPurchaseUnit, setManualPurchaseUnit] = useState("kg");
+  const [manualUsageUnit, setManualUsageUnit] = useState("g");
+  const [manualConversion, setManualConversion] = useState("1000");
+  const [manualPurchasePrice, setManualPurchasePrice] = useState("");
+  const [manualRecipeQty, setManualRecipeQty] = useState("10");
+  const [showMenuSuggestions, setShowMenuSuggestions] = useState(false);
+  const [showIngredientSuggestions, setShowIngredientSuggestions] = useState(false);
   const [refPrices, setRefPrices] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
 
@@ -283,7 +301,56 @@ export function AddMenuModal({
     setError("");
   }
 
+  function addManualIngredient() {
+    const cleanName = manualIngredientName.trim();
+    const qty = Number(manualRecipeQty);
+    const purchasePrice = Number(manualPurchasePrice.replace(/[^\d]/g, ""));
+    const inferred = inferUnitConversion(manualPurchaseUnit, manualUsageUnit);
+    const conversionFactor = (inferred.auto ? inferred.factor : Number(manualConversion)) ?? 0;
+    if (!cleanName) {
+      setError("Isi nama bahan terlebih dahulu.");
+      return;
+    }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError("Takaran resep harus lebih dari 0.");
+      return;
+    }
+    if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) {
+      setError("Isi harga beli bahan agar biaya resep bisa dihitung.");
+      return;
+    }
+    if (!Number.isFinite(conversionFactor) || conversionFactor <= 0) {
+      setError("Isi jumlah satuan pakai dalam satu satuan beli.");
+      return;
+    }
+
+    const existing = ingredients.find(
+      (item) => item.name.trim().toLocaleLowerCase("id-ID") === cleanName.toLocaleLowerCase("id-ID"),
+    );
+    if (existing) {
+      upsertLineFromIngredient(existing, qty);
+    } else {
+      const created = addIngredient({
+        name: cleanName,
+        purchaseUnit: manualPurchaseUnit,
+        usageUnit: manualUsageUnit,
+        conversionFactor,
+        purchasePrice,
+        currentStock: 0,
+      });
+      upsertLineFromIngredient(created, qty);
+    }
+    setManualIngredientName("");
+    setManualPurchasePrice("");
+    setShowManualIngredient(false);
+    setError("");
+  }
+
   function submitMenu(openRecipeEditorAfter: boolean) {
+    if (imageProcessing) {
+      setError("Tunggu sampai gambar selesai diproses.");
+      return;
+    }
     if (!name.trim()) {
       setError("Nama menu wajib diisi.");
       return;
@@ -311,7 +378,7 @@ export function AddMenuModal({
       lines.length > 0
         ? {
             menuId,
-            yieldPct: ingredientSuggestions.yieldPct || 100,
+            yieldPct: 100,
             wastePct: wasteNumber,
             lines,
           }
@@ -322,6 +389,7 @@ export function AddMenuModal({
         id: menuId,
         name: name.trim(),
         category,
+        imageData,
         hpp: hppNumber,
         hppRaw:
           mode === "recipe" && lines.length > 0 ? recipeCalc.hppRaw : hppNumber,
@@ -380,33 +448,40 @@ export function AddMenuModal({
         </div>
 
         {recommendedMenus.length > 0 ? (
-          <div className="mt-4 rounded-2xl border border-[#f2dccb] bg-[#fff8f2] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-brand-deep">
-                <Sparkles size={13} />
-                Rekomendasi Menu ({businessContext?.detectedCategory ?? settings.category})
-              </span>
-              <span className="text-[10px] font-medium text-[#6b5a50]">
-                Klik untuk isi draf
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {recommendedMenus.map((draft) => (
-                <button
-                  key={draft.key}
-                  type="button"
-                  onClick={() => applyMenuDraft(draft)}
-                  className={cn(
-                    "min-h-[44px] rounded-full border px-3 py-1.5 text-left text-[11px] font-semibold transition",
-                    name.trim().toLowerCase() === draft.name.toLowerCase()
-                      ? "border-brand bg-brand-deep text-white"
-                      : "border-line bg-white text-ink hover:border-[#f5c9a8] hover:bg-brand-tint",
-                  )}
-                >
-                  {draft.name}
-                </button>
-              ))}
-            </div>
+          <div className="mt-3">
+            <button
+              type="button"
+              aria-expanded={showMenuSuggestions}
+              onClick={() => setShowMenuSuggestions((shown) => !shown)}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
+            >
+              <Sparkles size={13} className="text-brand" />
+              {showMenuSuggestions ? "Sembunyikan saran menu" : "Lihat saran menu"}
+            </button>
+            {showMenuSuggestions ? (
+              <div className="mt-2 rounded-2xl border border-[#f2dccb] bg-[#fff8f2] p-3">
+                <p className="text-[10.5px] font-bold text-brand-deep">
+                  Saran untuk {businessContext?.detectedCategory ?? settings.category}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {recommendedMenus.map((draft) => (
+                    <button
+                      key={draft.key}
+                      type="button"
+                      onClick={() => applyMenuDraft(draft)}
+                      className={cn(
+                        "min-h-[44px] rounded-full border px-3 py-1.5 text-left text-[11px] font-semibold transition",
+                        name.trim().toLowerCase() === draft.name.toLowerCase()
+                          ? "border-brand bg-brand-deep text-white"
+                          : "border-line bg-white text-ink hover:border-[#f5c9a8] hover:bg-brand-tint",
+                      )}
+                    >
+                      {draft.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -444,6 +519,12 @@ export function AddMenuModal({
             </label>
           </div>
 
+          <MenuImageInput
+            imageData={imageData}
+            onChange={setImageData}
+            onProcessingChange={setImageProcessing}
+          />
+
           <div className="flex rounded-full border border-line bg-brand-tint/50 p-1">
             <button
               type="button"
@@ -474,7 +555,18 @@ export function AddMenuModal({
           {mode === "recipe" ? (
             <div className="space-y-3 rounded-2xl border border-line bg-brand-tint/30 p-3">
               {ingredientSuggestions.ingredients.length > 0 ? (
-                <div className="rounded-xl border border-[#f2dccb] bg-white p-3">
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showIngredientSuggestions}
+                    onClick={() => setShowIngredientSuggestions((shown) => !shown)}
+                    className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
+                  >
+                    <Sparkles size={12} className="mr-1.5 inline text-brand" />
+                    {showIngredientSuggestions ? "Sembunyikan saran bahan" : "Lihat saran bahan"}
+                  </button>
+                  {showIngredientSuggestions ? (
+                    <div className="mt-2 rounded-xl border border-[#f2dccb] bg-white p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-[11px] font-bold text-ink">
@@ -580,41 +672,165 @@ export function AddMenuModal({
                     })}
                   </div>
                 </div>
-              ) : null}
-
-              {ingredients.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    value={effectivePickIngId}
-                    onChange={(event) => setPickIngId(event.target.value)}
-                    aria-label="Pilih bahan resep dari master"
-                    className="min-h-[44px] min-w-[150px] flex-1 rounded-xl border border-line bg-white px-2.5 text-[11px] font-semibold text-ink outline-none"
-                  >
-                    {ingredients.map((ing) => (
-                      <option key={ing.id} value={ing.id}>
-                        {ing.name} ({ing.usageUnit})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="0.1"
-                    value={pickQty}
-                    onChange={(event) => setPickQty(event.target.value)}
-                    aria-label="Takaran bahan"
-                    className="tabular min-h-[44px] w-20 rounded-xl border border-line bg-white px-2.5 text-right text-[11px] font-semibold text-ink outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={addLine}
-                    className="flex min-h-[44px] items-center gap-1 rounded-full bg-brand-deep px-3.5 text-[11px] font-bold text-white"
-                  >
-                    <Plus size={13} />
-                    Tambah
-                  </button>
+                  ) : null}
                 </div>
               ) : null}
+
+              <div className="rounded-xl border border-line bg-white p-3">
+                <div className="mb-2">
+                  <p className="text-[11px] font-bold text-ink">
+                    Input resep sendiri
+                  </p>
+                  <p className="text-[10px] text-[#6b5a50]">
+                    Pilih bahan yang sudah dicatat atau tambahkan bahan baru.
+                  </p>
+                </div>
+                {ingredients.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      value={effectivePickIngId}
+                      onChange={(event) => setPickIngId(event.target.value)}
+                      aria-label="Pilih bahan resep dari master"
+                      className="min-h-[44px] min-w-[150px] flex-1 rounded-xl border border-line bg-white px-2.5 text-[11px] font-semibold text-ink outline-none"
+                    >
+                      {ingredients.map((ing) => (
+                        <option key={ing.id} value={ing.id}>
+                          {ing.name} ({ing.usageUnit})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={pickQty}
+                      onChange={(event) => setPickQty(event.target.value)}
+                      aria-label="Takaran bahan"
+                      className="tabular min-h-[44px] w-20 rounded-xl border border-line bg-white px-2.5 text-right text-[11px] font-semibold text-ink outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={addLine}
+                      className="flex min-h-[44px] items-center gap-1 rounded-full bg-brand-deep px-3.5 text-[11px] font-bold text-white"
+                    >
+                      <Plus size={13} />
+                      Tambahkan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowManualIngredient((current) => !current)}
+                      className="min-h-[44px] rounded-full border border-line bg-white px-3.5 text-[11px] font-bold text-brand-deep hover:bg-brand-tint"
+                    >
+                      {showManualIngredient ? "Tutup" : "+ Bahan baru"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowManualIngredient(true)}
+                    className="min-h-[44px] rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white"
+                  >
+                    + Tambah bahan pertama
+                  </button>
+                )}
+
+                {showManualIngredient ? (
+                  <div className="mt-3 rounded-xl bg-brand-tint/50 p-3">
+                    <p className="text-[10px] font-semibold text-[#6b5a50]">
+                      Bahan baru akan dicatat dengan stok 0. Tambahkan stok dari
+                      halaman Stok setelah menyimpan.
+                    </p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <input
+                        value={manualIngredientName}
+                        onChange={(event) => setManualIngredientName(event.target.value)}
+                        placeholder="Nama bahan"
+                        aria-label="Nama bahan baru"
+                        className="h-10 rounded-lg border border-line bg-white px-3 text-[11px] font-medium outline-none focus:border-[#f5c9a8]"
+                      />
+                      <input
+                        inputMode="numeric"
+                        value={manualPurchasePrice}
+                        onChange={(event) => setManualPurchasePrice(event.target.value.replace(/[^\d]/g, ""))}
+                        placeholder="Harga beli (Rp)"
+                        aria-label="Harga beli bahan baru"
+                        className="tabular h-10 rounded-lg border border-line bg-white px-3 text-[11px] font-medium outline-none focus:border-[#f5c9a8]"
+                      />
+                      <select
+                        value={manualPurchaseUnit}
+                        onChange={(event) => {
+                          const nextUnit = event.target.value;
+                          const nextUsage = defaultUsageUnitForPurchase(nextUnit);
+                          setManualPurchaseUnit(nextUnit);
+                          setManualUsageUnit(nextUsage);
+                          const conversion = inferUnitConversion(nextUnit, nextUsage);
+                          if (conversion.factor !== null) setManualConversion(String(conversion.factor));
+                        }}
+                        aria-label="Satuan beli bahan baru"
+                        className="h-10 rounded-lg border border-line bg-white px-3 text-[11px] font-medium"
+                      >
+                        {PURCHASE_UNITS.map((unit) => (
+                          <option key={unit} value={unit}>Beli: {unit}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={manualUsageUnit}
+                        onChange={(event) => {
+                          const nextUnit = event.target.value;
+                          setManualUsageUnit(nextUnit);
+                          const conversion = inferUnitConversion(manualPurchaseUnit, nextUnit);
+                          if (conversion.factor !== null) setManualConversion(String(conversion.factor));
+                        }}
+                        aria-label="Satuan pakai bahan baru"
+                        className="h-10 rounded-lg border border-line bg-white px-3 text-[11px] font-medium"
+                      >
+                        {USAGE_UNITS.map((unit) => (
+                          <option key={unit} value={unit}>Pakai: {unit}</option>
+                        ))}
+                      </select>
+                      {inferUnitConversion(manualPurchaseUnit, manualUsageUnit).auto ? (
+                        <p className="flex min-h-10 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-[10px] font-semibold text-emerald-800 sm:col-span-2">
+                          {inferUnitConversion(manualPurchaseUnit, manualUsageUnit).hint}
+                        </p>
+                      ) : (
+                        <label className="sm:col-span-2">
+                          <span className="text-[10px] font-semibold text-[#6b5a50]">
+                            Isi jumlah {manualUsageUnit} dalam 1 {manualPurchaseUnit}
+                          </span>
+                          <input
+                            type="number"
+                            min="0.001"
+                            step="any"
+                            value={manualConversion}
+                            onChange={(event) => setManualConversion(event.target.value)}
+                            className="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 text-[11px] font-medium"
+                          />
+                        </label>
+                      )}
+                      <label>
+                        <span className="text-[10px] font-semibold text-[#6b5a50]">
+                          Takaran di resep ({manualUsageUnit})
+                        </span>
+                        <input
+                          type="number"
+                          min="0.001"
+                          step="any"
+                          value={manualRecipeQty}
+                          onChange={(event) => setManualRecipeQty(event.target.value)}
+                          className="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 text-[11px] font-medium"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={addManualIngredient}
+                        className="mt-4 min-h-10 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white"
+                      >
+                        Simpan bahan &amp; pakai
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
 
               {lines.length > 0 ? (
                 <div className="space-y-1.5">
@@ -774,6 +990,7 @@ export function AddMenuModal({
               <button
                 type="button"
                 onClick={() => submitMenu(true)}
+              disabled={imageProcessing}
                 className="min-h-[44px] flex-[1.3] rounded-full border border-brand-deep bg-brand-tint px-4 text-[11px] font-bold text-brand-deep transition hover:bg-brand-soft"
               >
                 Simpan &amp; Isi Resep
@@ -781,7 +998,8 @@ export function AddMenuModal({
             ) : null}
             <button
               type="submit"
-              className="flex min-h-[44px] flex-[1.3] items-center justify-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+              disabled={imageProcessing}
+              className="flex min-h-[44px] flex-[1.3] items-center justify-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
             >
               <Check size={15} />
               Simpan Menu

@@ -35,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
-import { forecastCashflow, generateFinancialStatements } from "@/lib/engines";
+import { COA, forecastCashflow, generateFinancialStatements } from "@/lib/engines";
 import { useData } from "@/lib/store";
 import {
   addJakartaDays,
@@ -46,12 +46,60 @@ import {
   jakartaTimeLabel,
   rupiah,
 } from "@/lib/utils";
-import type { Expense, OwnerTransaction, RecurringExpense } from "@/types/racik";
+import type { AccountCode, Expense, JournalEntry, OwnerTransaction, RecurringExpense } from "@/types/racik";
 
 type PeriodFilter = "7d" | "30d" | "month" | "all";
-type FinanceTab = "laba_rugi" | "arus_kas" | "neraca" | "prediksi" | "audit";
+type FinanceTab = "laba_rugi" | "perubahan_ekuitas" | "neraca" | "arus_kas" | "calk" | "akun" | "prediksi" | "audit";
 type AuditSubTab = "jurnal" | "kartu_stok" | "aktivitas";
 type ActionModal = "expense" | "payables" | "owner_tx" | "recurring" | null;
+type CashFlowReportRow = {
+  kind: "headline" | "section" | "subheading" | "item" | "total" | "spacer";
+  label: string;
+  amount?: number;
+};
+type PrintableFinancialRow = {
+  kind: CashFlowReportRow["kind"];
+  label: string;
+  detail?: string;
+  amount?: number;
+};
+
+const FINANCIAL_REPORT_NAMES: Partial<Record<FinanceTab, string>> = {
+  laba_rugi: "Laporan Laba Rugi",
+  perubahan_ekuitas: "Laporan Perubahan Ekuitas",
+  neraca: "Neraca",
+  arus_kas: "Laporan Arus Kas",
+  calk: "Catatan atas Laporan Keuangan",
+};
+
+const ACCOUNT_PARENT_OPTIONS: Array<{ code: AccountCode; label: string }> = [
+  { code: "1100", label: "Kas" },
+  { code: "1110", label: "Bank" },
+  { code: "1300", label: "Persediaan bahan" },
+  { code: "1500", label: "Peralatan usaha" },
+  { code: "2100", label: "Utang usaha" },
+  { code: "3100", label: "Modal pemilik" },
+  { code: "3200", label: "Penarikan pemilik" },
+  { code: "4100", label: "Penjualan" },
+  { code: "4200", label: "Diskon penjualan" },
+  { code: "5100", label: "Biaya bahan terjual" },
+  { code: "5110", label: "Penyesuaian biaya bahan" },
+  { code: "6100", label: "Gaji" },
+  { code: "6200", label: "Sewa" },
+  { code: "6300", label: "Listrik, air, dan utilitas" },
+  { code: "6400", label: "Biaya layanan pembayaran" },
+  { code: "6500", label: "Bahan rusak atau susut" },
+  { code: "6900", label: "Biaya usaha lainnya" },
+];
+
+const ACCOUNT_GROUP_LABELS: Record<(typeof COA)[AccountCode]["group"], string> = {
+  asset: "Aset",
+  liability: "Kewajiban",
+  equity: "Modal",
+  revenue: "Pendapatan",
+  cogs: "Biaya bahan",
+  opex: "Biaya usaha",
+};
 
 const OPEX_COLORS = [
   "#ea580c",
@@ -63,8 +111,25 @@ const OPEX_COLORS = [
   "#fed7aa",
 ];
 
+const JOURNAL_SOURCE_LABELS: Record<JournalEntry["sourceType"], string> = {
+  opening: "Saldo awal",
+  sale: "Penjualan",
+  void: "Pembatalan penjualan",
+  purchase: "Pembelian",
+  payable_settlement: "Pelunasan tagihan",
+  expense: "Biaya usaha",
+  owner_tx: "Transaksi pemilik",
+  waste: "Bahan rusak / susut",
+  opname: "Penyesuaian stok",
+};
+
 function csvCell(value: string | number) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return typeof value === "number" ? String(value) : `"${value.replace(/"/g, '""')}"`;
+}
+
+function reportCurrency(amount: number): string {
+  const value = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.abs(amount));
+  return amount < 0 ? `(Rp. ${value})` : `Rp. ${value}`;
 }
 
 function ExpenseModal({
@@ -75,7 +140,7 @@ function ExpenseModal({
   onSave: (input: {
     category: Expense["category"];
     amount: number;
-    paymentType: "tunai" | "tempo";
+    paymentType: "tunai" | "bank" | "tempo";
     supplierName?: string;
     dueDate?: string;
     note: string;
@@ -83,7 +148,7 @@ function ExpenseModal({
 }) {
   const [category, setCategory] = useState<Expense["category"]>("Operasional");
   const [amountStr, setAmountStr] = useState("");
-  const [paymentType, setPaymentType] = useState<"tunai" | "tempo">("tunai");
+  const [paymentType, setPaymentType] = useState<"tunai" | "bank" | "tempo">("tunai");
   const [supplierName, setSupplierName] = useState("");
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
@@ -199,7 +264,7 @@ function ExpenseModal({
             <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Pembayaran
             </span>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setPaymentType("tunai")}
@@ -210,7 +275,19 @@ function ExpenseModal({
                     : "border-line bg-white text-[#6b5a50]",
                 )}
               >
-                Tunai (Kas)
+                Kas
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentType("bank")}
+                className={cn(
+                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  paymentType === "bank"
+                    ? "border-brand bg-brand-deep text-white"
+                    : "border-line bg-white text-[#6b5a50]",
+                )}
+              >
+                Bank
               </button>
               <button
                 type="button"
@@ -222,7 +299,7 @@ function ExpenseModal({
                     : "border-line bg-white text-[#6b5a50]",
                 )}
               >
-                Tempo (Utang)
+                Tempo
               </button>
             </div>
           </div>
@@ -302,6 +379,7 @@ function PayablesModal({
   onNotice: (msg: string) => void;
 }) {
   const { purchases, expenses, settlePayable } = useData();
+  const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const unpaidPurchases = purchases.filter((p) => p.status === "belum_lunas");
   const unpaidExpenses = expenses.filter((e) => e.status === "belum_lunas");
 
@@ -319,7 +397,7 @@ function PayablesModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
-              Utang Supplier &amp; Vendor (Akun 2100)
+              Tagihan Usaha
             </p>
             <h2
               id="payables-modal-title"
@@ -338,7 +416,31 @@ function PayablesModal({
           </button>
         </div>
 
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-4 space-y-3">
+          {(unpaidPurchases.length > 0 || unpaidExpenses.length > 0) ? (
+            <fieldset>
+              <legend className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                Bayar dari
+              </legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                {([ ["1100", "Kas"], ["1110", "Bank"] ] as const).map(([account, label]) => (
+                  <button
+                    key={account}
+                    type="button"
+                    onClick={() => setPaymentAccount(account)}
+                    className={cn(
+                      "h-11 rounded-xl border text-[11px] font-bold transition",
+                      paymentAccount === account
+                        ? "border-brand bg-brand-deep text-white"
+                        : "border-line bg-white text-[#6b5a50]",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
           {unpaidPurchases.length === 0 && unpaidExpenses.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[11px] text-muted">
               Semua utang supplier &amp; biaya tempo sudah lunas.
@@ -366,7 +468,7 @@ function PayablesModal({
                     <button
                       type="button"
                       onClick={() => {
-                        const res = settlePayable("purchase", pur.id);
+                        const res = settlePayable("purchase", pur.id, undefined, undefined, paymentAccount);
                         if (res.ok) {
                           onNotice(
                             `Utang ${pur.supplierName} (${rupiah(res.data.paidAmount)}) dilunasi.`,
@@ -402,7 +504,7 @@ function PayablesModal({
                     <button
                       type="button"
                       onClick={() => {
-                        const res = settlePayable("expense", exp.id);
+                        const res = settlePayable("expense", exp.id, undefined, undefined, paymentAccount);
                         if (res.ok) {
                           onNotice(
                             `Tagihan ${exp.supplierName || exp.category} (${rupiah(res.data.paidAmount)}) dilunasi.`,
@@ -435,9 +537,11 @@ function OwnerTxModal({
     type: OwnerTransaction["type"];
     amount: number;
     note: string;
+    paymentAccount: "1100" | "1110";
   }) => { ok: boolean; error?: string };
 }) {
   const [txType, setTxType] = useState<OwnerTransaction["type"]>("prive");
+  const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const [amountStr, setAmountStr] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -451,6 +555,7 @@ function OwnerTxModal({
     const res = onSave({
       type: txType,
       amount,
+      paymentAccount,
       note:
         note.trim() ||
         (txType === "setor_modal"
@@ -524,11 +629,34 @@ function OwnerTxModal({
             ))}
           </div>
 
+          <fieldset>
+            <legend className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              Masuk atau keluar dari
+            </legend>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {([ ["1100", "Kas"], ["1110", "Bank"] ] as const).map(([account, label]) => (
+                <button
+                  key={account}
+                  type="button"
+                  onClick={() => setPaymentAccount(account)}
+                  className={cn(
+                    "h-11 rounded-xl border text-[11px] font-bold transition",
+                    paymentAccount === account
+                      ? "border-brand bg-brand-deep text-white"
+                      : "border-line bg-white text-[#6b5a50]",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
           {txType === "prive" ? (
             <div className="rounded-2xl bg-amber-50/80 p-3 text-[10.5px] text-[#9a3412]">
-              Rekomendasi batas aman Prive (14 hari ke depan):{" "}
+              Batas tarik uang yang disarankan (14 hari):{" "}
               <b className="tabular">{rupiah(safePriveLimit)}</b> agar saldo
-              buffer 3 hari tetap terjaga.
+              agar biaya tiga hari ke depan tetap tersedia.
             </div>
           ) : null}
 
@@ -792,10 +920,12 @@ export default function KeuanganPage() {
     purchases,
     expenses,
     journals,
+    customAccounts,
     stockMovements,
     ingredients,
     addExpense,
     addOwnerTransaction,
+    addCustomAccount,
   } = useData();
 
   const [period, setPeriod] = useState<PeriodFilter>("30d");
@@ -804,6 +934,10 @@ export default function KeuanganPage() {
   const [auditSubTab, setAuditSubTab] = useState<AuditSubTab>("jurnal");
   const [modal, setModal] = useState<ActionModal>(null);
   const [notice, setNotice] = useState("");
+  const [accountFormOpen, setAccountFormOpen] = useState(false);
+  const [accountName, setAccountName] = useState("");
+  const [accountParentCode, setAccountParentCode] = useState<AccountCode>("6900");
+  const [accountError, setAccountError] = useState("");
 
   const isOwner = settings.role === "owner";
 
@@ -859,7 +993,127 @@ export default function KeuanganPage() {
     [snapshot, horizon, anchorDate],
   );
 
-  const { incomeStatement, cashFlowStatement, balanceSheet } = statements;
+  const { incomeStatement, equityStatement, cashFlowStatement, balanceSheet } = statements;
+  const cashFlowReportRows = useMemo(() => {
+    const inPeriod = journals.filter((entry) => {
+      const date = jakartaDateKey(entry.occurredAt);
+      return date >= periodStart && date <= periodEnd;
+    });
+    const cashDelta = (entry: (typeof inPeriod)[number]) =>
+      entry.lines.reduce(
+        (sum, line) => line.accountCode === "1100" || line.accountCode === "1110" ? sum + line.debit - line.credit : sum,
+        0,
+      );
+    const purchaseIds = new Set(snapshot.purchases.map((purchase) => purchase.id));
+    const expenseCategories = new Map<string, Expense["category"]>(
+      snapshot.expenses.map((expense) => [expense.id, expense.category] as const),
+    );
+    const inventoryCash = inPeriod
+      .filter((entry) =>
+        entry.sourceType === "purchase" ||
+        (entry.sourceType === "payable_settlement" && purchaseIds.has(entry.sourceId)),
+      )
+      .reduce((sum, entry) => sum + cashDelta(entry), 0);
+    const expenseCashEntries = inPeriod.filter((entry) =>
+      (entry.sourceType === "expense" || entry.sourceType === "payable_settlement") &&
+      expenseCategories.has(entry.sourceId),
+    );
+    const wagesCash = expenseCashEntries
+      .filter((entry) => expenseCategories.get(entry.sourceId) === "Gaji")
+      .reduce((sum, entry) => sum + cashDelta(entry), 0);
+    const otherOpexCash = expenseCashEntries
+      .filter((entry) => expenseCategories.get(entry.sourceId) !== "Gaji")
+      .reduce((sum, entry) => sum + cashDelta(entry), 0);
+
+    const rows: CashFlowReportRow[] = [
+      { kind: "headline", label: "Laba Bersih", amount: incomeStatement.netProfit },
+      { kind: "spacer", label: "" },
+      { kind: "section", label: "AKTIVITAS OPERASIONAL:" },
+      { kind: "subheading", label: "Penerimaan Kas dari" },
+      { kind: "item", label: "Penerimaan dari Customer", amount: cashFlowStatement.operating.cashFromSales },
+      { kind: "item", label: "Penerimaan dari operasional lain", amount: 0 },
+      { kind: "subheading", label: "Pengeluaran Kas untuk" },
+      { kind: "item", label: "Pembelian inventori dan pembayaran supplier", amount: inventoryCash },
+      { kind: "item", label: "Pengeluaran administrasi dan operasi umum", amount: otherOpexCash },
+      { kind: "item", label: "Pembayaran gaji", amount: wagesCash },
+      { kind: "item", label: "Beban bunga", amount: 0 },
+      { kind: "item", label: "Pajak usaha", amount: 0 },
+      { kind: "total", label: "Jumlah arus kas dari aktivitas operasional", amount: cashFlowStatement.operating.netOperating },
+      { kind: "spacer", label: "" },
+      { kind: "section", label: "AKTIVITAS INVESTASI:" },
+      { kind: "subheading", label: "Penerimaan kas dari" },
+      { kind: "item", label: "Penjualan properti dan peralatan", amount: 0 },
+      { kind: "item", label: "Penagihan pokok pinjaman", amount: 0 },
+      { kind: "item", label: "Penjualan sekuritas investasi", amount: 0 },
+      { kind: "subheading", label: "Pengeluaran kas untuk" },
+      { kind: "item", label: "Pembelian properti dan peralatan", amount: cashFlowStatement.investing.cashForEquipment },
+      { kind: "item", label: "Memberikan pinjaman kepada entitas lain", amount: 0 },
+      { kind: "item", label: "Pembelian sekuritas investasi", amount: 0 },
+      { kind: "total", label: "Jumlah arus kas dari aktivitas investasi", amount: cashFlowStatement.investing.netInvesting },
+      { kind: "spacer", label: "" },
+      { kind: "section", label: "AKTIVITAS PENDANAAN:" },
+      { kind: "subheading", label: "Penerimaan kas dari" },
+      { kind: "item", label: "Setoran modal pemilik", amount: cashFlowStatement.financing.cashFromOwnerCapital },
+      { kind: "item", label: "Pinjaman", amount: 0 },
+      { kind: "subheading", label: "Pengeluaran kas untuk" },
+      { kind: "item", label: "Pembelian kembali saham", amount: 0 },
+      { kind: "item", label: "Melunasi hutang", amount: 0 },
+      { kind: "item", label: "Penarikan prive pemilik", amount: cashFlowStatement.financing.cashToOwnerPrive },
+      { kind: "total", label: "Jumlah arus kas dari aktivitas pendanaan", amount: cashFlowStatement.financing.netFinancing },
+      { kind: "spacer", label: "" },
+      { kind: "total", label: "Kenaikan / (Penurunan) Kas Bersih", amount: cashFlowStatement.netCashFlow },
+      { kind: "item", label: "Saldo kas awal periode", amount: cashFlowStatement.openingCash },
+      { kind: "total", label: "Saldo kas akhir periode", amount: cashFlowStatement.closingCash },
+    ];
+    return rows;
+  }, [journals, periodStart, periodEnd, snapshot.purchases, snapshot.expenses, incomeStatement.netProfit, cashFlowStatement]);
+
+  const calkRows: Array<{ section: string; detail: string; amount?: number }> = [
+    { section: "Informasi usaha", detail: `${settings.name} · ${settings.category} · ${[settings.city, settings.province, settings.country].filter(Boolean).join(", ")}` },
+    { section: "Periode laporan", detail: periodLabel },
+    { section: "Dasar pencatatan", detail: "Catatan ini merangkum transaksi yang dicatat di aplikasi. Cocokkan dengan bukti transaksi sebelum dipakai untuk pelaporan resmi." },
+    { section: "Kas", detail: "Uang tunai yang tersedia pada akhir periode.", amount: balanceSheet.assets.cash },
+    { section: "Bank", detail: "Saldo pembayaran non-tunai dan dana di rekening pada akhir periode.", amount: balanceSheet.assets.bank },
+    { section: "Persediaan", detail: balanceSheet.hasNegativeInventory ? "Ada bahan dengan jumlah minus yang perlu diperiksa." : "Nilai persediaan bahan pada akhir periode.", amount: balanceSheet.assets.inventory },
+    { section: "Peralatan", detail: "Nilai peralatan yang telah dicatat.", amount: balanceSheet.assets.equipment },
+    { section: "Tagihan belum dibayar", detail: "Utang supplier dan biaya yang belum dilunasi.", amount: balanceSheet.liabilities.accountsPayable },
+    { section: "Penjualan bersih", detail: "Penjualan setelah diskon pada periode ini.", amount: incomeStatement.revenueNet },
+    { section: "Laba / (rugi)", detail: "Hasil usaha selama periode ini.", amount: incomeStatement.netProfit },
+  ];
+
+  const accountRows = [
+    ...Object.values(COA).map((account) => ({
+      code: account.code,
+      name: account.name,
+      group: ACCOUNT_GROUP_LABELS[account.group],
+      parent: "Akun utama",
+      kind: "Bawaan",
+    })),
+    ...customAccounts.map((account) => ({
+      code: account.code,
+      name: account.name,
+      group: ACCOUNT_GROUP_LABELS[COA[account.parentCode].group],
+      parent: `${account.parentCode} · ${COA[account.parentCode].name}`,
+      kind: "Tambahan",
+    })),
+  ].sort((a, b) => a.group.localeCompare(b.group, "id-ID") || a.code.localeCompare(b.code, "id-ID"));
+
+  const printableStatementRows = tab === "laba_rugi"
+    ? incomeStatement.rows
+    : tab === "perubahan_ekuitas"
+      ? equityStatement.rows
+      : tab === "neraca"
+        ? balanceSheet.rows
+        : [];
+  const printableRows: PrintableFinancialRow[] = tab === "arus_kas"
+    ? cashFlowReportRows
+    : tab === "calk"
+      ? calkRows.map((row) => ({ kind: "item", label: row.section, detail: row.detail, amount: row.amount }))
+      : printableStatementRows.map((row) => ({
+          kind: row.isTotal ? "total" : "item",
+          label: row.label,
+          amount: row.amount,
+        }));
 
   const unpaidCount = useMemo(
     () =>
@@ -874,7 +1128,7 @@ export default function KeuanganPage() {
       incomeStatement.cogs + incomeStatement.cogsAdjustment,
     );
     return [
-      { name: "HPP Bahan Baku", value: cogsVal, color: "#ea580c" },
+              { name: "Biaya bahan", value: cogsVal, color: "#ea580c" },
       ...incomeStatement.opexBreakdown.map((op, idx) => ({
         name: op.label,
         value: Math.max(0, op.amount),
@@ -911,33 +1165,56 @@ export default function KeuanganPage() {
     window.setTimeout(() => setNotice(""), 3200);
   }
 
+  function saveAccount() {
+    const result = addCustomAccount({ name: accountName, parentCode: accountParentCode });
+    if (!result.ok) {
+      setAccountError(result.error);
+      return;
+    }
+    setAccountName("");
+    setAccountParentCode("6900");
+    setAccountError("");
+    setAccountFormOpen(false);
+    showNotice(`Akun “${result.data.name}” ditambahkan.`);
+  }
+
   function exportCsv() {
+    const reportName = FINANCIAL_REPORT_NAMES[tab];
+    if (!reportName) return;
+    const statementRows = tab === "laba_rugi"
+      ? incomeStatement.rows
+      : tab === "perubahan_ekuitas"
+        ? equityStatement.rows
+        : tab === "neraca"
+          ? balanceSheet.rows
+          : tab === "arus_kas"
+            ? cashFlowStatement.rows
+            : [];
     const rows: Array<Array<string | number>> = [
-      ["Laporan SAK EMKM", settings.name],
-      ["Periode", periodLabel],
-      [],
-      ["LAPORAN LABA RUGI", "Nilai (Rp)", "Penjelasan"],
-      ...incomeStatement.rows.map((r) => [r.label, r.amount, r.explanation]),
-      [],
-      ["LAPORAN ARUS KAS (METODE LANGSUNG)", "Nilai (Rp)", "Penjelasan"],
-      ...cashFlowStatement.rows.map((r) => [r.label, r.amount, r.explanation]),
-      [],
-      [
-        `NERACA RINGKAS (Per ${jakartaDateLabel(balanceSheet.asOfDate)})`,
-        "Nilai (Rp)",
-        "Penjelasan",
-      ],
-      ...balanceSheet.rows.map((r) => [r.label, r.amount, r.explanation]),
+      [settings.name, "", ""],
+      ["LAPORAN KEUANGAN", "", ""],
+      [reportName.toLocaleUpperCase("id-ID"), "", ""],
+      [tab === "neraca" ? "Tanggal laporan" : "Periode", tab === "neraca" ? jakartaDateLabel(balanceSheet.asOfDate) : periodLabel, ""],
+      ["", "", ""],
+      ...(tab === "calk"
+        ? [["No.", "Catatan", "Keterangan", "Jumlah (Rp)"]]
+        : [["No.", "Uraian", "Jumlah (Rp)"]]),
+      ...(tab === "calk"
+        ? calkRows.map((row, index): Array<string | number> => [index + 1, row.section, row.detail, row.amount ?? ""])
+        : statementRows.map((row, index): Array<string | number> => [index + 1, row.label, row.amount])),
     ];
 
-    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+    const columnCount = tab === "calk" ? 4 : 3;
+    const csv = rows
+      .map((row) => [...row, ...Array(Math.max(0, columnCount - row.length)).fill("")].map(csvCell).join(","))
+      .join("\r\n");
     const blob = new Blob([`\ufeff${csv}`], {
       type: "text/csv;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `sak-emkm-${settings.name
+    anchor.download = `${tab}-${settings.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "")}-${periodEnd}.csv`;
@@ -953,11 +1230,10 @@ export default function KeuanganPage() {
             {periodLabel} · {settings.name}
           </p>
           <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
-            Keuangan &amp; Prediksi Kas
+            Keuangan
           </h1>
           <p className="mt-2 text-[11px] font-medium text-muted">
-            Laporan SAK EMKM otomatis dari transaksi harian dan proyeksi arus
-            kas berbasis jadwal toko.
+            Laporan usaha dan prediksi kas dari transaksi yang tercatat.
           </p>
         </div>
 
@@ -965,28 +1241,55 @@ export default function KeuanganPage() {
           <button
             type="button"
             onClick={exportCsv}
-            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+            disabled={!["laba_rugi", "perubahan_ekuitas", "neraca", "arus_kas", "calk"].includes(tab)}
+            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download size={15} />
-            Export CSV
+            Unduh Laporan CSV
           </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
-          >
-            <FileText size={15} />
-            Cetak / PDF
-          </button>
+          {FINANCIAL_REPORT_NAMES[tab] ? (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              <FileText size={15} />
+              Cetak / Simpan PDF
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className="mt-6 hidden print:block">
-        <h1 className="text-[20px] font-extrabold text-ink">
-          Laporan SAK EMKM · {settings.name}
-        </h1>
-        <p className="mt-1 text-[11px] text-muted">{periodLabel}</p>
-      </div>
+      <article className="financial-print-report hidden print:block" aria-label={`${FINANCIAL_REPORT_NAMES[tab] ?? "Laporan keuangan"} untuk dicetak`}>
+        <header className="financial-report-heading">
+          <strong>{settings.name}</strong>
+          <strong>{FINANCIAL_REPORT_NAMES[tab] ?? "Laporan Keuangan"}</strong>
+          <span>{tab === "neraca" ? `Posisi per ${jakartaDateLabel(balanceSheet.asOfDate)}` : `Periode ${periodLabel}`}</span>
+          <span>{[settings.city, settings.province, settings.country].filter(Boolean).join(", ")}</span>
+        </header>
+        {printableRows.map((row, index) => {
+          if (row.kind === "spacer") return <div key={`spacer-${index}`} className="financial-report-spacer" />;
+          if (row.kind === "section") {
+            return <h2 key={row.label} className="financial-report-section">{row.label}</h2>;
+          }
+          const rowClass = row.kind === "headline"
+            ? "financial-report-row financial-report-profit"
+            : row.kind === "subheading"
+              ? "financial-report-row financial-report-subheading"
+              : row.kind === "total"
+                ? "financial-report-row financial-report-total"
+                : "financial-report-row financial-report-item";
+          return (
+            <div key={`${row.kind}-${row.label}-${index}`} className={rowClass}>
+              <span>
+                {row.label}{row.kind === "subheading" ? ":" : ""}
+                {row.detail ? <small className="financial-report-detail">{row.detail}</small> : null}
+              </span>
+              {row.amount !== undefined ? <strong>{reportCurrency(row.amount)}</strong> : null}
+            </div>
+          );
+        })}
+      </article>
 
       {notice ? (
         <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800 print:hidden">
@@ -1003,8 +1306,7 @@ export default function KeuanganPage() {
                 Catat Transaksi Keuangan Harian
               </p>
               <p className="text-[10px] text-muted">
-                Jurnal akuntansi &amp; laporan SAK EMKM diperbarui otomatis di
-                balik layar.
+                Transaksi yang dicatat akan memperbarui laporan secara otomatis.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1086,7 +1388,7 @@ export default function KeuanganPage() {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           {
             label: "Penjualan Bersih",
@@ -1105,12 +1407,20 @@ export default function KeuanganPage() {
             up: incomeStatement.netProfit >= 0,
           },
           {
-            label: "Saldo Kas Akhir",
-            value: compactRupiah(cashFlowStatement.closingCash),
-            note: `Operasi ${compactRupiah(cashFlowStatement.operating.netOperating)}`,
+            label: "Kas",
+            value: compactRupiah(balanceSheet.assets.cash),
+            note: "Saldo akhir periode",
             icon: Landmark,
             tint: "bg-sky-50 text-sky-600",
-            up: cashFlowStatement.closingCash >= 0,
+            up: balanceSheet.assets.cash >= 0,
+          },
+          {
+            label: "Bank",
+            value: compactRupiah(balanceSheet.assets.bank),
+            note: "Saldo akhir periode",
+            icon: Landmark,
+            tint: "bg-stone-100 text-stone-600",
+            up: balanceSheet.assets.bank >= 0,
           },
           {
             label: "Utang Supplier",
@@ -1154,11 +1464,14 @@ export default function KeuanganPage() {
       <div className="mt-5 flex flex-wrap gap-2 print:hidden">
         {(
           [
-            ["laba_rugi", "Laporan Laba Rugi"],
-            ["arus_kas", "Arus Kas (Langsung)"],
-            ["neraca", "Neraca Ringkas"],
-            ["prediksi", `Prediksi Kas (${horizon} Hari)`],
-            ["audit", "Jurnal Otomatis & Kartu Stok Average"],
+            ["laba_rugi", "Laba Rugi"],
+            ["perubahan_ekuitas", "Perubahan Ekuitas"],
+            ["neraca", "Neraca"],
+            ["arus_kas", "Arus Kas"],
+            ["calk", "CaLK"],
+            ["akun", "Daftar Akun"],
+            ["prediksi", `Prediksi ${horizon} Hari`],
+            ["audit", "Jurnal & Aktivitas"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1184,20 +1497,25 @@ export default function KeuanganPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[16px] font-bold text-ink">
-                  Laporan Laba Rugi (SAK EMKM)
+                  Laporan Laba Rugi
                 </h2>
                 <p className="mt-0.5 text-[10px] text-muted">
-                  Dihitung dari harga &amp; HPP Average yang terkunci saat
-                  penjualan terjadi.
+                  Menggunakan harga jual dan biaya bahan saat transaksi.
                 </p>
               </div>
               <span className="rounded-full bg-brand-tint px-3 py-1 text-[9.5px] font-bold text-brand">
-                Akrual · {periodLabel}
+                {periodLabel}
               </span>
             </div>
 
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
+                <thead>
+                  <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                    <th className="border-b border-line px-2 py-2">Uraian</th>
+                    <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {incomeStatement.rows.map((row) => (
                     <tr
@@ -1214,9 +1532,6 @@ export default function KeuanganPage() {
                           )}
                         >
                           {row.label}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-muted">
-                          {row.explanation}
                         </p>
                       </td>
                       <td
@@ -1237,29 +1552,29 @@ export default function KeuanganPage() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-brand-tint p-3.5">
               <div>
                 <p className="text-[10px] font-semibold text-muted">
-                  Titik Impas (Break-Even Point)
+                  Titik Impas
                 </p>
                 <p className="tabular text-[13px] font-extrabold text-ink">
                   {incomeStatement.revenueNet === 0
                     ? "Belum ada transaksi"
                     : incomeStatement.bepUnits === null
-                      ? "Margin kontribusi negatif"
+                      ? "Harga jual belum menutup biaya bahan"
                       : `${incomeStatement.bepUnits.toLocaleString("id-ID")} porsi (${incomeStatement.bepPerDay ?? 0} porsi/hari)`}
                 </p>
               </div>
               <p className="tabular text-[10px] font-bold text-brand">
-                Food cost {incomeStatement.foodCostPct.toFixed(1).replace(".", ",")}%
+                Biaya bahan {incomeStatement.foodCostPct.toFixed(1).replace(".", ",")}%
               </p>
             </div>
           </section>
 
           <section className="card min-w-0 p-5">
             <h2 className="text-[16px] font-bold text-ink">
-              Komposisi HPP &amp; Beban Operasional
+              Biaya Bahan &amp; Biaya Usaha
             </h2>
             {costComposition.length === 0 ? (
               <div className="mt-4 grid h-[220px] place-items-center rounded-2xl border border-dashed border-line px-4 text-center text-[11px] text-muted">
-                Belum ada HPP atau biaya operasional pada periode ini.
+                Belum ada biaya bahan atau biaya usaha pada periode ini.
               </div>
             ) : (
               <>
@@ -1322,8 +1637,7 @@ export default function KeuanganPage() {
                   Laporan Arus Kas (Metode Langsung)
                 </h2>
                 <p className="mt-0.5 text-[10px] text-muted">
-                  Mutasi uang riil di akun 1100 Kas &amp; Bank (terpisah dari
-                  utang/tempo).
+                  Uang yang benar-benar masuk dan keluar selama periode ini.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[9.5px] font-bold text-emerald-700">
@@ -1335,6 +1649,12 @@ export default function KeuanganPage() {
 
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
+                <thead>
+                  <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                    <th className="border-b border-line px-2 py-2">Uraian</th>
+                    <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {cashFlowStatement.rows.map((row) => (
                     <tr
@@ -1351,9 +1671,6 @@ export default function KeuanganPage() {
                           )}
                         >
                           {row.label}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-muted">
-                          {row.explanation}
                         </p>
                       </td>
                       <td
@@ -1431,11 +1748,10 @@ export default function KeuanganPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-bold text-ink">
-                Neraca Ringkas (Posisi per {jakartaDateLabel(balanceSheet.asOfDate)})
+                Neraca · {jakartaDateLabel(balanceSheet.asOfDate)}
               </h2>
               <p className="mt-0.5 text-[10px] text-muted">
-                Posisi kumulatif kekayaan (Aset), kewajiban (Liabilitas), dan
-                hak pemilik (Ekuitas).
+                Ringkasan aset, tagihan, dan modal usaha.
               </p>
             </div>
             <span
@@ -1448,8 +1764,8 @@ export default function KeuanganPage() {
             >
               <CheckCircle2 size={13} />
               {balanceSheet.isBalanced
-                ? `Seimbang: Aset (${rupiah(balanceSheet.assets.totalAssets)}) = Liabilitas + Ekuitas (${rupiah(balanceSheet.liabilities.totalLiabilities + balanceSheet.equity.totalEquity)})`
-                : "Tidak seimbang — periksa jurnal"}
+                ? "Seimbang"
+                : "Perlu periksa catatan transaksi"}
             </span>
           </div>
 
@@ -1457,9 +1773,7 @@ export default function KeuanganPage() {
             <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[10.5px] text-[#9a3412]">
               <TriangleExclamationPoint size={16} className="mt-0.5 shrink-0" />
               <span>
-                Catatan Persediaan: Sebagian bahan saat ini bersaldo minus
-                karena transaksi kasir non-blokir. Silakan lakukan rekonsiliasi
-                nota/opname di{" "}
+                Sebagian stok tercatat minus. Periksa dan sesuaikan jumlah bahan di{" "}
                 <Link href="/stok" className="font-bold underline">
                   halaman Stok
                 </Link>
@@ -1470,6 +1784,12 @@ export default function KeuanganPage() {
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[480px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <th className="border-b border-line px-2 py-2">Uraian</th>
+                  <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
+                </tr>
+              </thead>
               <tbody>
                 {balanceSheet.rows.map((row) => (
                   <tr
@@ -1486,9 +1806,6 @@ export default function KeuanganPage() {
                         )}
                       >
                         {row.label}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-muted">
-                        {row.explanation}
                       </p>
                     </td>
                     <td
@@ -1508,6 +1825,163 @@ export default function KeuanganPage() {
         </section>
       ) : null}
 
+      {tab === "perubahan_ekuitas" ? (
+        <section className="card mt-4 p-5">
+          <div>
+            <h2 className="text-[16px] font-bold text-ink">Laporan Perubahan Ekuitas</h2>
+            <p className="mt-1 text-[11px] text-muted">Perubahan hak pemilik selama {periodLabel}.</p>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <th className="border-b border-line px-2 py-2">Uraian</th>
+                  <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {equityStatement.rows.map((row) => (
+                  <tr key={row.label} className={row.isTotal ? "bg-brand-tint/50" : ""}>
+                    <td className={cn("border-b border-line/80 px-2 py-3 text-[12px]", row.isTotal ? "font-extrabold text-ink" : "font-medium text-[#5c4a40]")}>
+                      {row.label}
+                    </td>
+                    <td className={cn("tabular border-b border-line/80 px-2 py-3 text-right text-[12px]", row.isTotal ? "font-extrabold" : "font-semibold", row.amount < 0 ? "text-rose-600" : "text-ink")}>
+                      {rupiah(row.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === "calk" ? (
+        <section className="card mt-4 p-5">
+          <div>
+            <h2 className="text-[16px] font-bold text-ink">Catatan atas Laporan Keuangan</h2>
+            <p className="mt-1 text-[11px] text-muted">Rincian singkat untuk membantu membaca angka laporan.</p>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[540px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <th className="border-b border-line px-2 py-2">Catatan</th>
+                  <th className="border-b border-line px-2 py-2">Keterangan</th>
+                  <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {calkRows.map((row, index) => (
+                  <tr key={row.section} className={index % 2 === 1 ? "bg-brand-tint/30" : ""}>
+                    <td className="border-b border-line/80 px-2 py-3 align-top text-[11.5px] font-semibold text-ink">{index + 1}. {row.section}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[11px] leading-relaxed text-[#5c4a40]">{row.detail}</td>
+                    <td className="tabular border-b border-line/80 px-2 py-3 text-right text-[11.5px] font-semibold text-ink">{row.amount === undefined ? "—" : rupiah(row.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === "akun" ? (
+        <section className="card mt-4 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-bold text-ink">Daftar Akun</h2>
+              <p className="mt-1 max-w-[620px] text-[11px] leading-relaxed text-muted">
+                Akun bawaan dan akun tambahan usaha. Akun tambahan dibuat di bawah kelompok akun yang sesuai agar laporan tetap rapi.
+              </p>
+            </div>
+            {isOwner ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountError("");
+                  setAccountFormOpen((open) => !open);
+                }}
+                className="flex min-h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              >
+                <Plus size={15} /> Tambah akun
+              </button>
+            ) : null}
+          </div>
+
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-[10.5px] leading-relaxed text-amber-900">
+            Akun tambahan disimpan sebagai subakun. Jurnal otomatis dan saldo laporan tetap tercatat pada kelompok akun induknya.
+          </div>
+
+          {accountFormOpen && isOwner ? (
+            <div className="mt-4 rounded-2xl border border-line bg-brand-tint/40 p-4">
+              <h3 className="text-[12px] font-bold text-ink">Tambah akun baru</h3>
+              <p className="mt-1 text-[10.5px] text-muted">Pilih kelompok yang paling sesuai; kode akun dibuat otomatis.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <label>
+                  <span className="text-[10.5px] font-semibold text-[#6b5a50]">Nama akun</span>
+                  <input
+                    value={accountName}
+                    maxLength={60}
+                    onChange={(event) => {
+                      setAccountName(event.target.value);
+                      setAccountError("");
+                    }}
+                    placeholder="Contoh: Promosi media sosial"
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[11.5px] outline-none focus:border-brand"
+                  />
+                </label>
+                <label>
+                  <span className="text-[10.5px] font-semibold text-[#6b5a50]">Kelompok akun</span>
+                  <select
+                    value={accountParentCode}
+                    onChange={(event) => setAccountParentCode(event.target.value as AccountCode)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[11.5px] outline-none focus:border-brand"
+                  >
+                    {ACCOUNT_PARENT_OPTIONS.map((option) => (
+                      <option key={option.code} value={option.code}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={saveAccount}
+                  className="min-h-11 rounded-full bg-brand-deep px-5 text-[11px] font-bold text-white"
+                >
+                  Simpan akun
+                </button>
+              </div>
+              {accountError ? <p role="alert" className="mt-2 text-[10.5px] font-semibold text-rose-700">{accountError}</p> : null}
+            </div>
+          ) : null}
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <th className="border-b border-line px-2 py-2">Kode</th>
+                  <th className="border-b border-line px-2 py-2">Nama akun</th>
+                  <th className="border-b border-line px-2 py-2">Kelompok</th>
+                  <th className="border-b border-line px-2 py-2">Jenis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accountRows.map((account) => (
+                  <tr key={account.code}>
+                    <td className="tabular border-b border-line/80 px-2 py-3 text-[11px] font-semibold text-muted">{account.code}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[11.5px] font-semibold text-ink">
+                      {account.name}
+                      {account.kind === "Tambahan" ? <span className="mt-0.5 block text-[10px] font-normal text-muted">Induk: {account.parent}</span> : null}
+                    </td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[11px] text-[#5c4a40]">{account.group}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[10.5px] text-muted">{account.kind}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
       {/* Tab 4: Prediksi Arus Kas */}
       {tab === "prediksi" ? (
         <div className="mt-4 space-y-4">
@@ -1519,7 +1993,7 @@ export default function KeuanganPage() {
                 </h2>
                 <p className="mt-0.5 text-[10.5px] text-muted">
                   Menggabungkan pola omzet harian, estimasi restock mendekati
-                  ROP, jadwal biaya rutin, dan jatuh tempo utang.
+                  belanja stok, biaya rutin, dan tagihan jatuh tempo.
                 </p>
               </div>
               <div className="flex gap-1.5 rounded-full border border-line bg-brand-tint/40 p-1">
@@ -1579,7 +2053,7 @@ export default function KeuanganPage() {
                       : "Waspada Pengetatan Kas di Bawah Buffer Aman"}
                   </p>
                   <p className="mt-0.5">
-                    Proyeksi kas menyentuh di bawah buffer 3 hari (
+                    Proyeksi kas turun di bawah kebutuhan tiga hari (
                     {rupiah(forecast.safetyBuffer)}) mulai{" "}
                     <b>
                       {forecast.cashCrunchWarning.firstCrunchDate
@@ -1771,7 +2245,7 @@ export default function KeuanganPage() {
                       Kas Masuk
                     </th>
                     <th className="border-b border-line pb-2 text-right">
-                      Restock ROP
+                      Belanja stok
                     </th>
                     <th className="border-b border-line pb-2 text-right">
                       Biaya Rutin
@@ -1833,17 +2307,16 @@ export default function KeuanganPage() {
         </div>
       ) : null}
 
-      {/* Tab 5: Jurnal Otomatis & Kartu Stok Average */}
+      {/* Catatan transaksi dan perubahan stok */}
       {tab === "audit" ? (
         <section className="card mt-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-bold text-ink">
-                Lihat Jurnal Otomatis &amp; Kartu Stok Average
+                Lihat Catatan Transaksi &amp; Stok
               </h2>
               <p className="mt-0.5 text-[10.5px] text-muted">
-                Audit lengkap setiap jurnal double-entry (Debit = Kredit) dan
-                mutasi persediaan Moving Weighted Average, termasuk aktivitas akun.
+                Catatan transaksi, perubahan stok, dan aktivitas pengguna.
               </p>
             </div>
             <div className="flex gap-1.5 rounded-full border border-line bg-brand-tint/40 p-1">
@@ -1902,7 +2375,7 @@ export default function KeuanganPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[9.5px] font-bold uppercase text-brand">
-                          {entry.sourceType}
+                          {JOURNAL_SOURCE_LABELS[entry.sourceType]}
                         </span>
                         <span className="ml-2 text-[11.5px] font-bold text-ink">
                           {entry.summary}
@@ -1973,10 +2446,10 @@ export default function KeuanganPage() {
                     <th className="border-b border-line pb-2">Tipe</th>
                     <th className="border-b border-line pb-2 text-right">Qty</th>
                     <th className="border-b border-line pb-2 text-right">
-                      Unit Cost
+                      Biaya per unit
                     </th>
                     <th className="border-b border-line pb-2 text-right">
-                      Nilai GL 1300
+                      Nilai Persediaan
                     </th>
                     <th className="border-b border-line pb-2 text-right">
                       Saldo Akhir

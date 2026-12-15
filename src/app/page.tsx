@@ -118,9 +118,9 @@ export default function LandingPage() {
   const susuDays = susuIng ? daysLeft(susuIng) : 2;
 
   return (
-    <div className="min-h-screen bg-[#fdfaf8] text-ink overflow-x-hidden">
+    <div className="min-h-screen bg-[#fdfaf8] text-ink overflow-x-clip">
       <header className="sticky top-0 z-50 border-b border-line bg-[#fdfaf8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between px-5 sm:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-2 px-3.5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-deep text-white">
               <ChefHat size={18} />
@@ -146,17 +146,15 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <form action={demoLoginAction} className="hidden sm:block">
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-4 text-[12.5px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint active:scale-[0.98]"
-              >
-                Coba Demo
-              </button>
-            </form>
+            <Link
+              href="/login"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-3 text-[11.5px] font-bold text-ink transition hover:bg-brand-tint sm:px-4 sm:text-[12.5px]"
+            >
+              Masuk
+            </Link>
             <Link
               href="/register"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-5 text-[12.5px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98]"
+              className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-full bg-brand-deep px-2.5 text-[9.5px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98] sm:gap-1.5 sm:px-5 sm:text-[12.5px]"
             >
               Daftar Sekarang
               <ArrowRight size={14} />
@@ -167,7 +165,7 @@ export default function LandingPage() {
 
       <main>
         {/* Hero */}
-        <section className="mx-auto grid w-full max-w-[1160px] items-center gap-12 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:py-24">
+        <section className="mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-[1160px] content-center items-center gap-10 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
           <div>
             <h1 className="text-balance text-[36px] font-extrabold leading-[1.08] tracking-[-0.035em] text-ink sm:text-[48px] lg:text-[54px]">
               Resep terukur, stok terjaga, pembukuan rapi otomatis.
@@ -190,9 +188,9 @@ export default function LandingPage() {
               <form action={demoLoginAction}>
                 <button
                   type="submit"
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-line bg-white px-6 text-[13.5px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint active:scale-[0.98]"
+                  className="inline-flex min-h-[48px] items-center rounded-full border border-line bg-white px-6 text-[13.5px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint active:scale-[0.98]"
                 >
-                  Lihat Demo Toko
+                  Coba Demo
                 </button>
               </form>
             </div>
@@ -403,8 +401,7 @@ export default function LandingPage() {
                   Siap rapikan resep, stok, dan arus kas tokomu?
                 </h2>
                 <p className="mt-2.5 text-[14px] leading-relaxed text-white/80">
-                  Buat akun usaha gratis sekarang atau uji langsung memakai data
-                  contoh Kedai Kopi Senja.
+                  Buat akun usaha gratis dan mulai rapikan operasional tokomu.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -415,14 +412,6 @@ export default function LandingPage() {
                   Daftar Sekarang
                   <ArrowRight size={15} />
                 </Link>
-                <form action={demoLoginAction}>
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-[48px] items-center rounded-full border border-white/30 px-5 text-[13px] font-semibold text-white transition hover:bg-white/10 active:scale-[0.98]"
-                  >
-                    Coba Demo
-                  </button>
-                </form>
               </div>
             </div>
           </div>

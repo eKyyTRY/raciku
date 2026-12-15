@@ -33,6 +33,7 @@ import {
   rupiah,
 } from "@/lib/utils";
 import type { Ingredient, MenuItem, SaleRecord, StoreSnapshot } from "@/types/racik";
+import { MenuImage } from "@/components/menu-image";
 
 function CardHeader({
   title,
@@ -278,9 +279,12 @@ export function TopSellersCard({
               className="rounded-2xl p-2.5"
               style={{ backgroundColor: row.menu.tint }}
             >
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-white/75 text-[20px] shadow-[0_6px_14px_-10px_rgba(28,20,16,0.4)]">
-                {row.menu.emoji}
-              </div>
+              <MenuImage
+                imageData={row.menu.imageData}
+                emoji={row.menu.emoji}
+                tint="rgba(255,255,255,0.75)"
+                className="h-10 w-10 rounded-xl text-[20px] shadow-[0_6px_14px_-10px_rgba(28,20,16,0.4)]"
+              />
               <p className="mt-2 line-clamp-2 text-[10.5px] font-bold leading-tight text-ink">
                 {row.menu.name}
               </p>

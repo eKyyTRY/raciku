@@ -77,7 +77,7 @@ interface PlannedPurchase {
   ingredientId: string;
   qtyPurchase: number;
   totalCost: number;
-  paymentType: "tunai" | "tempo";
+  paymentType: "tunai" | "bank" | "tempo";
   supplierName: string;
   dueDate?: string;
   occurredAt: string;

@@ -8,8 +8,6 @@ import {
   Loader2,
   LockKeyhole,
   Mail,
-  ShieldCheck,
-  User,
 } from "lucide-react";
 import { loginAction, type AuthState } from "@/app/actions/auth";
 import { AuthFoldShell } from "@/components/auth-fold-shell";
@@ -18,8 +16,8 @@ const initialState: AuthState = {};
 
 export default function LoginPage() {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
-  const [email, setEmail] = useState("ayu@racik.id");
-  const [password, setPassword] = useState("Racik#2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -132,50 +130,6 @@ export default function LoginPage() {
         </Link>
       </p>
 
-      <div className="mt-6 border-t border-line pt-4">
-        <p className="text-[10.5px] font-bold text-[#6b5a50]">
-          Coba cepat akun demo terpisah (Kedai Kopi Senja):
-        </p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => {
-              setEmail("ayu@racik.id");
-              setPassword("Racik#2026");
-            }}
-            className="flex min-h-[44px] items-center gap-2 rounded-lg border border-line bg-[#fdfaf8] px-3 py-2 text-left transition hover:border-brand hover:bg-brand-tint"
-          >
-            <ShieldCheck size={15} className="shrink-0 text-brand-deep" />
-            <span className="min-w-0">
-              <span className="block text-[11px] font-bold text-ink">
-                Admin
-              </span>
-              <span className="block truncate text-[10px] text-[#6b5a50]">
-                ayu@racik.id · Racik#2026
-              </span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEmail("kasir@racik.id");
-              setPassword("Kasir#2026");
-            }}
-            className="flex min-h-[44px] items-center gap-2 rounded-lg border border-line bg-[#fdfaf8] px-3 py-2 text-left transition hover:border-brand hover:bg-brand-tint"
-          >
-            <User size={15} className="shrink-0 text-brand-deep" />
-            <span className="min-w-0">
-              <span className="block text-[11px] font-bold text-ink">
-                Kasir
-              </span>
-              <span className="block truncate text-[10px] text-[#6b5a50]">
-                kasir@racik.id · Kasir#2026
-              </span>
-            </span>
-          </button>
-        </div>
-      </div>
     </AuthFoldShell>
   );
 }

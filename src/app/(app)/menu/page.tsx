@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AddMenuModal } from "@/components/add-menu-modal";
+import { MenuImage, MenuImageInput } from "@/components/menu-image";
 import {
   daysLeft,
   foodCostPercent,
@@ -111,9 +112,12 @@ function RecipeDetail({
   const [yieldPct, setYieldPct] = useState(recipe?.yieldPct ?? 100);
   const [wastePct, setWastePct] = useState(recipe?.wastePct ?? defaultWastePct);
   const [price, setPrice] = useState(menu.price);
+  const [imageData, setImageData] = useState<string | undefined>(menu.imageData);
+  const [imageProcessing, setImageProcessing] = useState(false);
   const [editing, setEditing] = useState(!readOnly && initialEditing);
   const [error, setError] = useState("");
   const [newIngredientId, setNewIngredientId] = useState("");
+  const [showRecipeSuggestions, setShowRecipeSuggestions] = useState(false);
 
   // Inline new-ingredient form state
   const [showNewIng, setShowNewIng] = useState(false);
@@ -217,6 +221,7 @@ function RecipeDetail({
     setYieldPct(recipe?.yieldPct ?? 100);
     setWastePct(recipe?.wastePct ?? defaultWastePct);
     setPrice(menu.price);
+    setImageData(menu.imageData);
     setEditing(false);
     setShowNewIng(false);
     setError("");
@@ -313,8 +318,16 @@ function RecipeDetail({
   }
 
   function save() {
+    if (imageProcessing) {
+      setError("Tunggu sampai gambar selesai diproses.");
+      return;
+    }
     if (yieldPct <= 0 || yieldPct > 100) {
       setError("Yield harus antara 1% sampai 100%.");
+      return;
+    }
+    if (lines.some((line) => !Number.isFinite(line.qty) || line.qty <= 0)) {
+      setError("Pastikan takaran setiap bahan lebih dari 0.");
       return;
     }
     if (!Number.isFinite(price) || price <= 0) {
@@ -328,7 +341,9 @@ function RecipeDetail({
       return;
     }
     onSaveRecipe({ lines, yieldPct, wastePct });
-    if (price !== menu.price) onUpdateMenu({ price });
+    if (price !== menu.price || imageData !== menu.imageData) {
+      onUpdateMenu({ price, imageData: imageData ?? "" });
+    }
     setEditing(false);
     setShowNewIng(false);
     setError("");
@@ -338,12 +353,12 @@ function RecipeDetail({
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span
-            className="grid h-14 w-14 place-items-center rounded-2xl text-[26px]"
-            style={{ backgroundColor: menu.tint }}
-          >
-            {menu.emoji}
-          </span>
+          <MenuImage
+            imageData={imageData}
+            emoji={menu.emoji}
+            tint={menu.tint}
+            className="h-14 w-14 rounded-2xl text-[26px]"
+          />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[19px] font-extrabold tracking-[-0.03em] text-ink">
@@ -375,7 +390,8 @@ function RecipeDetail({
               <button
                 type="button"
                 onClick={save}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                disabled={imageProcessing}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
               >
                 <Check size={14} />
                 Simpan Resep
@@ -389,7 +405,7 @@ function RecipeDetail({
                 className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 <Pencil size={13} />
-                Edit resep
+                Edit menu &amp; resep
               </button>
               <button
                 type="button"
@@ -437,7 +453,7 @@ function RecipeDetail({
 
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {[
-          { label: "HPP perencanaan", value: rupiah(hpp) },
+                  { label: "Biaya bahan / porsi", value: rupiah(hpp) },
           {
             label: "Harga jual",
             value: editing ? (
@@ -494,7 +510,7 @@ function RecipeDetail({
               Resep belum lengkap
             </h3>
             <p className="mx-auto mt-1.5 max-w-[290px] text-[11px] leading-relaxed text-muted">
-              Tambahkan bahan dan takaran agar HPP Moving Weighted Average dan pemotongan stok kasir berjalan otomatis.
+              Tambahkan bahan dan takaran agar biaya bahan dihitung dan stok berkurang otomatis saat transaksi.
             </p>
             {!readOnly ? (
               <button
@@ -515,7 +531,7 @@ function RecipeDetail({
             <div className="mt-4 grid gap-2.5 rounded-2xl border border-line p-3 sm:grid-cols-2">
               <label className="block">
                 <span className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
-                  Yield (%) — efisiensi bahan bersih
+                  Bahan yang dapat dipakai (%)
                 </span>
                 <input
                   type="number"
@@ -531,7 +547,7 @@ function RecipeDetail({
               </label>
               <label className="block">
                 <span className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
-                  Waste Allowance (%) — cadangan susut
+                  Cadangan bahan (%)
                 </span>
                 <input
                   type="number"
@@ -555,7 +571,7 @@ function RecipeDetail({
                   <th className="border-b border-line pb-2.5">Bahan</th>
                   <th className="border-b border-line pb-2.5 text-right">Takaran</th>
                   <th className="border-b border-line pb-2.5 text-right">
-                    Avg Cost / unit
+                    Biaya per satuan
                   </th>
                   <th className="border-b border-line pb-2.5 text-right">Biaya</th>
                   <th className="border-b border-line pb-2.5 pl-4">Stok</th>
@@ -656,38 +672,54 @@ function RecipeDetail({
           {editing ? (
             <div className="mt-3 space-y-2.5 rounded-2xl bg-brand-tint/50 p-3">
               {contextSuggestions.ingredients.length > 0 ? (
-                <div className="rounded-xl border border-[#f2dccb] bg-[#fff8f2] p-2.5">
-                  <p className="text-[10.5px] font-bold text-brand-deep">
-                    Rekomendasi Bahan &amp; Takaran (Konteks Usaha)
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {contextSuggestions.ingredients.map((rec) => {
-                      const already = lines.some(
-                        (l) =>
-                          l.name.trim().toLowerCase() ===
-                          rec.name.trim().toLowerCase(),
-                      );
-                      return (
-                        <button
-                          key={rec.key}
-                          type="button"
-                          disabled={already}
-                          onClick={() => applyRecommendedIngredient(rec)}
-                          className={cn(
-                            "min-h-[44px] rounded-full border px-3 text-[10.5px] font-bold transition",
-                            already
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-line bg-white text-ink hover:border-brand hover:bg-brand-tint",
-                          )}
-                        >
-                          {already ? "✓ " : "+ "}
-                          {rec.name} ({rec.qtyUsage} {rec.usageUnit})
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showRecipeSuggestions}
+                    onClick={() => setShowRecipeSuggestions((shown) => !shown)}
+                    className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
+                  >
+                    <Sparkles size={12} className="mr-1.5 inline text-brand" />
+                    {showRecipeSuggestions ? "Sembunyikan saran bahan" : "Lihat saran bahan"}
+                  </button>
+                  {showRecipeSuggestions ? (
+                    <div className="mt-2 rounded-xl border border-[#f2dccb] bg-[#fff8f2] p-2.5">
+                      <p className="text-[10.5px] font-bold text-brand-deep">
+                        Saran bahan dan takaran
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {contextSuggestions.ingredients.map((rec) => {
+                          const already = lines.some(
+                            (line) => line.name.trim().toLowerCase() === rec.name.trim().toLowerCase(),
+                          );
+                          return (
+                            <button
+                              key={rec.key}
+                              type="button"
+                              disabled={already}
+                              onClick={() => applyRecommendedIngredient(rec)}
+                              className={cn(
+                                "min-h-[44px] rounded-full border px-3 text-[10.5px] font-bold transition",
+                                already
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-line bg-white text-ink hover:border-brand hover:bg-brand-tint",
+                              )}
+                            >
+                              {already ? "✓ " : "+ "}
+                              {rec.name} ({rec.qtyUsage} {rec.usageUnit})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
+
+              <div>
+                <p className="text-[10.5px] font-bold text-ink">Input resep sendiri</p>
+                <p className="text-[10px] text-muted">Pilih bahan, masukkan takaran per porsi, atau buat bahan baru bila belum ada di daftar.</p>
+              </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -835,7 +867,7 @@ function RecipeDetail({
             <div className="rounded-2xl bg-brand-tint/60 p-3.5">
               <div className="flex items-center gap-2 text-[10.5px] font-semibold text-brand-deep">
                 <Sparkles size={13} />
-                Moving Weighted Average &amp; Yield
+                Biaya bahan &amp; hasil pakai
               </div>
               <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
                 Margin saat ini{" "}
@@ -847,7 +879,7 @@ function RecipeDetail({
             </div>
             <div className="rounded-2xl border border-line p-3.5">
               <div className="flex justify-between text-[10.5px] text-muted">
-                <span>HPP pokok (yield {yieldPct}%)</span>
+                <span>Biaya sebelum susut ({yieldPct}%)</span>
                 <span className="tabular font-semibold text-ink">
                   {rupiah(Math.round(breakdown.baseCost))}
                 </span>
@@ -865,12 +897,22 @@ function RecipeDetail({
                 </span>
               </div>
               <div className="mt-2 flex justify-between border-t border-line pt-2 text-[11.5px] font-bold">
-                <span>HPP perencanaan</span>
+                <span>Biaya bahan / porsi</span>
                 <span className="tabular text-brand">{rupiah(hpp)}</span>
               </div>
             </div>
           </div>
         </>
+      ) : null}
+
+      {editing && !readOnly ? (
+        <div className="mt-4">
+          <MenuImageInput
+            imageData={imageData}
+            onChange={setImageData}
+            onProcessingChange={setImageProcessing}
+          />
+        </div>
       ) : null}
 
       {error ? (
@@ -1109,16 +1151,12 @@ function MenuPageInner() {
                       : "hover:bg-brand-tint",
                   )}
                 >
-                  <span
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[18px]"
-                    style={{
-                      backgroundColor: active
-                        ? "rgba(255,255,255,0.14)"
-                        : item.tint,
-                    }}
-                  >
-                    {item.emoji}
-                  </span>
+                  <MenuImage
+                    imageData={item.imageData}
+                    emoji={item.emoji}
+                    tint={active ? "rgba(255,255,255,0.14)" : item.tint}
+                    className="h-10 w-10 rounded-xl text-[18px]"
+                  />
                   <span className="min-w-0 flex-1">
                     <span
                       className={cn(

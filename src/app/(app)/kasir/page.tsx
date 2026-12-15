@@ -22,6 +22,7 @@ import { marginPercent } from "@/lib/calc";
 import { calculateRecipeYieldUsage } from "@/lib/engines";
 import { useData } from "@/lib/store";
 import { printSaleReceipt } from "@/lib/receipt";
+import { MenuImage } from "@/components/menu-image";
 import {
   cn,
   jakartaDateLabel,
@@ -490,12 +491,12 @@ export default function KasirPage() {
                       {inCart.qty}
                     </span>
                   ) : null}
-                  <span
-                    className="grid h-11 w-11 place-items-center rounded-xl text-[21px]"
-                    style={{ backgroundColor: menu.tint }}
-                  >
-                    {menu.emoji}
-                  </span>
+                  <MenuImage
+                    imageData={menu.imageData}
+                    emoji={menu.emoji}
+                    tint={menu.tint}
+                    className="h-11 w-11 rounded-xl text-[21px]"
+                  />
                   <p className="mt-2 line-clamp-2 min-h-[28px] text-[11px] font-bold leading-tight text-ink">
                     {menu.name}
                   </p>
@@ -639,12 +640,12 @@ export default function KasirPage() {
                       className="rounded-2xl bg-brand-tint/60 p-2.5"
                     >
                       <div className="flex items-start gap-2.5">
-                        <span
-                          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[16px]"
-                          style={{ backgroundColor: line.menu.tint }}
-                        >
-                          {line.menu.emoji}
-                        </span>
+                        <MenuImage
+                          imageData={line.menu.imageData}
+                          emoji={line.menu.emoji}
+                          tint={line.menu.tint}
+                          className="h-9 w-9 rounded-xl text-[16px]"
+                        />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-bold text-ink">
                             {line.menu.name}

@@ -2,6 +2,7 @@ import type {
   AccountCode,
   BusinessContext,
   BusinessSettings,
+  CustomAccount,
   Expense,
   JournalEntry,
   JournalLine,
@@ -19,6 +20,7 @@ export const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
 
 const VALID_ACCOUNT_CODES = new Set<AccountCode>([
   "1100",
+  "1110",
   "1300",
   "1500",
   "2100",
@@ -35,6 +37,29 @@ const VALID_ACCOUNT_CODES = new Set<AccountCode>([
   "6500",
   "6900",
 ]);
+
+export function sanitizeCustomAccountRecord(raw: unknown): CustomAccount | null {
+  if (!isPlainObject(raw) || hasOwnForbiddenKey(raw)) return null;
+  const id = cleanSingleLineText(raw.id, 80);
+  const code = cleanSingleLineText(raw.code, 24);
+  const name = cleanSingleLineText(raw.name, 60);
+  const parentCode = cleanSingleLineText(raw.parentCode, 4) as AccountCode;
+  if (
+    !id ||
+    !name ||
+    !VALID_ACCOUNT_CODES.has(parentCode) ||
+    !new RegExp(`^${parentCode}-\\d{2,}$`).test(code)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    code,
+    name,
+    parentCode,
+    createdAt: cleanSingleLineText(raw.createdAt, 48, new Date(0).toISOString()),
+  };
+}
 
 const VALID_JOURNAL_SOURCES = new Set<JournalEntry["sourceType"]>([
   "opening",
@@ -149,7 +174,22 @@ export const MENU_PATCH_FIELDS = [
   "targetMargin",
   "emoji",
   "tint",
+  "imageData",
 ] as const;
+
+const MAX_MENU_IMAGE_DATA_LENGTH = 140_000;
+const JPEG_DATA_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+
+function sanitizeMenuImageData(value: unknown): string | undefined {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_MENU_IMAGE_DATA_LENGTH ||
+    !JPEG_DATA_URL.test(value)
+  ) {
+    return undefined;
+  }
+  return value;
+}
 
 export function sanitizeMenuPatch(patch: unknown): Partial<MenuItem> {
   const raw = pickAllowed<Record<string, unknown>>(patch, MENU_PATCH_FIELDS);
@@ -183,6 +223,12 @@ export function sanitizeMenuPatch(patch: unknown): Partial<MenuItem> {
     const clean = cleanSingleLineText(raw.tint, 24);
     if (clean) out.tint = clean;
   }
+  if (raw.imageData === null || raw.imageData === "") {
+    out.imageData = undefined;
+  } else if (raw.imageData !== undefined) {
+    const safeImageData = sanitizeMenuImageData(raw.imageData);
+    if (safeImageData) out.imageData = safeImageData;
+  }
   return out;
 }
 
@@ -203,6 +249,7 @@ export function sanitizeMenuRecord(raw: unknown): MenuItem | null {
         .map((c) => cleanSingleLineText(c, 32))
         .filter(Boolean)
     : undefined;
+  const imageData = sanitizeMenuImageData(raw.imageData);
 
   return {
     id,
@@ -222,6 +269,7 @@ export function sanitizeMenuRecord(raw: unknown): MenuItem | null {
     status,
     emoji: cleanSingleLineText(raw.emoji, 12, "☕"),
     tint: cleanSingleLineText(raw.tint, 24, "#FFF7ED"),
+    ...(imageData ? { imageData } : {}),
     targetMargin:
       raw.targetMargin !== undefined
         ? asBoundedNumber(raw.targetMargin, 1, 95, 60)
@@ -291,6 +339,8 @@ export const SETTINGS_PATCH_FIELDS = [
   "name",
   "owner",
   "category",
+  "country",
+  "province",
   "city",
   "scale",
   "employees",
@@ -334,6 +384,12 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<BusinessSettings>
   if (typeof raw.category === "string") {
     const clean = cleanSingleLineText(raw.category, 60);
     if (clean) out.category = clean;
+  }
+  if (typeof raw.country === "string") {
+    out.country = cleanSingleLineText(raw.country, 60);
+  }
+  if (typeof raw.province === "string") {
+    out.province = cleanSingleLineText(raw.province, 60);
   }
   if (typeof raw.city === "string") {
     out.city = cleanSingleLineText(raw.city, 60, "—");
@@ -438,7 +494,7 @@ export function sanitizePurchaseRecord(raw: unknown): PurchaseRecord | null {
   const totalCost = Math.round(
     asBoundedNumber(raw.totalCost, 0, 1_000_000_000, 0),
   );
-  const paymentType = raw.paymentType === "tempo" ? "tempo" : "tunai";
+  const paymentType = raw.paymentType === "tempo" ? "tempo" : raw.paymentType === "bank" ? "bank" : "tunai";
   const paidAmount = Math.min(
     totalCost,
     Math.round(
@@ -446,7 +502,7 @@ export function sanitizePurchaseRecord(raw: unknown): PurchaseRecord | null {
         raw.paidAmount,
         0,
         totalCost,
-        paymentType === "tunai" ? totalCost : 0,
+        paymentType !== "tempo" ? totalCost : 0,
       ),
     ),
   );
@@ -510,6 +566,7 @@ export function sanitizeOwnerTransaction(
     id,
     type,
     amount: Math.round(asBoundedNumber(raw.amount, 0, 10_000_000_000, 0)),
+    paymentAccount: raw.paymentAccount === "1110" ? "1110" : "1100",
     occurredAt: cleanSingleLineText(
       raw.occurredAt,
       48,
@@ -619,6 +676,8 @@ export function sanitizeBusinessContext(raw: unknown): BusinessContext | null {
     story,
     presetKey,
     detectedCategory,
+    country: typeof raw.country === "string" ? cleanSingleLineText(raw.country, 60) : undefined,
+    province: typeof raw.province === "string" ? cleanSingleLineText(raw.province, 60) : undefined,
     city: cleanSingleLineText(raw.city, 60, "—"),
     scale: cleanSingleLineText(raw.scale, 60, "—"),
     employees: Math.round(asBoundedNumber(raw.employees, 0, 10_000, 1)),

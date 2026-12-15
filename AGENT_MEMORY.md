@@ -101,3 +101,23 @@ Aplikasi berada pada tahap **MVP Lanjut / Hardened Prototype** — seluruh fitur
 - **Kata sandi:** pengguna dapat mengganti sandi dari Pengaturan dengan verifikasi sandi saat ini. Lupa sandi tersedia lewat tautan email sekali pakai dari Resend, berlaku 30 menit.
 
 **Konfigurasi pemulihan sandi produksi:** set `RESEND_API_KEY`, `RACIK_EMAIL_FROM`, dan `RACIK_PUBLIC_URL`; jalankan pembaruan `supabase/schema.sql` agar kolom token reset tersedia. Tanpa konfigurasi email, alur lupa sandi memberi pesan bahwa layanan belum diaktifkan.
+
+### Pembaruan permintaan pengguna (15 Desember 2026)
+- Logout menghapus cookie sesi lalu kembali ke `/`. Login tidak menampilkan rekomendasi akun demo dan kolom kredensial tidak terisi otomatis.
+- Kesiapan Usaha di sidebar menampilkan lima langkah beserta status dan tautan langsung ke halaman untuk melengkapinya.
+- Tampilan cetak/PDF Arus Kas mengikuti laporan putih sederhana seperti referensi `foto contoh laporan/images (2).png`, dengan metode tidak langsung dan bagian operasi/investasi/pendanaan. CSV kini bisa diunduh untuk laporan yang sedang dipilih memakai kolom formal.
+- Permintaan fitur piutang dibatalkan oleh pengguna; jangan implementasikan kecuali diminta lagi.
+- Integrasi POS dengan mesin EDC dibatalkan oleh pengguna; jangan implementasikan kembali kecuali diminta lagi.
+- Tautan `Masuk` berada di navbar homepage; tombol `Coba Demo` berada di isi hero homepage. Halaman login tetap tanpa pilihan akun demo.
+- Homepage hero mengisi minimal satu viewport secara responsif; navbar homepage dan sidebar workspace tetap saat halaman digulir (`overflow-x-clip` menjaga sticky positioning).
+- Onboarding dan Pengaturan memakai pilihan lokasi negara/provinsi/kabupaten-kota, tanpa input teks kota. Data Indonesia diambil bertingkat dari static API Emsifa dan dicache lokal.
+- Perubahan di atas belum diuji/build setelah implementasi.
+- Jurnal memisahkan akun Kas (1100) dan Bank (1110). Pembayaran tunai masuk Kas; QRIS, kartu, dan transfer masuk Bank. Form pembelian, biaya, pelunasan tagihan, dan transaksi pemilik menyediakan pilihan sumber Kas/Bank. Ringkasan arus kas menjumlahkan keduanya, sementara Neraca menampilkan terpisah.
+- Halaman Keuangan menyediakan lima laporan: Laba Rugi, Perubahan Ekuitas, Neraca, Arus Kas, dan CaLK; Prediksi Kas dan catatan transaksi tetap tersedia sebagai bagian terpisah. CSV dapat diunduh per laporan dengan kolom formal dan angka nominal tanpa teks mata uang.
+- Tombol Cetak / Simpan PDF tersedia untuk masing-masing dari lima laporan keuangan; gunakan tata cetak putih formal dengan judul terpusat, periode, uraian di kiri, dan nominal di kanan mengikuti contoh `foto contoh laporan/images (2).png`.
+- Form tambah menu menyediakan input resep manual dari bahan yang ada maupun bahan baru; bahan baru menyimpan harga beli, satuan, konversi, takaran, dan mulai dengan stok 0. Editor resep di halaman Menu juga menyediakan input manual dan memvalidasi takaran lebih dari 0.
+- Pada tambah menu dan editor resep, input manual tampil utama. Rekomendasi menu dan bahan ditutup secara default dan hanya muncul setelah pengguna memilih “Lihat saran”.
+- Foto menu memakai file lokal JPG/PNG/WebP saja, dibaca sebagai gambar raster, diperkecil dan dienkode ulang ke JPEG maksimal 100 KB sebelum masuk snapshot. Sanitizer hanya menerima JPEG data URL hingga 140 KB; gambar tampil pada daftar/menu, kasir, dan laporan.
+- Form konteks onboarding memakai pencarian ketik untuk saran provinsi dan kabupaten/kota; pilihan harus cocok dengan data wilayah sebelum disimpan. Daftar dimuat melalui route aplikasi dan dicache agar browser tidak mengakses layanan eksternal langsung.
+- Untuk UI dan copy produk, gunakan skill antislop DURING: pertahankan identitas Racik, pakai istilah yang mudah dipahami, hindari dekorasi dan teks teknis yang tidak membantu. Referensi finansial terbuka hanya untuk prinsip tabel/angka; jangan menyalin komponen atau tampilan.
+- Keuangan memiliki tab Daftar Akun untuk melihat bagan akun bawaan dan menambahkan subakun di bawah kategori baku. Kode dibuat otomatis dan jurnal/saldo tetap tergabung pada akun induk; akun tambahan disanitasi saat dimuat atau disimpan.

@@ -2155,14 +2155,14 @@ function computeLocalFallbackAnswer(
       closingCash: number;
     };
     const bs = d.balanceSheet as {
-      assets: { cash: number; inventory: number; equipment: number; totalAssets: number };
+      assets: { cash: number; bank: number; inventory: number; equipment: number; totalAssets: number };
       liabilities: { accountsPayable: number; totalLiabilities: number };
       equity: { totalEquity: number };
       isBalanced: boolean;
     };
 
     return {
-      answer: `Ringkasan Laporan SAK EMKM (${stmtRes.periodLabel}):\n\n1) Laporan Laba Rugi:\n• Penjualan bersih: ${rupiah(is.revenueNet)} · HPP (+penyesuaian): ${rupiah(is.cogs + is.cogsAdjustment)}.\n• Laba kotor: ${rupiah(is.grossProfit)} · Beban operasional: ${rupiah(is.totalOpex)}.\n• Laba bersih: ${rupiah(is.netProfit)} (margin ${formatPct(is.marginPct)}) · BEP: ${is.bepUnits ?? "—"} porsi (${is.bepPerDay ?? "—"} porsi/hari).\n\n2) Arus Kas Metode Langsung:\n• Saldo awal: ${rupiah(cf.openingCash)} · Operasi: ${rupiah(cf.operating.netOperating)} · Investasi: ${rupiah(cf.investing.netInvesting)} · Pendanaan: ${rupiah(cf.financing.netFinancing)} → Saldo akhir: ${rupiah(cf.closingCash)}.\n\n3) Neraca Ringkas (${bs.isBalanced ? "Seimbang" : "Perlu cek"}):\n• Total Aset: ${rupiah(bs.assets.totalAssets)} (Kas ${rupiah(bs.assets.cash)}, Persediaan ${rupiah(bs.assets.inventory)}, Peralatan ${rupiah(bs.assets.equipment)}).\n• Utang Supplier: ${rupiah(bs.liabilities.accountsPayable)} · Total Ekuitas: ${rupiah(bs.equity.totalEquity)}.\n\nPeriode: ${stmtRes.periodLabel}\nSumber: buku besar otomatis SAK EMKM (${toolsUsed.join(", ")})`,
+      answer: `Ringkasan Laporan Keuangan (${stmtRes.periodLabel}):\n\n1) Laba Rugi:\n• Penjualan bersih: ${rupiah(is.revenueNet)} · Biaya bahan: ${rupiah(is.cogs + is.cogsAdjustment)}.\n• Laba kotor: ${rupiah(is.grossProfit)} · Biaya usaha: ${rupiah(is.totalOpex)}.\n• Laba bersih: ${rupiah(is.netProfit)} (margin ${formatPct(is.marginPct)}) · Titik impas: ${is.bepUnits ?? "—"} porsi (${is.bepPerDay ?? "—"} porsi/hari).\n\n2) Arus Kas:\n• Saldo awal: ${rupiah(cf.openingCash)} · Operasi: ${rupiah(cf.operating.netOperating)} · Investasi: ${rupiah(cf.investing.netInvesting)} · Pendanaan: ${rupiah(cf.financing.netFinancing)} → Saldo akhir: ${rupiah(cf.closingCash)}.\n\n3) Neraca (${bs.isBalanced ? "Seimbang" : "Perlu diperiksa"}):\n• Total aset: ${rupiah(bs.assets.totalAssets)} (Kas ${rupiah(bs.assets.cash)}, Bank ${rupiah(bs.assets.bank)}, Persediaan ${rupiah(bs.assets.inventory)}, Peralatan ${rupiah(bs.assets.equipment)}).\n• Tagihan belum dibayar: ${rupiah(bs.liabilities.accountsPayable)} · Total ekuitas: ${rupiah(bs.equity.totalEquity)}.\n\nPeriode: ${stmtRes.periodLabel}`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,

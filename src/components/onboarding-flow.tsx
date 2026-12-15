@@ -13,6 +13,7 @@ import {
   type StoryResult,
 } from "@/lib/onboarding";
 import { localStorageRepository } from "@/lib/repository";
+import { LocationPicker } from "@/components/location-picker";
 import { cn, rupiah } from "@/lib/utils";
 import { onboardingSeedKey } from "@/lib/workspace";
 
@@ -28,15 +29,15 @@ type OnboardingFlowProps = {
 const EXAMPLES = [
   {
     label: "Bakery rumahan",
-    text: "Bakery rumahan di Bandung dengan croissant dan brownies, buka 07.00–20.00, 2 staf untuk take away dan ojol.",
+    text: "Bakery rumahan dengan croissant dan brownies, buka 07.00–20.00, 2 staf untuk take away dan ojol.",
   },
   {
     label: "Kedai kopi",
-    text: "Kedai kopi di Yogyakarta dengan kopi susu gula aren dan matcha, buka 08.00–22.00, 3 barista untuk dine in dan ojol.",
+    text: "Kedai kopi dengan kopi susu gula aren dan matcha, buka 08.00–22.00, 3 barista untuk dine in dan ojol.",
   },
   {
     label: "Warung makan",
-    text: "Warung makan ayam geprek dan nasi goreng di Surabaya, buka 09.00–21.00, 3 karyawan untuk dine in dan bungkus.",
+    text: "Warung makan ayam geprek dan nasi goreng, buka 09.00–21.00, 3 karyawan untuk dine in dan bungkus.",
   },
 ];
 
@@ -53,7 +54,10 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
   const [presetKey, setPresetKey] = useState("kopi");
   const [categoryLabel, setCategoryLabel] = useState("Kedai kopi");
+  const [country, setCountry] = useState("Indonesia");
+  const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
+  const [locationError, setLocationError] = useState("");
   const [scale, setScale] = useState("60 cup/hari");
   const [employees, setEmployees] = useState("2");
   const [openHours, setOpenHours] = useState("08:00");
@@ -71,7 +75,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
       setResult(analyzed);
       setPresetKey(analyzed.preset.key);
       setCategoryLabel(analyzed.label);
-      setCity(analyzed.city === "—" ? "" : analyzed.city);
+      setCity("");
       setScale(analyzed.preset.scale);
       setEmployees(String(analyzed.employees));
       setOpenHours(analyzed.openHours);
@@ -105,6 +109,8 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
     return buildBusinessContext(story || categoryLabel, {
       presetKey,
       detectedCategory: categoryLabel,
+      country,
+      province,
       city: city.trim() || "—",
       scale: scale.trim() || "—",
       employees: Math.max(0, Number(employees) || 0),
@@ -117,6 +123,8 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
     result,
     presetKey,
     categoryLabel,
+    country,
+    province,
     city,
     scale,
     employees,
@@ -133,6 +141,10 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
   async function finish(skipContext = false) {
     if (!skipContext && result && previewContext) {
+      if (!province || !city) {
+        setLocationError("Pilih provinsi dan kabupaten/kota untuk melanjutkan.");
+        return;
+      }
       const seed = buildSeed(
         result,
         {
@@ -156,7 +168,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#fdfaf8] p-4 sm:p-6">
+        <main className="flex min-h-screen items-center justify-center bg-[#fdfaf8] p-4 sm:p-6">
       <div className="w-full max-w-[980px] overflow-hidden rounded-[22px] border border-line bg-white shadow-[0_28px_70px_-34px_rgba(28,20,16,0.32)] lg:grid lg:min-h-[580px] lg:grid-cols-[0.42fr_0.58fr]">
         {/* Mobile header — clean solid brand panel without folded corner */}
         <div className="flex items-center justify-between bg-brand px-5 py-4 text-white lg:hidden">
@@ -230,15 +242,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   Deskripsikan usahamu
                 </h1>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
-                  Tulis jenis kuliner, kota, dan jam buka. Hanya disimpan
-                  sebagai konteks rekomendasi resep—stok dan menu tetap mulai
-                  dari 0.
+                  Tulis jenis kuliner dan jam buka. Pilih lokasi dari daftar
+                  pada langkah berikutnya. Stok dan menu tetap mulai dari 0.
                 </p>
 
                 <textarea
                   value={story}
                   onChange={(event) => setStory(event.target.value)}
-                  placeholder="Contoh: Kedai kopi di Bandung dengan kopi susu gula aren dan pastry, buka 08.00–22.00, 2 barista untuk dine in dan ojol."
+                  placeholder="Contoh: Kedai kopi dengan kopi susu gula aren dan pastry, buka 08.00–22.00, 2 barista untuk dine in dan ojol."
                   rows={4}
                   aria-label="Deskripsi usaha"
                   className="mt-5 w-full resize-none rounded-lg border border-[#d9c8bc] bg-white p-3.5 text-[13px] font-medium leading-relaxed text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
@@ -286,18 +297,32 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                     </select>
                   </label>
 
-                  <label className="block">
-                    <span className="text-[11px] font-bold text-[#6b5a50]">
-                      Kota
-                    </span>
-                    <input
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Bandung"
-                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  <div className="sm:col-span-2">
+                    <LocationPicker
+                      country={country}
+                      province={province}
+                      city={city}
+                      onCountryChange={(value) => {
+                        setCountry(value);
+                        setProvince("");
+                        setCity("");
+                      }}
+                      onProvinceChange={(value) => {
+                        setProvince(value);
+                        setCity("");
+                        setLocationError("");
+                      }}
+                      onCityChange={(value) => {
+                        setCity(value);
+                        setLocationError("");
+                      }}
                     />
-                  </label>
+                    {locationError ? (
+                      <p role="alert" className="mt-1 text-[10px] font-semibold text-rose-700">
+                        {locationError}
+                      </p>
+                    ) : null}
+                  </div>
 
                   <label className="block">
                     <span className="text-[11px] font-bold text-[#6b5a50]">

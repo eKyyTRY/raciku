@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { resolvePeriodRange } from "@/lib/ai/tools";
 import { ChangePasswordForm } from "@/components/change-password-form";
+import { LocationPicker } from "@/components/location-picker";
 import { localStorageRepository } from "@/lib/repository";
 import { useData } from "@/lib/store";
 import { cn, jakartaDateKey, rupiah } from "@/lib/utils";
@@ -88,6 +89,8 @@ function PengaturanInner({
   const [name, setName] = useState(settings.name);
   const [owner, setOwner] = useState(settings.owner);
   const [category, setCategory] = useState(settings.category);
+  const [country, setCountry] = useState(settings.country ?? "Indonesia");
+  const [province, setProvince] = useState(settings.province ?? "");
   const [city, setCity] = useState(settings.city);
   const [scale, setScale] = useState(settings.scale);
   const [employees, setEmployees] = useState(String(settings.employees));
@@ -168,6 +171,8 @@ function PengaturanInner({
       name: name.trim(),
       owner: owner.trim(),
       category,
+      country,
+      province,
       city: city.trim(),
       scale: scale.trim(),
       employees: Math.round(empNum),
@@ -189,6 +194,8 @@ function PengaturanInner({
     if (contextStory.trim().length > 0 || businessContext) {
       updateBusinessContext(contextStory.trim() || `${category} di ${city.trim()}`, {
         detectedCategory: category,
+        country,
+        province,
         city: city.trim(),
         scale: scale.trim(),
         employees: Math.round(empNum),
@@ -420,15 +427,29 @@ function PengaturanInner({
                       ))}
                     </select>
                   </Field>
-                  <Field label="Kota (untuk benchmark harga pasar)">
-                    <input
-                      disabled={isCashier}
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Bandung"
-                      className="field disabled:cursor-not-allowed disabled:opacity-60"
-                    />
-                  </Field>
+                  <div className="sm:col-span-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                      Lokasi usaha (untuk benchmark harga pasar)
+                    </p>
+                    <div className="mt-1.5">
+                      <LocationPicker
+                        country={country}
+                        province={province}
+                        city={city}
+                        disabled={isCashier}
+                        onCountryChange={(value) => {
+                          setCountry(value);
+                          setProvince("");
+                          setCity("");
+                        }}
+                        onProvinceChange={(value) => {
+                          setProvince(value);
+                          setCity("");
+                        }}
+                        onCityChange={setCity}
+                      />
+                    </div>
+                  </div>
                   <Field label="Skala usaha">
                     <input
                       disabled={isCashier}
