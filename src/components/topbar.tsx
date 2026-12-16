@@ -235,7 +235,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
         <Menu size={19} />
       </button>
 
-      <div ref={searchBoxRef} className="relative min-w-0 flex-1 sm:max-w-[390px]">
+      <div ref={searchBoxRef} data-tour="topbar-search" className="relative min-w-0 flex-1 sm:max-w-[390px]">
         <Search
           size={16}
           className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9b897d]"
@@ -316,7 +316,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
         </Link>
 
         {/* Live notification bell popover */}
-        <div ref={notifBoxRef} className="relative">
+        <div ref={notifBoxRef} data-tour="topbar-notif" className="relative">
           <button
             type="button"
             onClick={() => setNotifOpen((prev) => !prev)}

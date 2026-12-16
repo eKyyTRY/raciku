@@ -52,7 +52,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-4" data-tour="dashboard-header">
         <div>
           <h1 className="text-[26px] font-extrabold leading-none tracking-[-0.035em] text-ink sm:text-[30px]">
             Dashboard
@@ -102,7 +102,17 @@ export default function DashboardPage() {
 
           <button
             type="button"
+            onClick={() => window.dispatchEvent(new Event("racik:start-tour"))}
+            className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-ink transition hover:border-brand/40 hover:bg-brand-tint active:scale-[0.98]"
+          >
+            <BookOpenCheck size={15} className="text-brand-deep" />
+            Panduan
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAddOpen(true)}
+            data-tour="dashboard-add-menu"
             className="flex h-11 items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98]"
           >
             <Plus size={16} strokeWidth={2.4} />
@@ -112,7 +122,7 @@ export default function DashboardPage() {
       </div>
 
       {!demo && menus.length === 0 ? (
-        <section className="card mt-4 border-[#f2dccb] bg-[#fff8f2] p-5">
+        <section className="card mt-4 border-[#f2dccb] bg-[#fff8f2] p-5" data-tour="dashboard-setup">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[680px]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[10px] font-bold text-brand-deep">

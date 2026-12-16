@@ -183,7 +183,7 @@ export function DashboardKpis({
   ];
 
   return (
-    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5" data-tour="dashboard-kpi">
       {kpis.map((kpi) => {
         const Icon = kpi.icon;
         const delta = kpi.delta;

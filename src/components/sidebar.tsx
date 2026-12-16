@@ -38,6 +38,7 @@ type NavItemProps = {
   href: string;
   active?: boolean;
   badge?: string;
+  tourId?: string;
   onNavigate?: () => void;
 };
 
@@ -47,6 +48,7 @@ function NavItem({
   href,
   active,
   badge,
+  tourId,
   onNavigate,
 }: NavItemProps) {
   return (
@@ -55,6 +57,7 @@ function NavItem({
       prefetch
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
+      data-tour={tourId}
       className={cn(
         "group flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium transition active:scale-[0.99]",
         active
@@ -206,6 +209,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={LayoutDashboard}
                 label="Dashboard"
                 href="/dashboard"
+                tourId="nav-dashboard"
                 active={pathname.startsWith("/dashboard")}
                 onNavigate={onClose}
               />
@@ -215,6 +219,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={ReceiptText}
                 label="Kasir"
                 href="/kasir"
+                tourId="nav-kasir"
                 active={pathname.startsWith("/kasir")}
                 onNavigate={onClose}
               />
@@ -224,6 +229,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={UtensilsCrossed}
                 label="Menu & Resep"
                 href="/menu"
+                tourId="nav-menu"
                 active={pathname.startsWith("/menu")}
                 onNavigate={onClose}
               />
@@ -233,6 +239,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={Boxes}
                 label="Stok"
                 href="/stok"
+                tourId="nav-stok"
                 active={pathname.startsWith("/stok")}
                 badge={stockBadgeCount > 0 ? String(stockBadgeCount) : undefined}
                 onNavigate={onClose}
@@ -251,6 +258,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                     icon={Tag}
                     label="Smart Pricing"
                     href="/pricing"
+                    tourId="nav-pricing"
                     active={pathname.startsWith("/pricing")}
                     onNavigate={onClose}
                   />
@@ -260,6 +268,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                     icon={ChartNoAxesCombined}
                     label="Laporan"
                     href="/laporan"
+                    tourId="nav-laporan"
                     active={pathname.startsWith("/laporan")}
                     onNavigate={onClose}
                   />
@@ -269,6 +278,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                     icon={Wallet}
                     label="Keuangan"
                     href="/keuangan"
+                    tourId="nav-keuangan"
                     active={pathname.startsWith("/keuangan")}
                     onNavigate={onClose}
                   />
@@ -283,6 +293,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
               icon={ShieldCheck}
               label={isOwner ? "Tim & Hak Akses" : "Hak Akses Saya"}
               href="/akses"
+              tourId="nav-akses"
               active={pathname.startsWith("/akses")}
               onNavigate={onClose}
             />
@@ -291,6 +302,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={Sparkles}
                 label={isOwner ? "AI Assistant" : "AI Operasional"}
                 href="/ai"
+                tourId="nav-ai"
                 active={pathname.startsWith("/ai")}
                 onNavigate={onClose}
               />
@@ -300,6 +312,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 icon={Settings}
                 label="Pengaturan"
                 href="/pengaturan"
+                tourId="nav-pengaturan"
                 active={pathname.startsWith("/pengaturan")}
                 onNavigate={onClose}
               />
@@ -327,7 +340,10 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
           ) : null}
 
           {isOwner ? (
-            <div className="rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] p-4">
+            <div
+              className="rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] p-4"
+              data-tour="sidebar-readiness"
+            >
               <div className="flex items-center gap-3">
                 <div className="relative grid h-11 w-11 shrink-0 place-items-center">
                   <svg viewBox="0 0 36 36" className="h-11 w-11 -rotate-90">

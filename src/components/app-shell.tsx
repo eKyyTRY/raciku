@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { AppTour } from "@/components/app-tour";
 import { MobileNav } from "@/components/mobile-nav";
 import { NavProgress } from "@/components/nav-progress";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -44,6 +45,7 @@ export function AppShell({
         </div>
         <MobileNav />
       </div>
+      <AppTour workspaceKey={user.workspaceKey || user.email} />
     </DataProvider>
   );
 }

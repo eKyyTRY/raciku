@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import {
   getAccountByEmail,
   syncAccountStoreWithSupabase,
@@ -24,6 +25,7 @@ export {
 };
 
 export async function getSession(): Promise<SessionUser | null> {
+  await connection();
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!raw) return null;
   const verified = verifySessionToken(raw);

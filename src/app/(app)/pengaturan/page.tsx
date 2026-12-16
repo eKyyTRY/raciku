@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import {
   Bell,
+  BookOpenCheck,
   CalendarClock,
   Check,
   Database,
@@ -34,6 +36,7 @@ const SECTIONS = [
   { id: "hitung", label: "Hitung & Komisi MDR", icon: SlidersHorizontal },
   { id: "rutin", label: "Biaya Rutin", icon: CalendarClock },
   { id: "notif", label: "Notifikasi", icon: Bell },
+  { id: "tutorial", label: "Simulasi Tutorial", icon: BookOpenCheck },
   { id: "data", label: "Backup & Reset", icon: Database },
 ] as const;
 
@@ -63,7 +66,9 @@ function PengaturanInner({
   setTab: (next: SettingsTab) => void;
   onResetOrImport: () => void;
 }) {
+  const router = useRouter();
   const {
+    storeKey,
     snapshot,
     settings,
     businessContext,
@@ -85,6 +90,17 @@ function PengaturanInner({
   const [error, setError] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleStartTourSimulation() {
+    try {
+      window.localStorage.removeItem(
+        `racik-tour-v1:${storeKey.trim().toLowerCase()}`,
+      );
+    } catch {
+      // Tur tetap bisa dimulai meski penyimpanan lokal tidak tersedia.
+    }
+    router.push("/dashboard?tour=1");
+  }
 
   const [name, setName] = useState(settings.name);
   const [owner, setOwner] = useState(settings.owner);
@@ -889,6 +905,46 @@ function PengaturanInner({
                   onChange={setNotifAi}
                 />
               </div>
+            </div>
+          ) : null}
+
+          {tab === "tutorial" ? (
+            <div className="card p-5">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand">
+                  <BookOpenCheck size={18} />
+                </span>
+                <div>
+                  <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                    Simulasi Tutorial
+                  </h2>
+                  <p className="mt-1 text-[11px] font-medium text-muted">
+                    Putar ulang tur pengenalan aplikasi kapan saja. Tur akan
+                    membuka Dashboard dan menampilkan panduan langkah demi
+                    langkah, termasuk panduan klik menu di sidebar.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isCashier}
+                onClick={handleStartTourSimulation}
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <BookOpenCheck size={15} />
+                Mulai Simulasi Tutorial
+              </button>
+
+              {isCashier ? (
+                <p className="mt-2 text-[10.5px] font-semibold text-amber-800">
+                  Simulasi tutorial hanya tersedia untuk akun Admin / Pemilik.
+                </p>
+              ) : (
+                <p className="mt-2 text-[10.5px] font-medium text-muted">
+                  Kamu bisa melewati tur kapan saja dengan tombol “Lewati”.
+                </p>
+              )}
             </div>
           ) : null}
 

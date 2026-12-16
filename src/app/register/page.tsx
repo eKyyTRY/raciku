@@ -28,11 +28,19 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const pwdEval = evaluatePassword(password);
   const confirmMatched = confirm.length > 0 && password === confirm;
   const confirmMismatch = confirm.length > 0 && password !== confirm;
-  const canSubmit = pwdEval.valid && confirmMatched && !pending;
+  const canSubmit = pwdEval.valid && confirmMatched && agreed && !pending;
+  const disabledReason = !pwdEval.valid
+    ? "Lengkapi kata sandi sesuai syarat di atas."
+    : !confirmMatched
+      ? "Ulangi kata sandi dengan benar untuk mencocokkan konfirmasi."
+      : !agreed
+        ? "Centang persetujuan Syarat & Ketentuan serta Kebijakan Privasi."
+        : "";
 
   return (
     <AuthFoldShell
@@ -198,6 +206,38 @@ export default function RegisterPage() {
           </p>
         ) : null}
 
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-[#fdfaf8] p-3 text-[11.5px] leading-relaxed text-[#6b5a50]">
+          <input
+            type="checkbox"
+            name="terms"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            required
+            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#ea580c]"
+          />
+          <span>
+            Saya menyetujui{" "}
+            <Link
+              href="/syarat-ketentuan"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-brand hover:text-brand-deep hover:underline"
+            >
+              Syarat &amp; Ketentuan
+            </Link>{" "}
+            dan{" "}
+            <Link
+              href="/kebijakan-privasi"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-brand hover:text-brand-deep hover:underline"
+            >
+              Kebijakan Privasi
+            </Link>{" "}
+            Racik.
+          </span>
+        </label>
+
         {state.error ? (
           <p
             role="alert"
@@ -215,6 +255,12 @@ export default function RegisterPage() {
           {pending ? <Loader2 size={16} className="animate-spin" /> : null}
           {pending ? "Membuat akun..." : "Daftar Sekarang"}
         </button>
+
+        {!pending && disabledReason ? (
+          <p className="text-center text-[11px] font-medium text-[#6b5a50]">
+            {disabledReason}
+          </p>
+        ) : null}
       </form>
 
       <p className="mt-4 text-center text-[12px] text-[#6b5a50]">

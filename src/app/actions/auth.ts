@@ -130,6 +130,12 @@ export async function registerAction(
     return { error: "Konfirmasi kata sandi belum sama." };
   }
 
+  if (formData.get("terms") !== "on") {
+    return {
+      error: "Anda harus menyetujui Syarat & Ketentuan dan Kebijakan Privasi.",
+    };
+  }
+
   await syncAccountStoreWithSupabase(true);
   const reg = registerOwnerAccount({ name, business, email, password });
   if (!reg.ok) {

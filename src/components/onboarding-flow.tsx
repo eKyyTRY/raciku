@@ -54,6 +54,9 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
   const [presetKey, setPresetKey] = useState("kopi");
   const [categoryLabel, setCategoryLabel] = useState("Kedai kopi");
+  const [customSelected, setCustomSelected] = useState(false);
+  const [customCategory, setCustomCategory] = useState("");
+  const [categoryError, setCategoryError] = useState("");
   const [country, setCountry] = useState("Indonesia");
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
@@ -75,6 +78,9 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
       setResult(analyzed);
       setPresetKey(analyzed.preset.key);
       setCategoryLabel(analyzed.label);
+      setCustomSelected(false);
+      setCustomCategory("");
+      setCategoryError("");
       setCity("");
       setScale(analyzed.preset.scale);
       setEmployees(String(analyzed.employees));
@@ -95,6 +101,17 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
     }
   }
 
+  function handleCategorySelect(nextKey: string) {
+    setCategoryError("");
+    if (nextKey === "__custom__") {
+      setCustomSelected(true);
+      setCategoryLabel(customCategory);
+      return;
+    }
+    setCustomSelected(false);
+    handlePresetChange(nextKey);
+  }
+
   function toggleChannel(channel: string) {
     setSalesModel((prev) => {
       if (prev.includes(channel)) {
@@ -107,8 +124,8 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
   const previewContext = useMemo(() => {
     if (!story.trim() && !result) return null;
     return buildBusinessContext(story || categoryLabel, {
-      presetKey,
-      detectedCategory: categoryLabel,
+      presetKey: customSelected ? undefined : presetKey,
+      detectedCategory: categoryLabel.trim() || "Lainnya",
       country,
       province,
       city: city.trim() || "—",
@@ -122,6 +139,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
     story,
     result,
     presetKey,
+    customSelected,
     categoryLabel,
     country,
     province,
@@ -135,12 +153,19 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
   const previewRecommendations = useMemo(
     () =>
-      getRecommendedMenusForContext(previewContext, categoryLabel).slice(0, 5),
+      getRecommendedMenusForContext(
+        previewContext,
+        categoryLabel.trim() || "Lainnya",
+      ).slice(0, 3),
     [previewContext, categoryLabel],
   );
 
   async function finish(skipContext = false) {
     if (!skipContext && result && previewContext) {
+      if (customSelected && customCategory.trim().length < 2) {
+        setCategoryError("Tulis kategori usaha minimal 2 karakter.");
+        return;
+      }
       if (!province || !city) {
         setLocationError("Pilih provinsi dan kabupaten/kota untuk melanjutkan.");
         return;
@@ -164,14 +189,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
         // Penyimpanan lokal diblokir: workspace tetap mulai bersih di dashboard.
       }
     }
-    router.push("/dashboard");
+    router.push("/dashboard?tour=1");
   }
 
   return (
-        <main className="flex min-h-screen items-center justify-center bg-[#fdfaf8] p-4 sm:p-6">
+        <main className="flex min-h-screen items-center justify-center bg-[#fdfaf8] p-3 sm:p-4 lg:h-[100dvh] lg:overflow-hidden">
       <div className="w-full max-w-[980px] overflow-hidden rounded-[22px] border border-line bg-white shadow-[0_28px_70px_-34px_rgba(28,20,16,0.32)] lg:grid lg:min-h-[580px] lg:grid-cols-[0.42fr_0.58fr]">
         {/* Mobile header — clean solid brand panel without folded corner */}
-        <div className="flex items-center justify-between bg-brand px-5 py-4 text-white lg:hidden">
+        <div className="flex items-center justify-between bg-brand px-5 py-3 text-white lg:hidden">
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-brand">
               <ChefHat size={18} strokeWidth={2.1} />
@@ -183,14 +208,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
           <button
             type="button"
             onClick={() => void finish(true)}
-            className="min-h-[44px] px-2 text-[12px] font-semibold text-white/90 hover:text-white"
+            className="min-h-[36px] px-2 text-[12px] font-semibold text-white/90 hover:text-white"
           >
             Lewati
           </button>
         </div>
 
         {/* Desktop left panel — matching /register palette cleanly without folded corner */}
-        <aside className="hidden flex-col justify-between bg-brand px-8 py-10 text-center text-white lg:flex">
+        <aside className="hidden flex-col justify-between bg-brand px-8 py-8 text-center text-white lg:flex">
           <div className="mt-4">
             <p className="text-[14px] font-medium text-white/90">Halo,</p>
             <p className="mt-0.5 text-[23px] font-extrabold leading-tight tracking-[-0.03em] text-white">
@@ -213,7 +238,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
         </aside>
 
         {/* Right white form panel */}
-        <section className="flex flex-col justify-between bg-white px-6 py-7 sm:px-10 sm:py-9 lg:px-12 lg:py-10">
+        <section className="flex flex-col justify-between bg-white px-5 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-7">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5" aria-label={`Langkah ${step} dari 2`}>
               {[1, 2].map((item) => (
@@ -229,13 +254,13 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             <button
               type="button"
               onClick={() => void finish(true)}
-              className="hidden min-h-[44px] px-2 text-[12px] font-semibold text-[#6b5a50] transition hover:text-brand-deep lg:inline-flex lg:items-center"
+              className="hidden min-h-[32px] px-2 text-[12px] font-semibold text-[#6b5a50] transition hover:text-brand-deep lg:inline-flex lg:items-center"
             >
               Lewati
             </button>
           </div>
 
-          <div className="my-auto py-6">
+          <div className="my-auto py-3 sm:py-4">
             {step === 1 ? (
               <div>
                 <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
@@ -252,8 +277,20 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   placeholder="Contoh: Kedai kopi dengan kopi susu gula aren dan pastry, buka 08.00–22.00, 2 barista untuk dine in dan ojol."
                   rows={4}
                   aria-label="Deskripsi usaha"
-                  className="mt-5 w-full resize-none rounded-lg border border-[#d9c8bc] bg-white p-3.5 text-[13px] font-medium leading-relaxed text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
+                  className="mt-4 w-full resize-none rounded-lg border border-[#d9c8bc] bg-white p-3 text-[13px] font-medium leading-relaxed text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
                 />
+                <p
+                  className={cn(
+                    "mt-1.5 text-[11px] font-medium",
+                    story.trim().length >= 10
+                      ? "text-emerald-700"
+                      : "text-[#6b5a50]",
+                  )}
+                >
+                  {story.trim().length >= 10
+                    ? "Deskripsi sudah cukup. Klik Lanjut untuk melanjutkan."
+                    : `Tulis minimal 10 karakter agar tombol Lanjut aktif (${story.trim().length}/10).`}
+                </p>
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {EXAMPLES.map((example) => (
@@ -272,30 +309,56 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
             {step === 2 && result ? (
               <div>
-                <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
+                <h1 className="text-[24px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[26px]">
                   Konfirmasi konteks
                 </h1>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
+                <p className="mt-1 text-[12.5px] leading-relaxed text-[#6b5a50]">
                   Sesuaikan profil singkat di bawah bila perlu.
                 </p>
 
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
+                  <div className="block">
+                    <label
+                      htmlFor="onboarding-category"
+                      className="text-[11px] font-bold text-[#6b5a50]"
+                    >
                       Kategori
-                    </span>
+                    </label>
                     <select
-                      value={presetKey}
-                      onChange={(e) => handlePresetChange(e.target.value)}
-                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                      id="onboarding-category"
+                      value={customSelected ? "__custom__" : presetKey}
+                      onChange={(e) => handleCategorySelect(e.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
                     >
                       {PRESET_OPTIONS.map((opt) => (
                         <option key={opt.key} value={opt.key}>
                           {opt.label}
                         </option>
                       ))}
+                      <option value="__custom__">Lainnya…</option>
                     </select>
-                  </label>
+                    {customSelected ? (
+                      <>
+                        <input
+                          type="text"
+                          value={customCategory}
+                          onChange={(e) => {
+                            setCustomCategory(e.target.value);
+                            setCategoryLabel(e.target.value);
+                            setCategoryError("");
+                          }}
+                          placeholder="Tulis kategori usaha, mis. Kue tradisional"
+                          aria-label="Kategori lainnya"
+                          className="mt-2 h-10 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
+                        />
+                        {categoryError ? (
+                          <p role="alert" className="mt-1 text-[10px] font-semibold text-rose-700">
+                            {categoryError}
+                          </p>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
 
                   <div className="sm:col-span-2">
                     <LocationPicker
@@ -333,24 +396,25 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                       value={scale}
                       onChange={(e) => setScale(e.target.value)}
                       placeholder="50 porsi/hari"
-                      className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
                     />
                   </label>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    <label className="block">
-                      <span className="text-[11px] font-bold text-[#6b5a50]">
-                        Staf
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={99}
-                        value={employees}
-                        onChange={(e) => setEmployees(e.target.value)}
-                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2.5 text-[12.5px] font-medium text-ink outline-none focus:border-brand"
-                      />
-                    </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                      Staf
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={employees}
+                      onChange={(e) => setEmployees(e.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:col-span-2">
                     <label className="block">
                       <span className="text-[11px] font-bold text-[#6b5a50]">
                         Buka
@@ -359,7 +423,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                         type="time"
                         value={openHours}
                         onChange={(e) => setOpenHours(e.target.value)}
-                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+                        className="mt-1 h-10 w-full min-w-0 rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none [color-scheme:light] focus:border-brand focus:ring-2 focus:ring-brand/15"
                       />
                     </label>
                     <label className="block">
@@ -370,13 +434,13 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                         type="time"
                         value={closeHours}
                         onChange={(e) => setCloseHours(e.target.value)}
-                        className="mt-1 h-11 w-full rounded-lg border border-[#d9c8bc] bg-white px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+                        className="mt-1 h-10 w-full min-w-0 rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none [color-scheme:light] focus:border-brand focus:ring-2 focus:ring-brand/15"
                       />
                     </label>
                   </div>
                 </div>
 
-                <div className="mt-3.5">
+                <div className="mt-2.5">
                   <span className="text-[11px] font-bold text-[#6b5a50]">
                     Saluran jualan
                   </span>
@@ -389,7 +453,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                           type="button"
                           onClick={() => toggleChannel(channel)}
                           className={cn(
-                            "min-h-[44px] rounded-lg border px-3.5 text-[12px] font-semibold transition",
+                            "h-10 rounded-lg border px-3.5 text-[12px] font-semibold transition",
                             active
                               ? "border-brand bg-brand-tint text-brand-deep"
                               : "border-line bg-white text-[#6b5a50] hover:bg-[#fdfaf8]",
@@ -402,11 +466,11 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-line bg-[#fdfaf8] p-3">
+                <div className="mt-2.5 rounded-xl border border-line bg-[#fdfaf8] p-2.5">
                   <p className="text-[11px] font-bold text-ink">
                     Contoh rekomendasi resep nanti (stok tetap 0):
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {previewRecommendations.map((rec) => (
                       <span
                         key={rec.key}
@@ -424,7 +488,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
             {step === 2 ? (
               <button
                 type="button"

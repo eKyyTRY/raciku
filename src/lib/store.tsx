@@ -359,6 +359,7 @@ function loadOnboardingSeed(storeKey: string): WorkspaceSeed | null {
 }
 
 export type DataContextValue = {
+  storeKey: string;
   snapshot: StoreSnapshot;
   menus: MenuItem[];
   ingredients: Ingredient[];
@@ -1740,6 +1741,7 @@ export function DataProvider({
 
   const value = useMemo<DataContextValue>(
     () => ({
+      storeKey,
       snapshot: state.snapshot,
       menus: state.snapshot.menus,
       ingredients: state.snapshot.ingredients,
@@ -1789,6 +1791,7 @@ export function DataProvider({
       recalculateAllHpp,
     }),
     [
+      storeKey,
       state.snapshot,
       effectiveSettings,
       sessionRole,
