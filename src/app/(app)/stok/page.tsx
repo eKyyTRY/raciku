@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Boxes,
   Check,
   ClipboardCheck,
+  MoreHorizontal,
   PackageCheck,
   Pencil,
   Plus,
@@ -1401,6 +1402,41 @@ export default function StokPage() {
   const canPurchase = isOwner || permissions.recordStockPurchase;
   const canOpnameOrWaste = isOwner || permissions.recordStockOpnameAndWaste;
 
+  const [openAction, setOpenAction] = useState<{
+    item: Ingredient;
+    top: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openAction) return;
+    function handleOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-stok-action-trigger]")) return;
+      if (actionMenuRef.current && !actionMenuRef.current.contains(target)) {
+        setOpenAction(null);
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpenAction(null);
+    }
+    function handleScrollOrResize() {
+      setOpenAction(null);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
+  }, [openAction]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return ingredients.filter(
@@ -1759,27 +1795,27 @@ export default function StokPage() {
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left">
+            <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
-                  <th className="border-b border-line pb-2.5">Bahan</th>
-                  <th className="border-b border-line pb-2.5 text-right">
+                <tr className="text-[9.5px] font-bold uppercase tracking-[0.06em] text-[#6b5a50]">
+                  <th className="border-b border-line pb-2.5 pr-2">Bahan</th>
+                  <th className="border-b border-line px-2 pb-2.5 text-right">
                     Stok
                   </th>
-                  <th className="border-b border-line pb-2.5 text-right">
-                    Harga rata-rata
+                  <th className="border-b border-line px-2 pb-2.5 text-right">
+                    Harga Avg
                   </th>
-                  <th className="border-b border-line pb-2.5 text-right">
+                  <th className="border-b border-line px-2 pb-2.5 text-right">
                     Nilai Stok
                   </th>
-                  <th className="border-b border-line pb-2.5 text-right">
+                  <th className="border-b border-line px-2 pb-2.5 text-right">
                     Cukup
                   </th>
-                  <th className="border-b border-line pb-2.5 text-right">
-                    Batas minimum
+                  <th className="border-b border-line px-2 pb-2.5 text-right">
+                    Min. Stok
                   </th>
-                  <th className="border-b border-line pb-2.5 pl-4">Status</th>
-                  <th className="border-b border-line pb-2.5 text-right">
+                  <th className="border-b border-line px-2 pb-2.5">Status</th>
+                  <th className="w-[108px] border-b border-line pb-2.5 pl-2 pr-1 text-right">
                     Aksi
                   </th>
                 </tr>
@@ -1793,6 +1829,7 @@ export default function StokPage() {
                     item.currentStock > 0 && item.avgUnitCost > 0
                       ? item.avgUnitCost
                       : item.lastValidAvgCost;
+                  const actionOpen = openAction?.item.id === item.id;
 
                   return (
                     <tr
@@ -1875,60 +1912,51 @@ export default function StokPage() {
                           needsVerification={item.needsVerification}
                         />
                       </td>
-                      <td className="border-b border-line/80 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="border-b border-line/80 py-2.5 pl-2 pr-1 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
                           {canPurchase ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                setModal({ mode: "purchase", item })
-                              }
-                              className="h-11 rounded-full bg-brand-deep px-3 text-[10px] font-bold text-white transition hover:bg-[#7c2d12]"
+                              onClick={() => {
+                                setOpenAction(null);
+                                setModal({ mode: "purchase", item });
+                              }}
+                              className="h-8 rounded-full bg-brand-deep px-2.5 text-[10px] font-bold text-white transition hover:bg-[#7c2d12]"
                             >
                               Belanja
                             </button>
                           ) : null}
-                          {canOpnameOrWaste ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setModal({ mode: "opname", item })}
-                                aria-label={`Opname ${item.name}`}
-                                title="Hitung stok"
-                                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
-                              >
-                                <ClipboardCheck size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setModal({ mode: "waste", item })}
-                                aria-label={`Catat bahan rusak ${item.name}`}
-                                title="Catat bahan rusak atau susut"
-                                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-rose-50 hover:text-rose-600"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </>
-                          ) : null}
-                          {isOwner ? (
-                            <button
-                              type="button"
-                              onClick={() => setModal({ mode: "price", item })}
-                              aria-label={`Ubah harga referensi ${item.name}`}
-                              title="Ubah harga referensi beli"
-                              className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          ) : null}
+
                           <button
                             type="button"
-                            onClick={() => setStockCardIngredient(item)}
-                            aria-label={`Kartu stok ${item.name}`}
-                            title="Riwayat perubahan stok"
-                            className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
+                            data-stok-action-trigger
+                            onClick={(event) => {
+                              if (actionOpen) {
+                                setOpenAction(null);
+                                return;
+                              }
+                              const rect =
+                                event.currentTarget.getBoundingClientRect();
+                              const openUpward =
+                                window.innerHeight - rect.bottom < 210;
+                              setOpenAction({
+                                item,
+                                top: openUpward ? rect.top - 6 : rect.bottom + 6,
+                                right: Math.max(12, window.innerWidth - rect.right),
+                                openUpward,
+                              });
+                            }}
+                            aria-label={`Aksi lainnya untuk ${item.name}`}
+                            aria-expanded={actionOpen}
+                            title="Aksi lainnya"
+                            className={cn(
+                              "grid h-8 w-8 place-items-center rounded-full border transition",
+                              actionOpen
+                                ? "border-brand bg-brand-tint text-brand-deep"
+                                : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
+                            )}
                           >
-                            <BookOpen size={15} />
+                            <MoreHorizontal size={14} />
                           </button>
                         </div>
                       </td>
@@ -2300,6 +2328,78 @@ export default function StokPage() {
             showNotice(`Bahan ${input.name} berhasil ditambahkan.`);
           }}
         />
+      ) : null}
+
+      {openAction ? (
+        <div
+          ref={actionMenuRef}
+          role="menu"
+          style={{
+            top: openAction.top,
+            right: openAction.right,
+            transform: openAction.openUpward ? "translateY(-100%)" : undefined,
+          }}
+          className="fixed z-50 w-52 rounded-2xl border border-line bg-white p-1.5 text-left shadow-[0_20px_44px_-18px_rgba(28,20,16,0.35)]"
+        >
+          {canOpnameOrWaste ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const targetItem = openAction.item;
+                  setOpenAction(null);
+                  setModal({ mode: "opname", item: targetItem });
+                }}
+                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-tint hover:text-brand-deep"
+              >
+                <ClipboardCheck size={14} className="shrink-0 text-[#6b5a50]" />
+                <span>Hitung stok (Opname)</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const targetItem = openAction.item;
+                  setOpenAction(null);
+                  setModal({ mode: "waste", item: targetItem });
+                }}
+                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 size={14} className="shrink-0 text-rose-500" />
+                <span>Catat bahan rusak / susut</span>
+              </button>
+            </>
+          ) : null}
+          {isOwner ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetItem = openAction.item;
+                setOpenAction(null);
+                setModal({ mode: "price", item: targetItem });
+              }}
+              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-tint hover:text-brand-deep"
+            >
+              <Pencil size={14} className="shrink-0 text-[#6b5a50]" />
+              <span>Ubah harga referensi</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetItem = openAction.item;
+              setOpenAction(null);
+              setStockCardIngredient(targetItem);
+            }}
+            className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-tint hover:text-brand-deep"
+          >
+            <BookOpen size={14} className="shrink-0 text-[#6b5a50]" />
+            <span>Kartu stok &amp; riwayat</span>
+          </button>
+        </div>
       ) : null}
 
       {stockCardIngredient ? (

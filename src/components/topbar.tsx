@@ -305,14 +305,19 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
           href="/akses"
           aria-label={`Akun aktif: ${role === "owner" ? "Admin / Pemilik" : "Kasir"}. Klik untuk lihat hak akses.`}
           className={cn(
-            "flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-bold transition",
+            "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold transition sm:px-3.5",
             role === "owner"
               ? "border-brand/30 bg-brand-tint text-brand-deep hover:bg-brand-soft"
               : "border-line bg-white/90 text-ink hover:bg-brand-tint",
           )}
         >
           {role === "owner" ? <ShieldCheck size={14} /> : <User size={14} />}
-          <span>{role === "owner" ? "Admin · Pemilik" : "Akun Kasir"}</span>
+          <span className="hidden sm:inline">
+            {role === "owner" ? "Admin · Pemilik" : "Akun Kasir"}
+          </span>
+          <span className="sm:hidden">
+            {role === "owner" ? "Admin" : "Kasir"}
+          </span>
         </Link>
 
         {/* Live notification bell popover */}

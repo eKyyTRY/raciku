@@ -289,7 +289,7 @@ export function MenuTable({
       </div>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[880px] border-separate border-spacing-0 text-left">
+        <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
           <thead>
             <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
               <th className="w-12 border-b border-line pb-2.5 pl-1">
@@ -311,7 +311,7 @@ export function MenuTable({
               </th>
               <th className="border-b border-line pb-2.5 pl-6">Margin</th>
               <th className="border-b border-line pb-2.5">Status</th>
-              <th className="w-24 border-b border-line pb-2.5 text-right">
+              <th className="w-24 border-b border-line pb-2.5 pr-2 text-right">
                 Aksi
               </th>
             </tr>

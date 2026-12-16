@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Boxes,
+  ChevronDown,
   CircleCheck,
   CircleDashed,
   ChartNoAxesCombined,
@@ -107,6 +108,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
     permissions,
   } = useData();
   const isOwner = role === "owner";
+  const [readinessOpen, setReadinessOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -173,7 +175,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
       <aside
         aria-label="Navigasi utama"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] print:hidden flex-col overflow-y-auto bg-[#fffbf7] px-4 py-5 transition-transform duration-300 lg:sticky lg:top-0 lg:z-0 lg:h-screen lg:w-[236px] lg:translate-x-0 lg:bg-transparent lg:px-4 lg:py-6",
+          "fixed inset-y-0 left-0 z-50 flex w-[264px] shrink-0 print:hidden flex-col overflow-y-auto bg-[#fffbf7] px-4 py-5 transition-transform duration-300 lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:w-[236px] lg:translate-x-0 lg:border-r lg:border-line/70 lg:bg-[#fffbf7]/80 lg:px-4 lg:py-6",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -201,7 +203,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
           </button>
         </div>
 
-        <nav className="mt-5 flex-1">
+        <nav className="mt-5">
           <SectionLabel>Menu Utama</SectionLabel>
           <div className="space-y-1">
             {canAccessRoute(role, permissions, "/dashboard") ? (
@@ -341,12 +343,27 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
 
           {isOwner ? (
             <div
-              className="rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] p-4"
+              className={cn(
+                "group rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] transition-all",
+                completionPct === 100 ? "p-3" : "p-4",
+              )}
               data-tour="sidebar-readiness"
             >
-              <div className="flex items-center gap-3">
-                <div className="relative grid h-11 w-11 shrink-0 place-items-center">
-                  <svg viewBox="0 0 36 36" className="h-11 w-11 -rotate-90">
+              <button
+                type="button"
+                onClick={() => {
+                  if (completionPct === 100) {
+                    setReadinessOpen((prev) => !prev);
+                  }
+                }}
+                aria-expanded={completionPct === 100 ? readinessOpen : true}
+                className={cn(
+                  "flex w-full items-center gap-3 text-left",
+                  completionPct === 100 ? "cursor-pointer" : "cursor-default",
+                )}
+              >
+                <div className="relative grid h-10 w-10 shrink-0 place-items-center">
+                  <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90">
                     <circle
                       cx="18"
                       cy="18"
@@ -368,11 +385,11 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                       strokeDashoffset={ringOffset}
                     />
                   </svg>
-                  <span className="tabular absolute text-[9px] font-extrabold text-brand-deep">
+                  <span className="tabular absolute text-[8.5px] font-extrabold text-brand-deep">
                     {completionPct}%
                   </span>
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-bold leading-tight text-ink">
                     {completionPct === 100 ? "Usaha Siap" : "Kesiapan Usaha"}
                   </p>
@@ -380,34 +397,61 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                     {completedSteps}/{readinessSteps.length} tahap operasional
                   </p>
                 </div>
-              </div>
-              <div className="mt-3 space-y-1 border-t border-brand-deep/10 pt-2">
-                {readinessSteps.map((step) => (
-                  <Link
-                    key={step.label}
-                    href={step.href}
-                    onClick={onClose}
-                    className="flex min-h-8 items-center gap-2 rounded-lg px-1.5 text-[10px] font-medium text-[#6b5a50] transition hover:bg-white/60 hover:text-brand-deep"
-                  >
-                    {step.done ? (
-                      <CircleCheck size={13} className="shrink-0 text-emerald-700" />
-                    ) : (
-                      <CircleDashed size={13} className="shrink-0 text-amber-700" />
+                {completionPct === 100 ? (
+                  <ChevronDown
+                    size={15}
+                    className={cn(
+                      "shrink-0 text-brand-deep/75 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180",
+                      readinessOpen && "rotate-180",
                     )}
-                    <span className="flex-1">{step.done ? step.doneLabel : step.label}</span>
-                    <span className="text-[9px] font-bold">
-                      {step.done ? "Selesai" : "Lengkapi"}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-              <Link
-                href={completionPct === 100 ? "/keuangan" : "/pengaturan"}
-                onClick={onClose}
-                className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-full bg-brand-deep text-[11px] font-semibold text-white transition hover:bg-[#7c2d12]"
+                  />
+                ) : null}
+              </button>
+
+              <div
+                className={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+                  completionPct === 100
+                    ? readinessOpen
+                      ? "grid-rows-[1fr] opacity-100"
+                      : "grid-rows-[0fr] opacity-0 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100"
+                    : "grid-rows-[1fr] opacity-100",
+                )}
               >
-                {completionPct === 100 ? "Lihat Laporan Keuangan" : "Lengkapi Pengaturan"}
-              </Link>
+                <div className="overflow-hidden">
+                  <div className="mt-3 space-y-1 border-t border-brand-deep/10 pt-2">
+                    {readinessSteps.map((step) => (
+                      <Link
+                        key={step.label}
+                        href={step.href}
+                        onClick={onClose}
+                        className="flex min-h-8 items-center gap-2 rounded-lg px-1.5 text-[10px] font-medium text-[#6b5a50] transition hover:bg-white/60 hover:text-brand-deep"
+                      >
+                        {step.done ? (
+                          <CircleCheck size={13} className="shrink-0 text-emerald-700" />
+                        ) : (
+                          <CircleDashed size={13} className="shrink-0 text-amber-700" />
+                        )}
+                        <span className="flex-1">
+                          {step.done ? step.doneLabel : step.label}
+                        </span>
+                        <span className="text-[9px] font-bold">
+                          {step.done ? "Selesai" : "Lengkapi"}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                  <Link
+                    href={completionPct === 100 ? "/keuangan" : "/pengaturan"}
+                    onClick={onClose}
+                    className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-full bg-brand-deep text-[11px] font-semibold text-white transition hover:bg-[#7c2d12]"
+                  >
+                    {completionPct === 100
+                      ? "Lihat Laporan Keuangan"
+                      : "Lengkapi Pengaturan"}
+                  </Link>
+                </div>
+              </div>
             </div>
           ) : null}
         </div>
