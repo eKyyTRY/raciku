@@ -47,22 +47,22 @@ type UiMessage = {
 
 const OWNER_PROMPTS = [
   {
-    title: "Menu Paling Menguntungkan",
+    title: "Menu Paling Untung",
     question: "Menu apa yang paling menguntungkan bulan ini?",
     icon: TrendingUp,
   },
   {
-    title: "Prediksi Kas & Batas Prive",
+    title: "Cek Aman Kas",
     question: "Prediksi arus kas 14 hari ke depan dan batas aman Prive?",
     icon: Wallet,
   },
   {
-    title: "Simulasi Kenaikan Bahan",
+    title: "Kalau Harga Bahan Naik",
     question: "Kalau harga susu naik 10%, margin saya jadi berapa?",
     icon: Scale,
   },
   {
-    title: "Prioritas Belanja Stok",
+    title: "Belanja Stok Besok",
     question: "Bahan apa yang harus dibeli besok dan nilai stok sekarang?",
     icon: Package,
   },
@@ -70,7 +70,7 @@ const OWNER_PROMPTS = [
 
 const CASHIER_PROMPTS = [
   {
-    title: "Cek Bahan Kritis",
+    title: "Bahan Mau Habis",
     question: "Bahan baku apa yang sedang kritis atau menipis hari ini?",
     icon: Package,
   },
@@ -85,7 +85,7 @@ const CASHIER_PROMPTS = [
     icon: Utensils,
   },
   {
-    title: "Antrean Stok Minus",
+    title: "Cek Stok Minus",
     question: "Apakah ada bahan yang berstatus stok minus dan perlu verifikasi?",
     icon: AlertCircle,
   },
@@ -196,16 +196,11 @@ export default function AiPage() {
           }
         } else {
           const errJson = (await res.json().catch(() => null)) as
-            | { error?: string; refId?: string }
+            | { error?: string }
             | null;
-          if (errJson?.error) {
-            serverDeniedMessage = errJson.refId
-              ? `${errJson.error}\n\nKode referensi: ${errJson.refId}`
-              : errJson.error;
-          } else {
-            serverDeniedMessage =
-              "Permintaan tidak dapat diproses oleh server saat ini. Silakan coba lagi sebentar.";
-          }
+          serverDeniedMessage =
+            errJson?.error ??
+            "Permintaan belum dapat diproses saat ini. Silakan coba lagi sebentar.";
         }
       } catch {
         // Offline / network error falls back cleanly to deterministic in-browser engine.
@@ -271,28 +266,31 @@ export default function AiPage() {
   const activeMenuCount = menus.filter((m) => m.status !== "Nonaktif").length;
 
   return (
-    <div className="mx-auto mt-4 flex h-[calc(100dvh-148px)] min-h-[540px] max-w-[840px] flex-col lg:h-[calc(100dvh-116px)]">
-      {/* Minimal Workspace Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-deep">
-            <RacikLogo tone="white" size={20} />
+    <div className="mx-auto flex min-h-[calc(100dvh-168px)] w-full max-w-[840px] flex-col lg:min-h-[calc(100dvh-116px)]">
+      {/* Sticky Minimal Workspace Header (anchored cleanly under sticky Topbar at any zoom) */}
+      <header
+        data-ai-header
+        className="sticky top-[65px] z-20 -mx-1 flex items-center justify-between gap-2 border-b border-line bg-[#fdfaf8]/95 px-1 pb-2.5 pt-1 backdrop-blur-md lg:top-[69px]"
+      >
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-deep sm:h-9 sm:w-9">
+            <RacikLogo tone="white" size={18} />
           </span>
-          <div>
-            <h1 className="text-[17px] font-extrabold leading-tight tracking-[-0.025em] text-ink">
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[17px]">
               Konsultan Bisnis
             </h1>
-            <p className="text-[11px] font-medium text-muted">
-              {settings.name} · {periodLabel}
+            <p className="truncate text-[11px] font-medium text-muted">
+              {settings.name}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!online ? (
-            <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 text-[11px] font-semibold text-amber-800">
+            <span className="inline-flex h-9 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[10.5px] font-semibold text-amber-800">
               <WifiOff size={13} />
-              Offline
+              <span className="hidden sm:inline">Offline</span>
             </span>
           ) : null}
 
@@ -301,24 +299,26 @@ export default function AiPage() {
             onClick={() => setContextOpen((v) => !v)}
             aria-expanded={contextOpen}
             className={cn(
-              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-semibold transition",
+              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition sm:px-3.5",
               contextOpen
                 ? "border-brand bg-brand-tint text-brand-deep"
                 : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
             )}
           >
             <Database size={13} />
-            Konteks Toko
+            <span className="hidden sm:inline">Konteks Toko</span>
+            <span className="sm:hidden">Data</span>
           </button>
 
           {chatMessages.length > 0 ? (
             <button
               type="button"
               onClick={() => setChatMessages([])}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[11px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink"
+              aria-label="Mulai percakapan baru"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[11px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink sm:px-3.5"
             >
               <RotateCcw size={13} />
-              Baru
+              <span className="hidden sm:inline">Baru</span>
             </button>
           ) : null}
         </div>
@@ -383,32 +383,32 @@ export default function AiPage() {
         </section>
       ) : null}
 
-      {/* Main Conversation Stream or Focused Empty Welcome */}
-      <div className="flex-1 overflow-y-auto py-5 pr-1">
+      {/* Main Conversation Stream or Focused Empty Welcome (natural document scroll, zoom-safe) */}
+      <div className="flex flex-1 flex-col py-4 sm:py-5">
         {chatMessages.length === 0 ? (
-          <div className="mx-auto flex h-full max-w-[660px] flex-col justify-center py-4">
+          <div className="mx-auto my-auto flex w-full max-w-[660px] flex-col justify-center py-2 sm:py-4">
             <div className="text-center">
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-tint">
-                <RacikLogo tone="brand" size={26} />
+              <div className="mx-auto grid h-10 w-10 place-items-center rounded-2xl bg-brand-tint sm:h-12 sm:w-12">
+                <RacikLogo tone="brand" size={22} />
               </div>
-              <h2 className="mt-4 text-[22px] font-extrabold tracking-[-0.03em] text-ink sm:text-[26px]">
-                Ada yang ingin dibahas untuk {settings.name}?
+              <h2 className="mt-3 text-[19px] font-extrabold leading-snug tracking-[-0.03em] text-ink sm:mt-4 sm:text-[25px]">
+                Mau bahas apa untuk {settings.name}?
               </h2>
-              <p className="mx-auto mt-2 max-w-[480px] text-[12.5px] leading-relaxed text-muted">
+              <p className="mx-auto mt-1.5 max-w-[420px] text-[12px] leading-relaxed text-muted sm:text-[12.5px]">
                 {isOwner
-                  ? "Tanyakan profitabilitas menu, simulasi kenaikan bahan, batas aman belanja stok, hingga ringkasan SAK EMKM."
-                  : "Tanyakan bahan baku kritis, antrean verifikasi stok minus, atau pola jam ramai harian toko."}
+                  ? "Tanya santai soal menu paling untung, stok bahan, atau kondisi kas toko."
+                  : "Tanya stok bahan yang mulai menipis atau jam ramai toko."}
               </p>
             </div>
 
             {activeSalesCount === 0 ? (
-              <p className="mx-auto mt-4 max-w-[500px] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-center text-[11px] font-medium text-amber-900">
-                Belum ada transaksi kasir tercatat. Konsultan akan memberi
-                panduan langkah awal bila Anda meminta analisis penjualan.
+              <p className="mx-auto mt-3 max-w-[500px] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-medium text-amber-900 sm:mt-4">
+                Belum ada transaksi kasir. Konsultan tetap bisa bantu cek stok
+                atau panduan awal.
               </p>
             ) : null}
 
-            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+            <div className="mt-4 grid gap-2 sm:mt-6 sm:grid-cols-2 sm:gap-2.5">
               {prompts.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -417,7 +417,7 @@ export default function AiPage() {
                     type="button"
                     disabled={thinking}
                     onClick={() => void sendQuestion(item.question)}
-                    className="group flex min-h-[72px] items-start gap-3 rounded-2xl border border-line bg-white p-3.5 text-left transition hover:border-brand/45 hover:bg-[#fffaf6] disabled:opacity-50"
+                    className="group flex min-h-[60px] items-start gap-2.5 rounded-2xl border border-line bg-white p-3 text-left transition hover:border-brand/45 hover:bg-[#fffaf6] disabled:opacity-50 sm:min-h-[72px] sm:gap-3 sm:p-3.5"
                   >
                     <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand-deep transition group-hover:bg-brand-soft">
                       <Icon size={15} />
@@ -436,23 +436,23 @@ export default function AiPage() {
             </div>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             {chatMessages.map((message) =>
               message.role === "user" ? (
                 <div key={message.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-2xl rounded-br-md bg-brand-deep px-4 py-3 text-[13px] leading-relaxed text-white sm:max-w-[74%]">
+                  <div className="max-w-[86%] rounded-2xl rounded-br-md bg-brand-deep px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white sm:max-w-[74%] sm:px-4 sm:py-3 sm:text-[13px]">
                     <div className="whitespace-pre-line">{message.content}</div>
                   </div>
                 </div>
               ) : (
                 <article
                   key={message.id}
-                  className="flex items-start gap-3"
+                  className="flex items-start gap-2.5 sm:gap-3"
                 >
-                  <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-line bg-white">
-                    <RacikLogo tone="brand" size={18} />
+                  <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-white sm:mt-1 sm:h-8 sm:w-8 sm:rounded-xl">
+                    <RacikLogo tone="brand" size={16} />
                   </span>
-                  <div className="min-w-0 flex-1 rounded-2xl border border-line bg-white px-4 py-3.5 text-[13px] leading-[1.68] text-ink">
+                  <div className="min-w-0 flex-1 rounded-2xl border border-line bg-white px-3.5 py-3 text-[12.5px] leading-[1.65] text-ink sm:px-4 sm:py-3.5 sm:text-[13px]">
                     <div className="whitespace-pre-line">{message.content}</div>
 
                     {message.externalReferencesUsed ? (
@@ -466,12 +466,9 @@ export default function AiPage() {
                       </div>
                     ) : null}
 
-                    {message.periodLabel ? (
-                      <p className="mt-3 border-t border-line/70 pt-2 text-[10.5px] font-medium text-muted">
-                        {message.mode === "gemini"
-                          ? "Gemini + Buku Besar Toko"
-                          : "Kalkulasi Langsung Data Toko"}{" "}
-                        · {message.periodLabel}
+                    {message.mode === "gemini" ? (
+                      <p className="mt-2.5 text-[10px] font-medium text-muted">
+                        Dijawab dengan Gemini AI
                       </p>
                     ) : null}
                   </div>
@@ -490,13 +487,16 @@ export default function AiPage() {
                 </div>
               </div>
             ) : null}
-            <div ref={endRef} />
+            <div ref={endRef} className="h-1 scroll-mb-[164px] lg:scroll-mb-[112px]" />
           </div>
         )}
       </div>
 
-      {/* Focused Bottom Composer */}
-      <div className="border-t border-line/70 pt-3">
+      {/* Sticky Focused Bottom Composer (docks above MobileNav on <lg and at viewport bottom on lg+) */}
+      <div
+        data-ai-composer
+        className="sticky bottom-[calc(57px+env(safe-area-inset-bottom))] z-20 -mx-1 border-t border-line/70 bg-[#fdfaf8]/95 px-1 pb-2 pt-2.5 backdrop-blur-md lg:bottom-0 lg:pb-2.5 lg:pt-3"
+      >
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -509,11 +509,11 @@ export default function AiPage() {
             onChange={(event) => setInput(event.target.value)}
             placeholder={
               isOwner
-                ? "Tulis pertanyaan seputar menu, stok, laba rugi, atau proyeksi kas..."
+                ? "Tulis pertanyaan seputar menu, stok, laba rugi, atau kas..."
                 : "Tanyakan stok kritis, verifikasi stok minus, atau jam ramai..."
             }
             aria-label="Pertanyaan untuk AI Konsultan"
-            className="h-11 flex-1 bg-transparent px-3 text-[13px] font-medium text-ink outline-none placeholder:text-[#8a7a6e]"
+            className="h-11 min-w-0 flex-1 bg-transparent px-3 text-[13px] font-medium text-ink outline-none placeholder:text-[#8a7a6e]"
           />
           <button
             type="submit"
@@ -524,9 +524,8 @@ export default function AiPage() {
             <ArrowUp size={17} />
           </button>
         </form>
-        <p className="mt-2 text-center text-[10.5px] text-muted">
-          Angka dihitung dari data toko Raciku. Keputusan bisnis tetap di tangan
-          Anda.
+        <p className="mt-1.5 text-center text-[10px] text-muted sm:text-[10.5px]">
+          Berdasarkan catatan toko Anda. Keputusan akhir tetap di tangan Anda.
         </p>
       </div>
     </div>

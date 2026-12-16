@@ -1585,7 +1585,54 @@ function computeLocalFallbackAnswer(
   if (OFF_DOMAIN_PATTERNS.some((pattern) => pattern.test(lower))) {
     return {
       answer:
-        "Maaf, saya adalah asisten konsultan untuk usaha Anda dan hanya dapat menjawab pertanyaan seputar operasional kedai: penjualan, margin menu, HPP, stok bahan, laporan keuangan SAK EMKM, prediksi kas, dan referensi harga pasar F&B.",
+        "Maaf ya, saya cuma bisa bantu hal-hal seputar usaha dan toko kamu — seperti menu paling untung, stok bahan, jam ramai, sampai kondisi kas. Ada yang mau dicek dari toko hari ini?",
+      mode: "local-fallback",
+      toolsUsed: [],
+      externalReferencesUsed: false,
+      periodLabel,
+    };
+  }
+
+  const isGreetingOrPing =
+    /^(halo|hai|hi|hello|hey|p|tes|test|cek|selamat|pagi|siang|sore|malam|assalamualaikum|apa kabar)\b/.test(
+      lower,
+    ) && lower.length <= 40;
+  if (isGreetingOrPing) {
+    return {
+      answer: cashierOperational
+        ? `Halo! Siap bantu operasional ${snapshot.settings.name}. Mau cek bahan yang mulai menipis atau jam paling ramai di kasir?`
+        : `Halo! Siap bantu untuk ${snapshot.settings.name}. Mau cek menu yang paling untung, bahan yang perlu dibeli, atau kondisi kas toko hari ini?`,
+      mode: "local-fallback",
+      toolsUsed: [],
+      externalReferencesUsed: false,
+      periodLabel,
+    };
+  }
+
+  const isThanksOrAck =
+    /^(terima kasih|makasih|thanks|thank you|thx|oke|ok|okey|siap|sip|mantap|paham|baik|noted|bagus|keren)\b/.test(
+      lower,
+    ) && lower.length <= 40;
+  if (isThanksOrAck) {
+    return {
+      answer:
+        "Sama-sama! Kalau ada yang mau dicek lagi soal menu, stok, atau uang masuk-keluar toko, langsung tulis saja ya.",
+      mode: "local-fallback",
+      toolsUsed: [],
+      externalReferencesUsed: false,
+      periodLabel,
+    };
+  }
+
+  const isHelpQuery =
+    /(bisa bantu apa|kamu bisa apa|bisa apa saja|fitur apa|cara pakai|bantuan|contoh pertanyaan)/.test(
+      lower,
+    );
+  if (isHelpQuery) {
+    return {
+      answer: cashierOperational
+        ? `Saya bisa bantu hal operasional harian di ${snapshot.settings.name}:\n\n• Cek bahan baku yang hampir habis atau stoknya minus\n• Lihat jam paling ramai dan menu yang paling sering dipesan\n\nTinggal tanya pakai bahasa santai saja, misalnya: "Bahan apa yang perlu dicek hari ini?"`
+        : `Saya bisa bantu cek kondisi ${snapshot.settings.name} dari catatan tokomu:\n\n• Menu mana yang paling untung dan mana yang marginnya tipis\n• Bahan apa yang perlu dibeli besok\n• Simulasi kalau harga bahan naik atau mau ubah harga jual\n• Ringkasan laba rugi, arus kas, dan perkiraan kas beberapa hari ke depan\n\nLangsung tanya pakai bahasa sehari-hari saja ya!`,
       mode: "local-fallback",
       toolsUsed: [],
       externalReferencesUsed: false,
@@ -1596,16 +1643,15 @@ function computeLocalFallbackAnswer(
   const hasKnownMenuOrIng =
     snapshot.menus.some((m) => lower.includes(m.name.toLowerCase())) ||
     snapshot.ingredients.some((i) => lower.includes(i.name.toLowerCase()));
-  const isGreeting = /^(halo|hai|hi|selamat|pagi|siang|sore|malam)\b/.test(lower);
 
   if (
-    !isGreeting &&
     !hasKnownMenuOrIng &&
     !BUSINESS_DOMAIN_WORDS.some((w) => lower.includes(w))
   ) {
     return {
-      answer:
-        "Pertanyaan tersebut di luar konteks operasional toko. Anda dapat menanyakan analisis menu paling untung, jam ramai, simulasi kenaikan harga bahan, kebutuhan belanja stok, prediksi arus kas 7/14/30 hari, atau laporan SAK EMKM.\n\nContoh: “Menu apa yang paling menguntungkan bulan ini?”",
+      answer: cashierOperational
+        ? "Saya belum menangkap maksudnya nih. Kamu bisa tanya soal sisa stok bahan yang menipis atau jam ramai toko ya."
+        : "Saya belum menangkap bagian mana dari toko yang mau dicek nih. Kamu bisa tanya pakai bahasa santai, misalnya:\n\n• Menu apa yang paling untung bulan ini?\n• Bahan apa yang perlu dibeli besok?\n• Kondisi kas 14 hari ke depan aman nggak?",
       mode: "local-fallback",
       toolsUsed: [],
       externalReferencesUsed: false,
@@ -1664,7 +1710,7 @@ function computeLocalFallbackAnswer(
             quiet
               ? `• Jam paling lengang: ${quiet.key} (${quiet.units} porsi).`
               : ""
-          }\n\nSaran operasional: Siapkan bahan siap saji dan kemasan 30 menit sebelum jam puncak (${peak.key}) agar antrean tetap cepat.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir (${toolsUsed.join(", ")})`,
+          }\n\nSaran operasional: Siapkan bahan siap saji dan kemasan 30 menit sebelum jam puncak (${peak.key}) agar antrean tetap cepat.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir`,
           mode: "local-fallback",
           toolsUsed,
           externalReferencesUsed: false,
@@ -1676,7 +1722,7 @@ function computeLocalFallbackAnswer(
         .map((b) => `• ${b.key}: ${b.transactions} transaksi (${b.units} porsi).`)
         .join("\n");
       return {
-        answer: `Rekap volume operasional per ${groupBy === "channel" ? "channel" : "metode bayar"}:\n\n${rowsText}\n\n• Total: ${summary.txCount} transaksi (${summary.totalUnits} porsi).\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir (${toolsUsed.join(", ")})`,
+        answer: `Rekap volume operasional per ${groupBy === "channel" ? "channel" : "metode bayar"}:\n\n${rowsText}\n\n• Total: ${summary.txCount} transaksi (${summary.totalUnits} porsi).\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan operasional kasir`,
         mode: "local-fallback",
         toolsUsed,
         externalReferencesUsed: false,
@@ -1709,7 +1755,7 @@ function computeLocalFallbackAnswer(
         Number(sd.openVerificationsCount) > 0
           ? `\n• Antrean verifikasi stok minus terbuka: ${sd.openVerificationsCount} item (koordinasikan dengan Admin untuk input nota/opname).`
           : ""
-      }\n\nAnda dapat menanyakan status sisa stok bahan baku atau jam ramai operasional.\n\nPeriode: ${stockRes.periodLabel}\nSumber: kartu stok operasional (${toolsUsed.join(", ")})`,
+      }\n\nAnda dapat menanyakan status sisa stok bahan baku atau jam ramai operasional.\n\nPeriode: ${stockRes.periodLabel}\nSumber: kartu stok toko`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed: false,
@@ -1761,7 +1807,7 @@ function computeLocalFallbackAnswer(
       .join("\n");
 
     return {
-      answer: `Proyeksi Arus Kas ${horizon} Hari ke Depan:\n\n• Saldo kas awal: ${rupiah(Number(d.startingCash))} → Proyeksi saldo akhir: ${rupiah(Number(d.endingCash))}.\n• Titik kas terendah: ${rupiah(Number(d.minProjectedCash))} · Buffer aman 3 hari: ${rupiah(Number(d.safetyBuffer))}.\n• ${riskText}\n• Budget restock aman tanpa mengganggu kas: ${rupiah(Number(d.safeRestockBudget))}.\n• Batas aman penarikan Prive pemilik: ${rupiah(Number(d.safePriveLimit))}.\n\nOpsi konsultan untuk dipertimbangkan:\n${optionLines}\n\nPeriode: ${res.periodLabel}\nSumber: prediksi arus kas (${toolsUsed.join(", ")})`,
+      answer: `Proyeksi Arus Kas ${horizon} Hari ke Depan:\n\n• Saldo kas awal: ${rupiah(Number(d.startingCash))} → Proyeksi saldo akhir: ${rupiah(Number(d.endingCash))}.\n• Titik kas terendah: ${rupiah(Number(d.minProjectedCash))} · Buffer aman 3 hari: ${rupiah(Number(d.safetyBuffer))}.\n• ${riskText}\n• Budget restock aman tanpa mengganggu kas: ${rupiah(Number(d.safeRestockBudget))}.\n• Batas aman penarikan Prive pemilik: ${rupiah(Number(d.safePriveLimit))}.\n\nOpsi konsultan untuk dipertimbangkan:\n${optionLines}\n\nPeriode: ${res.periodLabel}\nSumber: prediksi arus kas toko`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -1852,7 +1898,7 @@ function computeLocalFallbackAnswer(
 
     const topMenu = affected[0];
     return {
-      answer: `Simulasi dampak jika harga ${d.ingredientName} berubah ${pct > 0 ? `+${pct}%` : `${pct}%`}:\n\n• Biaya rata-rata/pakai: ${rupiah(Number(d.oldUnitCost))} → ${rupiah(Number(d.newUnitCost))} per ${d.usageUnit}.\n${topLines}\n• Total dampak laba pada volume histori: ${formatSignedDelta(Number(d.totalMonthlyProfitImpact))}.\n\nOpsi yang bisa Anda pertimbangkan:\n• Opsi A (Sesuaikan harga jual): Naikkan ${topMenu.menuName} ke kisaran ${rupiah(Number(topMenu.suggestedPriceForTargetMargin))} untuk menjaga target margin ${snapshot.settings.targetMargin}%, dengan trade-off perlu komunikasi nilai ke pelanggan.\n• Opsi B (Tahan harga jual & efisiensi): Pertahankan harga saat ini jika margin baru masih aman, sambil negosiasi pembelian karton/tempo ke supplier.\n\nPeriode: ${sim.periodLabel}\nSumber: simulasi HPP Average & resep (${toolsUsed.join(", ")})`,
+      answer: `Simulasi dampak jika harga ${d.ingredientName} berubah ${pct > 0 ? `+${pct}%` : `${pct}%`}:\n\n• Biaya rata-rata/pakai: ${rupiah(Number(d.oldUnitCost))} → ${rupiah(Number(d.newUnitCost))} per ${d.usageUnit}.\n${topLines}\n• Total dampak laba pada volume histori: ${formatSignedDelta(Number(d.totalMonthlyProfitImpact))}.\n\nOpsi yang bisa Anda pertimbangkan:\n• Opsi A (Sesuaikan harga jual): Naikkan ${topMenu.menuName} ke kisaran ${rupiah(Number(topMenu.suggestedPriceForTargetMargin))} untuk menjaga target margin ${snapshot.settings.targetMargin}%, dengan trade-off perlu komunikasi nilai ke pelanggan.\n• Opsi B (Tahan harga jual & efisiensi): Pertahankan harga saat ini jika margin baru masih aman, sambil negosiasi pembelian karton/tempo ke supplier.\n\nPeriode: ${sim.periodLabel}\nSumber: simulasi biaya bahan & resep`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -1880,7 +1926,7 @@ function computeLocalFallbackAnswer(
 
     if (critical.length === 0) {
       return {
-        answer: `Semua ${d.totalIngredients} bahan baku saat ini berada di atas batas aman ROP.\n\n• Total nilai persediaan Moving Average: ${rupiah(Number(valData.totalInventoryValue))}.${verifNote}\n\nOpsi konsultan: Fokuskan kas pada stok fast-moving menjelang akhir pekan tanpa perlu belanja darurat.\n\nPeriode: ${stockRes.periodLabel}\nSumber: kartu stok Moving Average (${toolsUsed.join(", ")})`,
+        answer: `Semua ${d.totalIngredients} bahan baku saat ini berada di atas batas aman ROP.\n\n• Total nilai persediaan Moving Average: ${rupiah(Number(valData.totalInventoryValue))}.${verifNote}\n\nOpsi konsultan: Fokuskan kas pada stok fast-moving menjelang akhir pekan tanpa perlu belanja darurat.\n\nPeriode: ${stockRes.periodLabel}\nSumber: kartu stok bahan baku`,
         mode: "local-fallback",
         toolsUsed,
         externalReferencesUsed,
@@ -1897,7 +1943,7 @@ function computeLocalFallbackAnswer(
       .join("\n");
 
     return {
-      answer: `Prioritas bahan yang perlu disiapkan/dibeli:\n\n${lines}\n\n• Estimasi total belanja restock prioritas: ${rupiah(Number(d.estimatedRestockTotal))}.\n• Total nilai persediaan saat ini: ${rupiah(Number(valData.totalInventoryValue))}.${verifNote}\n\nOpsi konsultan: Jika kas harian sedang ketat, prioritaskan bahan berstatus Kritis/Habis dengan lead time terpanjang terlebih dahulu atau gunakan tempo supplier untuk item bernilai besar.\n\nPeriode: ${stockRes.periodLabel}\nSumber: status stok & ROP (${toolsUsed.join(", ")})`,
+      answer: `Prioritas bahan yang perlu disiapkan/dibeli:\n\n${lines}\n\n• Estimasi total belanja restock prioritas: ${rupiah(Number(d.estimatedRestockTotal))}.\n• Total nilai persediaan saat ini: ${rupiah(Number(valData.totalInventoryValue))}.${verifNote}\n\nOpsi konsultan: Jika kas harian sedang ketat, prioritaskan bahan berstatus Kritis/Habis dengan lead time terpanjang terlebih dahulu atau gunakan tempo supplier untuk item bernilai besar.\n\nPeriode: ${stockRes.periodLabel}\nSumber: status stok & kebutuhan belanja`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -1932,7 +1978,7 @@ function computeLocalFallbackAnswer(
         : "";
 
       return {
-        answer: `Menu "${candidateItem}" belum terdaftar di daftar menu toko Anda, sehingga HPP Average internal dan volume penjualan untuk item ini belum tersedia.${benchLine}\n\nLangkah berikutnya jika ingin menjual "${candidateItem}":\n• Daftarkan "${candidateItem}" di Menu & Resep beserta takaran bahannya agar HPP Average dan simulasi target margin ${snapshot.settings.targetMargin}% bisa dihitung akurat.\n• Pertimbangkan referensi harga pasar eksternal di atas hanya sebagai pembanding awal setelah HPP internal terhitung.\n\nPeriode: ${mktRes.periodLabel}\nSumber: validasi menu toko & referensi eksternal (${toolsUsed.join(", ")})`,
+        answer: `Menu "${candidateItem}" belum terdaftar di daftar menu toko Anda, sehingga HPP Average internal dan volume penjualan untuk item ini belum tersedia.${benchLine}\n\nLangkah berikutnya jika ingin menjual "${candidateItem}":\n• Daftarkan "${candidateItem}" di Menu & Resep beserta takaran bahannya agar HPP Average dan simulasi target margin ${snapshot.settings.targetMargin}% bisa dihitung akurat.\n• Pertimbangkan referensi harga pasar eksternal di atas hanya sebagai pembanding awal setelah HPP internal terhitung.\n\nPeriode: ${mktRes.periodLabel}\nSumber: data menu toko & referensi pasar`,
         mode: "local-fallback",
         toolsUsed,
         externalReferencesUsed,
@@ -1976,7 +2022,7 @@ function computeLocalFallbackAnswer(
       : "";
 
     return {
-      answer: `Simulasi Harga & Perbandingan Pasar untuk ${s.menuName}:\n\nData Internal Toko (Moving Weighted Average):\n• HPP Average aktual: ${rupiah(Number(s.currentHpp))}/porsi · Harga saat ini: ${rupiah(Number(s.currentPrice))} (margin ${formatPct(Number(s.currentMarginPct))}).\n• Volume terjual periode ini: ${s.historicalUnitsSold} porsi.\n• Simulasi target (${targetParam <= 100 ? `margin ${targetParam}%` : `harga ${rupiah(targetParam)}`}): harga ${rupiah(Number(s.simulatedPrice))}, laba ${rupiah(Number(s.simulatedProfitPerUnit))}/porsi (margin ${formatPct(Number(s.simulatedMarginPct))}, food cost ${formatPct(Number(s.simulatedFoodCostPct))}).\n• Laba bersih jika lewat Ojol (MDR ${s.ojolMdrPct}%): ${rupiah(Number(s.ojolNetProfitPerUnit))}/porsi.\n• Opsi paket margin: Ekonomis 45% (${rupiah(scenarios.ekonomis45)}) · Standar ${snapshot.settings.targetMargin}% (${rupiah(scenarios.standar)}) · Premium 70% (${rupiah(scenarios.premium70)}).\n\n${benchLine}\n\nPertimbangan konsultan: Harga pasar eksternal hanya pembanding posisi. Jika menaikkan harga mendekati batas atas pasar, pertimbangkan risiko penurunan volume di segmen sensitif harga atau siapkan varian bundling agar arus kas tetap stabil.\n\nPeriode: ${simRes.periodLabel}\nSumber: simulasi harga internal & referensi eksternal (${toolsUsed.join(", ")})`,
+      answer: `Simulasi Harga & Perbandingan Pasar untuk ${s.menuName}:\n\nData Internal Toko (Moving Weighted Average):\n• HPP Average aktual: ${rupiah(Number(s.currentHpp))}/porsi · Harga saat ini: ${rupiah(Number(s.currentPrice))} (margin ${formatPct(Number(s.currentMarginPct))}).\n• Volume terjual periode ini: ${s.historicalUnitsSold} porsi.\n• Simulasi target (${targetParam <= 100 ? `margin ${targetParam}%` : `harga ${rupiah(targetParam)}`}): harga ${rupiah(Number(s.simulatedPrice))}, laba ${rupiah(Number(s.simulatedProfitPerUnit))}/porsi (margin ${formatPct(Number(s.simulatedMarginPct))}, food cost ${formatPct(Number(s.simulatedFoodCostPct))}).\n• Laba bersih jika lewat Ojol (MDR ${s.ojolMdrPct}%): ${rupiah(Number(s.ojolNetProfitPerUnit))}/porsi.\n• Opsi paket margin: Ekonomis 45% (${rupiah(scenarios.ekonomis45)}) · Standar ${snapshot.settings.targetMargin}% (${rupiah(scenarios.standar)}) · Premium 70% (${rupiah(scenarios.premium70)}).\n\n${benchLine}\n\nPertimbangan konsultan: Harga pasar eksternal hanya pembanding posisi. Jika menaikkan harga mendekati batas atas pasar, pertimbangkan risiko penurunan volume di segmen sensitif harga atau siapkan varian bundling agar arus kas tetap stabil.\n\nPeriode: ${simRes.periodLabel}\nSumber: simulasi harga & referensi pasar`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -2001,7 +2047,7 @@ function computeLocalFallbackAnswer(
         );
       }
       return {
-        answer: `Belum ada penjualan di kasir, sehingga ranking masih berdasarkan margin resep.\n\n• Margin tertinggi saat ini: ${topPotential.name} (HPP ${rupiah(Number(topPotential.currentRecipeHpp))}, harga ${rupiah(Number(topPotential.price))}, margin ${formatPct(Number(topPotential.marginPct))}).\n\nLangkah berikutnya: Catat transaksi di Kasir agar kontribusi laba riil per menu bisa dihitung.\n\nPeriode: ${marginRes.periodLabel}\nSumber: resep & harga menu (${toolsUsed.join(", ")})`,
+        answer: `Belum ada penjualan di kasir, sehingga ranking masih berdasarkan margin resep.\n\n• Margin tertinggi saat ini: ${topPotential.name} (HPP ${rupiah(Number(topPotential.currentRecipeHpp))}, harga ${rupiah(Number(topPotential.price))}, margin ${formatPct(Number(topPotential.marginPct))}).\n\nLangkah berikutnya: Catat transaksi di Kasir agar kontribusi laba riil per menu bisa dihitung.\n\nPeriode: ${marginRes.periodLabel}\nSumber: daftar resep & harga menu`,
         mode: "local-fallback",
         toolsUsed,
         externalReferencesUsed,
@@ -2024,7 +2070,7 @@ function computeLocalFallbackAnswer(
         weak
           ? `• Perlu perhatian: ${weak.name} memiliki margin terendah (${formatPct(Number(weak.marginPct))}).`
           : ""
-      }\n\nOpsi konsultan: Jaga ketersediaan stok bahan utama ${top.name} agar tidak terjadi lost sales, lalu pertimbangkan bundling ${top.name} dengan menu bermargin tipis atau snack.\n\nPeriode: ${marginRes.periodLabel}\nSumber: transaksi sale_items & Moving Average HPP (${toolsUsed.join(", ")})`,
+      }\n\nOpsi konsultan: Jaga ketersediaan stok bahan utama ${top.name} agar tidak terjadi lost sales, lalu pertimbangkan bundling ${top.name} dengan menu bermargin tipis atau snack.\n\nPeriode: ${marginRes.periodLabel}\nSumber: catatan penjualan & resep toko`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -2067,7 +2113,7 @@ function computeLocalFallbackAnswer(
           quiet
             ? `• Jam paling lengang: ${quiet.key} (${quiet.units} porsi).`
             : ""
-        }\n\nOpsi konsultan: Siapkan batch bahan/es/cup 30 menit sebelum jam puncak (${peak.key}) agar antrean cepat, dan pertimbangkan promo jam lengang (${quiet?.key ?? "sore awal"}) tanpa memangkas margin secara permanen.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan transaksi kasir (${toolsUsed.join(", ")})`,
+        }\n\nOpsi konsultan: Siapkan batch bahan/es/cup 30 menit sebelum jam puncak (${peak.key}) agar antrean cepat, dan pertimbangkan promo jam lengang (${quiet?.key ?? "sore awal"}) tanpa memangkas margin secara permanen.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan transaksi kasir`,
         mode: "local-fallback",
         toolsUsed,
         externalReferencesUsed,
@@ -2082,7 +2128,7 @@ function computeLocalFallbackAnswer(
       )
       .join("\n");
     return {
-      answer: `Rekap penjualan per ${groupBy === "channel" ? "channel" : "metode bayar"}:\n\n${rowsText}\n\n• Total omzet bersih: ${rupiah(summary.netRevenue)} · total MDR/komisi: ${rupiah(summary.mdrTotal)}.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan transaksi kasir (${toolsUsed.join(", ")})`,
+      answer: `Rekap penjualan per ${groupBy === "channel" ? "channel" : "metode bayar"}:\n\n${rowsText}\n\n• Total omzet bersih: ${rupiah(summary.netRevenue)} · total MDR/komisi: ${rupiah(summary.mdrTotal)}.\n\nPeriode: ${salesRes.periodLabel}\nSumber: catatan transaksi kasir`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -2120,7 +2166,7 @@ function computeLocalFallbackAnswer(
     const deltaPct = prevNet !== 0 ? (delta / Math.abs(prevNet)) * 100 : 0;
 
     return {
-      answer: `Perbandingan Laba Mingguan (${wow.thisWeek.label} vs ${wow.prevWeek.label}):\n\n• Laba bersih minggu ini ${rupiah(thisNet)} (${delta < 0 ? "turun" : "naik"} ${rupiah(Math.abs(delta))} / ${formatPct(Math.abs(deltaPct))} dibanding minggu lalu ${rupiah(prevNet)}).\n• Omzet bersih: ${rupiah(Number(wow.prevWeek.revenueNet))} → ${rupiah(Number(wow.thisWeek.revenueNet))} (${wow.prevWeek.unitsSold} → ${wow.thisWeek.unitsSold} porsi).\n• HPP bahan: ${rupiah(Number(wow.prevWeek.cogs))} → ${rupiah(Number(wow.thisWeek.cogs))} (food cost ${formatPct(Number(wow.prevWeek.foodCostPct))} → ${formatPct(Number(wow.thisWeek.foodCostPct))}).\n\nOpsi konsultan: Cek apakah penurunan dipicu oleh tanggal jatuh biaya rutin (gaji/sewa), kenaikan komisi Ojol, atau penurunan volume di hari kerja, lalu evaluasi promo menu dengan margin tertinggi.\n\nPeriode: ${cfRes.periodLabel}\nSumber: jurnal akuntansi & penjualan (${toolsUsed.join(", ")})`,
+      answer: `Perbandingan Laba Mingguan (${wow.thisWeek.label} vs ${wow.prevWeek.label}):\n\n• Laba bersih minggu ini ${rupiah(thisNet)} (${delta < 0 ? "turun" : "naik"} ${rupiah(Math.abs(delta))} / ${formatPct(Math.abs(deltaPct))} dibanding minggu lalu ${rupiah(prevNet)}).\n• Omzet bersih: ${rupiah(Number(wow.prevWeek.revenueNet))} → ${rupiah(Number(wow.thisWeek.revenueNet))} (${wow.prevWeek.unitsSold} → ${wow.thisWeek.unitsSold} porsi).\n• HPP bahan: ${rupiah(Number(wow.prevWeek.cogs))} → ${rupiah(Number(wow.thisWeek.cogs))} (food cost ${formatPct(Number(wow.prevWeek.foodCostPct))} → ${formatPct(Number(wow.thisWeek.foodCostPct))}).\n\nOpsi konsultan: Cek apakah penurunan dipicu oleh tanggal jatuh biaya rutin (gaji/sewa), kenaikan komisi Ojol, atau penurunan volume di hari kerja, lalu evaluasi promo menu dengan margin tertinggi.\n\nPeriode: ${cfRes.periodLabel}\nSumber: laporan penjualan & keuangan toko`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -2175,7 +2221,7 @@ function computeLocalFallbackAnswer(
     const valRes = call("get_inventory_valuation");
     const d = valRes.data as Record<string, unknown>;
     return {
-      answer: `Valuasi Persediaan Moving Weighted Average:\n\n• Total nilai stok gudang: ${rupiah(Number(d.totalInventoryValue))}.\n• Saldo akun GL 1300 Persediaan: ${rupiah(Number(d.gl1300Balance))} (selisih paritas: ${rupiah(Number(d.parityDelta))}).\n• Antrean verifikasi nota/opname terbuka: ${d.openVerificationsCount}.\n\nPeriode: ${valRes.periodLabel}\nSumber: kartu stok & GL 1300 (${toolsUsed.join(", ")})`,
+      answer: `Valuasi Persediaan Moving Weighted Average:\n\n• Total nilai stok gudang: ${rupiah(Number(d.totalInventoryValue))}.\n• Saldo akun GL 1300 Persediaan: ${rupiah(Number(d.gl1300Balance))} (selisih paritas: ${rupiah(Number(d.parityDelta))}).\n• Antrean verifikasi nota/opname terbuka: ${d.openVerificationsCount}.\n\nPeriode: ${valRes.periodLabel}\nSumber: kartu stok & catatan persediaan`,
       mode: "local-fallback",
       toolsUsed,
       externalReferencesUsed,
@@ -2193,7 +2239,7 @@ function computeLocalFallbackAnswer(
   const sd = stockRes.data as Record<string, unknown>;
 
   return {
-    answer: `Ringkasan operasional ${snapshot.settings.name}:\n\n• Penjualan bersih: ${rupiah(Number(is.revenueNet))} (${Number(is.unitsSold)} porsi) · Laba bersih: ${rupiah(Number(is.netProfit))} (margin ${formatPct(Number(is.marginPct))}).\n• Saldo kas akhir: ${rupiah(Number(((cfRes.data as Record<string, unknown>).cashFlow as Record<string, unknown>).closingCash))}.\n• Bahan baku perlu perhatian: ${sd.criticalCount} item${Number(sd.openVerificationsCount) > 0 ? ` · ${sd.openVerificationsCount} verifikasi stok minus terbuka` : ""}.\n\nAnda bisa menanyakan: menu paling menguntungkan, jam ramai, simulasi kenaikan harga bahan, prediksi kas 14 hari, atau perbandingan harga pasar.\n\nPeriode: ${cfRes.periodLabel}\nSumber: ringkasan toko (${toolsUsed.join(", ")})`,
+    answer: `Ringkasan operasional ${snapshot.settings.name}:\n\n• Penjualan bersih: ${rupiah(Number(is.revenueNet))} (${Number(is.unitsSold)} porsi) · Laba bersih: ${rupiah(Number(is.netProfit))} (margin ${formatPct(Number(is.marginPct))}).\n• Saldo kas akhir: ${rupiah(Number(((cfRes.data as Record<string, unknown>).cashFlow as Record<string, unknown>).closingCash))}.\n• Bahan baku perlu perhatian: ${sd.criticalCount} item${Number(sd.openVerificationsCount) > 0 ? ` · ${sd.openVerificationsCount} verifikasi stok minus terbuka` : ""}.\n\nAnda bisa menanyakan: menu paling menguntungkan, jam ramai, simulasi kenaikan harga bahan, prediksi kas 14 hari, atau perbandingan harga pasar.\n\nPeriode: ${cfRes.periodLabel}\nSumber: ringkasan data toko`,
     mode: "local-fallback",
     toolsUsed,
     externalReferencesUsed,
