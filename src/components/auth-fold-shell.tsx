@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, ChefHat } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { RacikLogo } from "@/components/racik-logo";
 
 type AuthFoldShellProps = {
   title: string;
@@ -23,7 +24,7 @@ export function AuthFoldShell({
   subtitle,
   greetingTop = "Halo,",
   greetingMain = "Selamat datang di",
-  footerNote = "RACIK · WORKSPACE F&B UMKM",
+  footerNote = "RACIKU · WORKSPACE F&B UMKM",
   children,
 }: AuthFoldShellProps) {
   return (
@@ -36,10 +37,10 @@ export function AuthFoldShell({
             className="inline-flex flex-col items-center gap-2 focus:outline-none"
           >
             <span className="grid h-16 w-16 place-items-center rounded-full bg-white text-brand shadow-sm">
-              <ChefHat size={30} strokeWidth={2.1} />
+              <RacikLogo tone="brand" size={36} priority />
             </span>
             <span className="text-[19px] font-extrabold tracking-[-0.02em] text-white">
-              Racik
+              Raciku
             </span>
           </Link>
 
@@ -81,10 +82,10 @@ export function AuthFoldShell({
             className="my-auto flex flex-col items-center gap-3 py-6 focus:outline-none"
           >
             <span className="grid h-22 w-22 place-items-center rounded-full bg-white text-brand shadow-[0_14px_30px_-14px_rgba(28,20,16,0.4)] transition hover:scale-[1.03]">
-              <ChefHat size={40} strokeWidth={2.1} />
+              <RacikLogo tone="brand" size={48} priority />
             </span>
             <span className="text-[22px] font-extrabold tracking-[-0.025em] text-white">
-              Racik
+              Raciku
             </span>
           </Link>
 

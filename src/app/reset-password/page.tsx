@@ -7,9 +7,9 @@ export default function ResetPasswordPage() {
   return (
     <AuthFoldShell
       title="Buat Kata Sandi Baru"
-      subtitle="Pilih kata sandi baru untuk akun Racik Anda."
+      subtitle="Pilih kata sandi baru untuk akun Raciku Anda."
       greetingMain="Satu langkah lagi"
-      footerNote="RACIK · PEMULIHAN AKUN"
+      footerNote="RACIKU · PEMULIHAN AKUN"
     >
       <ResetPasswordForm />
     </AuthFoldShell>

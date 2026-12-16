@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Racik — Resep untung, bukan cuma rasa",
-    short_name: "Racik",
+    name: "Raciku — Resep untung, bukan cuma rasa",
+    short_name: "Raciku",
     description:
       "Platform manajemen bisnis F&B untuk UMKM: HPP, harga jual, stok, kasir, dan laba dalam satu alur.",
     start_url: "/dashboard",

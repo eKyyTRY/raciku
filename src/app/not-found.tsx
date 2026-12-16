@@ -20,7 +20,7 @@ export default function NotFoundPage() {
               id="not-found-title"
               className="mt-1 text-[24px] font-extrabold tracking-[-0.03em] text-ink sm:text-[28px]"
             >
-              Halaman tidak tersedia di Racik
+              Halaman tidak tersedia di Raciku
             </h1>
             <p className="mt-2 text-[13px] leading-relaxed text-[#6b5a50]">
               Tautan yang Anda buka mungkin sudah dipindahkan atau belum tersedia.

@@ -8,28 +8,30 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  AlertCircle,
   ArrowUp,
-  Bot,
+  Clock,
   Database,
   Globe2,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  WandSparkles,
+  Loader2,
+  Package,
+  RotateCcw,
+  Scale,
+  TrendingUp,
+  Utensils,
+  Wallet,
   WifiOff,
+  X,
 } from "lucide-react";
+import { RacikLogo } from "@/components/racik-logo";
 import {
   localFallbackAnswer,
   resolvePeriodRange,
-  TOOL_DECLARATIONS,
   type AiChatResponse,
   type ChatHistoryMessage,
 } from "@/lib/ai/tools";
 import { generateFinancialStatements } from "@/lib/engines";
-import {
-  CASHIER_ALLOWED_AI_TOOLS,
-  CASHIER_FORBIDDEN_AI_RE,
-} from "@/lib/security/rbac";
+import { CASHIER_FORBIDDEN_AI_RE } from "@/lib/security/rbac";
 import { useData } from "@/lib/store";
 import { cn, rupiah } from "@/lib/utils";
 
@@ -43,21 +45,51 @@ type UiMessage = {
   periodLabel?: string;
 };
 
-const OWNER_SUGGESTIONS = [
-  "Menu apa yang paling menguntungkan bulan ini?",
-  "Prediksi arus kas 14 hari ke depan dan batas aman Prive?",
-  "Kalau harga susu naik 10%, margin saya jadi berapa?",
-  "Bandingkan harga kopi susu kami dengan harga pasar?",
-  "Bahan apa yang harus dibeli besok dan nilai stok sekarang?",
-  "Ringkasan Laba Rugi, Arus Kas, dan Neraca SAK EMKM?",
-];
+const OWNER_PROMPTS = [
+  {
+    title: "Menu Paling Menguntungkan",
+    question: "Menu apa yang paling menguntungkan bulan ini?",
+    icon: TrendingUp,
+  },
+  {
+    title: "Prediksi Kas & Batas Prive",
+    question: "Prediksi arus kas 14 hari ke depan dan batas aman Prive?",
+    icon: Wallet,
+  },
+  {
+    title: "Simulasi Kenaikan Bahan",
+    question: "Kalau harga susu naik 10%, margin saya jadi berapa?",
+    icon: Scale,
+  },
+  {
+    title: "Prioritas Belanja Stok",
+    question: "Bahan apa yang harus dibeli besok dan nilai stok sekarang?",
+    icon: Package,
+  },
+] as const;
 
-const CASHIER_SUGGESTIONS = [
-  "Bahan baku apa yang sedang kritis atau menipis hari ini?",
-  "Jam berapa transaksi toko paling ramai dalam 7 hari terakhir?",
-  "Menu apa yang paling sering dipesan pelanggan minggu ini?",
-  "Apakah ada bahan yang berstatus stok minus dan perlu verifikasi?",
-];
+const CASHIER_PROMPTS = [
+  {
+    title: "Cek Bahan Kritis",
+    question: "Bahan baku apa yang sedang kritis atau menipis hari ini?",
+    icon: Package,
+  },
+  {
+    title: "Jam Paling Ramai",
+    question: "Jam berapa transaksi toko paling ramai dalam 7 hari terakhir?",
+    icon: Clock,
+  },
+  {
+    title: "Menu Terlaris",
+    question: "Menu apa yang paling sering dipesan pelanggan minggu ini?",
+    icon: Utensils,
+  },
+  {
+    title: "Antrean Stok Minus",
+    question: "Apakah ada bahan yang berstatus stok minus dan perlu verifikasi?",
+    icon: AlertCircle,
+  },
+] as const;
 
 function subscribeOnline(callback: () => void) {
   window.addEventListener("online", callback);
@@ -84,7 +116,6 @@ export default function AiPage() {
     verifications,
     settings,
     role,
-    hydrated,
   } = useData();
   const isOwner = role === "owner";
   const online = useSyncExternalStore(
@@ -114,35 +145,10 @@ export default function AiPage() {
     [verifications],
   );
 
-  const firstName = settings.owner.trim().split(" ")[0] || "Tim";
-  const greetingText = useMemo(
-    () =>
-      !isOwner
-        ? `Halo Tim Kasir ${settings.name}. Mode AI Operasional aktif (${periodLabel}). Anda dapat menanyakan status sisa stok, bahan kritis, menu terlaris, dan jam ramai toko. Informasi keuangan SAK EMKM & prive tetap dikunci untuk akun Admin.`
-        : hydrated
-          ? `Halo ${firstName}. Saya konsultan bisnis untuk ${settings.name} (${periodLabel}). Tanya apa saja seputar profitabilitas menu, stok Moving Average, laporan SAK EMKM, prediksi arus kas 7/14/30 hari, atau pembanding harga pasar.`
-          : `Halo ${firstName}. Memuat data ${settings.name} (${periodLabel})… Tanya apa saja seputar profitabilitas menu, stok, laporan SAK EMKM, prediksi arus kas, atau pembanding harga pasar.`,
-    [firstName, hydrated, isOwner, periodLabel, settings.name],
-  );
-
-  const greetingMessage = useMemo<UiMessage>(
-    () => ({
-      id: "m-0",
-      role: "assistant",
-      content: greetingText,
-      mode: "local-fallback",
-      periodLabel,
-    }),
-    [greetingText, periodLabel],
-  );
-
   const [chatMessages, setChatMessages] = useState<UiMessage[]>([]);
-  const messages = useMemo(
-    () => [greetingMessage, ...chatMessages],
-    [greetingMessage, chatMessages],
-  );
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [lastMode, setLastMode] = useState<"gemini" | "local-fallback">(
     "local-fallback",
   );
@@ -151,24 +157,21 @@ export default function AiPage() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, thinking]);
+  }, [chatMessages, thinking]);
 
   async function sendQuestion(text: string) {
     const question = text.trim();
     if (!question || thinking) return;
 
-    const historyPayload: ChatHistoryMessage[] = messages
-      .slice(-10)
+    const historyPayload: ChatHistoryMessage[] = chatMessages
+      .slice(-8)
       .map((m) => ({ role: m.role, content: m.content }));
 
     const userSeq = msgSeqRef.current++;
-    const userMsg: UiMessage = {
-      id: `u-${userSeq}`,
-      role: "user",
-      content: question,
-    };
-
-    setChatMessages((prev) => [...prev, userMsg]);
+    setChatMessages((prev) => [
+      ...prev,
+      { id: `u-${userSeq}`, role: "user", content: question },
+    ]);
     setInput("");
     setThinking(true);
 
@@ -205,7 +208,7 @@ export default function AiPage() {
           }
         }
       } catch {
-        // Network error when offline/unreachable falls back seamlessly to deterministic in-browser engine.
+        // Offline / network error falls back cleanly to deterministic in-browser engine.
       }
     }
 
@@ -242,7 +245,9 @@ export default function AiPage() {
         setThinking(false);
         return;
       }
-      reply = localFallbackAnswer(question, snapshot, historyPayload);
+      reply = localFallbackAnswer(question, snapshot, historyPayload, {
+        cashierOperational: !isOwner,
+      });
     }
 
     const assistantSeq = msgSeqRef.current++;
@@ -262,301 +267,268 @@ export default function AiPage() {
     setThinking(false);
   }
 
+  const prompts = isOwner ? OWNER_PROMPTS : CASHIER_PROMPTS;
+  const activeMenuCount = menus.filter((m) => m.status !== "Nonaktif").length;
+
   return (
-    <>
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {periodLabel} · {menus.length} menu · {ingredients.length} bahan
-          </p>
-          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
-            AI Konsultan Bisnis
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[10px] font-bold",
-                !online
-                  ? "bg-amber-100 text-amber-800"
-                  : lastMode === "gemini"
-                    ? "bg-emerald-50 text-emerald-700"
-                    : "bg-brand-soft text-brand",
-              )}
-            >
-              {!online
-                ? "Offline · Mode Lokal"
-                : lastMode === "gemini"
-                  ? "Gemini AI + Tool Engine"
-                  : "Mode Lokal Deterministik"}
-            </span>
-          </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
-            Semua angka toko dihitung oleh rule engine &amp; buku besar —
-            bukan tebakan.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 rounded-full border border-line bg-white/80 px-3.5 py-2 text-[10.5px] font-semibold text-[#6b5a50]">
-          {online ? (
-            <ShieldCheck size={14} className="text-brand" />
-          ) : (
-            <WifiOff size={14} className="text-amber-600" />
-          )}
-          <span>
-            {online ? "Terhubung ke /api/ai/chat" : "Fallback lokal siap pakai"}
+    <div className="mx-auto mt-4 flex h-[calc(100dvh-148px)] min-h-[540px] max-w-[840px] flex-col lg:h-[calc(100dvh-116px)]">
+      {/* Minimal Workspace Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">
+        <div className="flex items-center gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-deep">
+            <RacikLogo tone="white" size={20} />
           </span>
+          <div>
+            <h1 className="text-[17px] font-extrabold leading-tight tracking-[-0.025em] text-ink">
+              Konsultan Bisnis
+            </h1>
+            <p className="text-[11px] font-medium text-muted">
+              {settings.name} · {periodLabel}
+            </p>
+          </div>
         </div>
-      </div>
 
-      <div className="mt-5 grid items-start gap-4 xl:grid-cols-[1.45fr_0.65fr]">
-        <section className="card flex min-h-[580px] flex-col p-4 sm:p-5">
-          <div className="flex items-center justify-between border-b border-line pb-3">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-deep text-white">
-                <Bot size={18} />
-              </span>
-              <div>
-                <p className="text-[12px] font-bold text-ink">
-                  Konsultan Racik
-                </p>
-                <p className="text-[10px] text-muted">
-                  {online
-                    ? "Gemini Tool-Calling + Fallback Deterministik"
-                    : "Offline — membaca langsung catatan perangkat"}
-                </p>
-              </div>
-            </div>
+        <div className="flex items-center gap-2">
+          {!online ? (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 text-[11px] font-semibold text-amber-800">
+              <WifiOff size={13} />
+              Offline
+            </span>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setContextOpen((v) => !v)}
+            aria-expanded={contextOpen}
+            className={cn(
+              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-semibold transition",
+              contextOpen
+                ? "border-brand bg-brand-tint text-brand-deep"
+                : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
+            )}
+          >
+            <Database size={13} />
+            Konteks Toko
+          </button>
+
+          {chatMessages.length > 0 ? (
             <button
               type="button"
               onClick={() => setChatMessages([])}
-              className="h-11 rounded-full px-3 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[11px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink"
             >
-              Reset Chat
+              <RotateCcw size={13} />
+              Baru
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {/* Collapsible Store Context Drawer (hidden by default so chat stays calm) */}
+      {contextOpen ? (
+        <section className="mt-3 rounded-2xl border border-line bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] font-bold text-ink">
+              Data Toko yang Dibaca Konsultan
+            </p>
+            <button
+              type="button"
+              onClick={() => setContextOpen(false)}
+              aria-label="Tutup ringkasan konteks toko"
+              className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-brand-tint hover:text-ink"
+            >
+              <X size={15} />
             </button>
           </div>
-
-          <div className="mt-4 flex-1 space-y-3.5 overflow-y-auto pr-1">
-            {messages.map((message) => (
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {(isOwner
+              ? [
+                  ["Menu aktif", `${activeMenuCount} menu`],
+                  ["Bahan baku", `${ingredients.length} SKU`],
+                  ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
+                  ["Omzet bersih (30h)", rupiah(statements.incomeStatement.revenueNet)],
+                  [
+                    "Kas & Bank",
+                    rupiah(
+                      statements.balanceSheet.assets.cash +
+                        statements.balanceSheet.assets.bank,
+                    ),
+                  ],
+                  ["Verifikasi stok", `${openVerifCount} item`],
+                ]
+              : [
+                  ["Menu aktif", `${activeMenuCount} menu`],
+                  ["Bahan baku", `${ingredients.length} SKU`],
+                  ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
+                  ["Verifikasi stok", `${openVerifCount} item`],
+                  ["Cakupan", "Stok & Jam Ramai"],
+                ]
+            ).map(([label, value]) => (
               <div
-                key={message.id}
-                className={cn(
-                  "flex gap-2.5",
-                  message.role === "user" && "justify-end",
-                )}
+                key={label}
+                className="rounded-xl border border-line/70 bg-[#fdfaf8] px-3 py-2"
               >
-                {message.role === "assistant" ? (
-                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand">
-                    <Sparkles size={14} />
-                  </span>
-                ) : null}
-                <div
-                  className={cn(
-                    "max-w-[88%] rounded-2xl px-3.5 py-3 text-[11.5px] leading-relaxed sm:max-w-[82%]",
-                    message.role === "assistant"
-                      ? "rounded-tl-md border border-line bg-white text-[#4b3c34]"
-                      : "rounded-tr-md bg-brand-deep text-white",
-                  )}
-                >
-                  <div className="whitespace-pre-line">{message.content}</div>
-
-                  {message.role === "assistant" &&
-                  message.externalReferencesUsed ? (
-                    <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-[10px] text-[#9a3412]">
-                      <Globe2 size={14} className="mt-0.5 shrink-0" />
-                      <span>
-                        <b>Referensi Eksternal Pasar:</b> Harga pasar pembanding
-                        bersumber dari benchmark eksternal UMKM, bukan catatan
-                        kasir toko. Selalu timbang bersama HPP Average, volume
-                        penjualan, dan arus kas Anda.
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {message.role === "assistant" &&
-                  ((message.toolsUsed && message.toolsUsed.length > 0) ||
-                    message.periodLabel) ? (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2">
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[9px] font-bold",
-                          message.mode === "gemini"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-brand-tint text-brand",
-                        )}
-                      >
-                        {message.mode === "gemini"
-                          ? "Gemini AI"
-                          : "Lokal Deterministik"}
-                      </span>
-                      {(message.toolsUsed ?? []).map((tool) => (
-                        <span
-                          key={tool}
-                          className="rounded-full bg-brand-tint px-2 py-0.5 font-mono text-[9px] text-[#6b5a50]"
-                        >
-                          {tool}()
-                        </span>
-                      ))}
-                      {message.periodLabel ? (
-                        <span className="text-[9px] text-muted">
-                          · {message.periodLabel}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
+                <p className="text-[10px] font-medium text-muted">{label}</p>
+                <p className="tabular mt-0.5 text-[12px] font-bold text-ink">
+                  {value}
+                </p>
               </div>
             ))}
+          </div>
+          <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
+            Semua angka internal diambil dari kalkulasi Moving Average, buku besar
+            SAK EMKM, dan prediktor kas. Referensi harga pasar eksternal selalu
+            ditandai terpisah.
+          </p>
+        </section>
+      ) : null}
+
+      {/* Main Conversation Stream or Focused Empty Welcome */}
+      <div className="flex-1 overflow-y-auto py-5 pr-1">
+        {chatMessages.length === 0 ? (
+          <div className="mx-auto flex h-full max-w-[660px] flex-col justify-center py-4">
+            <div className="text-center">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-tint">
+                <RacikLogo tone="brand" size={26} />
+              </div>
+              <h2 className="mt-4 text-[22px] font-extrabold tracking-[-0.03em] text-ink sm:text-[26px]">
+                Ada yang ingin dibahas untuk {settings.name}?
+              </h2>
+              <p className="mx-auto mt-2 max-w-[480px] text-[12.5px] leading-relaxed text-muted">
+                {isOwner
+                  ? "Tanyakan profitabilitas menu, simulasi kenaikan bahan, batas aman belanja stok, hingga ringkasan SAK EMKM."
+                  : "Tanyakan bahan baku kritis, antrean verifikasi stok minus, atau pola jam ramai harian toko."}
+              </p>
+            </div>
+
+            {activeSalesCount === 0 ? (
+              <p className="mx-auto mt-4 max-w-[500px] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-center text-[11px] font-medium text-amber-900">
+                Belum ada transaksi kasir tercatat. Konsultan akan memberi
+                panduan langkah awal bila Anda meminta analisis penjualan.
+              </p>
+            ) : null}
+
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+              {prompts.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    disabled={thinking}
+                    onClick={() => void sendQuestion(item.question)}
+                    className="group flex min-h-[72px] items-start gap-3 rounded-2xl border border-line bg-white p-3.5 text-left transition hover:border-brand/45 hover:bg-[#fffaf6] disabled:opacity-50"
+                  >
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand-deep transition group-hover:bg-brand-soft">
+                      <Icon size={15} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-bold text-ink">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                        {item.question}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {chatMessages.map((message) =>
+              message.role === "user" ? (
+                <div key={message.id} className="flex justify-end">
+                  <div className="max-w-[82%] rounded-2xl rounded-br-md bg-brand-deep px-4 py-3 text-[13px] leading-relaxed text-white sm:max-w-[74%]">
+                    <div className="whitespace-pre-line">{message.content}</div>
+                  </div>
+                </div>
+              ) : (
+                <article
+                  key={message.id}
+                  className="flex items-start gap-3"
+                >
+                  <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-line bg-white">
+                    <RacikLogo tone="brand" size={18} />
+                  </span>
+                  <div className="min-w-0 flex-1 rounded-2xl border border-line bg-white px-4 py-3.5 text-[13px] leading-[1.68] text-ink">
+                    <div className="whitespace-pre-line">{message.content}</div>
+
+                    {message.externalReferencesUsed ? (
+                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] leading-snug text-[#9a3412]">
+                        <Globe2 size={14} className="mt-0.5 shrink-0" />
+                        <span>
+                          <strong>Referensi Eksternal Pasar:</strong> Harga
+                          pembanding berasal dari benchmark UMKM, bukan catatan
+                          kasir toko. Timbang bersama HPP dan arus kas Anda.
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {message.periodLabel ? (
+                      <p className="mt-3 border-t border-line/70 pt-2 text-[10.5px] font-medium text-muted">
+                        {message.mode === "gemini"
+                          ? "Gemini + Buku Besar Toko"
+                          : "Kalkulasi Langsung Data Toko"}{" "}
+                        · {message.periodLabel}
+                      </p>
+                    ) : null}
+                  </div>
+                </article>
+              ),
+            )}
 
             {thinking ? (
-              <div className="flex gap-2.5">
-                <span className="mt-0.5 grid h-8 w-8 place-items-center rounded-xl bg-brand-tint text-brand">
-                  <Sparkles size={14} />
+              <div className="flex items-center gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-line bg-white">
+                  <RacikLogo tone="brand" size={18} />
                 </span>
-                <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-line bg-white px-4 py-3 text-[11px] text-muted">
-                  <span>Mengaudit data toko...</span>
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-line bg-white px-4 py-2.5 text-[12px] font-medium text-muted">
+                  <Loader2 size={14} className="animate-spin text-brand" />
+                  Memeriksa catatan toko…
                 </div>
               </div>
             ) : null}
             <div ref={endRef} />
           </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {(isOwner ? OWNER_SUGGESTIONS : CASHIER_SUGGESTIONS).map(
-              (question) => (
-                <button
-                  key={question}
-                  type="button"
-                  disabled={thinking}
-                  onClick={() => void sendQuestion(question)}
-                  className="min-h-[44px] rounded-2xl border border-line bg-brand-tint/50 px-3 py-1.5 text-left text-[10px] font-semibold text-[#6b5a50] transition hover:bg-brand-soft hover:text-brand disabled:opacity-50"
-                >
-                  {question}
-                </button>
-              ),
-            )}
-          </div>
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void sendQuestion(input);
-            }}
-            className="mt-3 flex items-center gap-2"
-          >
-            <input
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Tanya laba, prediksi kas, kenaikan bahan, atau harga pasar..."
-              aria-label="Pertanyaan untuk AI Konsultan"
-              className="h-11 flex-1 rounded-full border border-line bg-brand-tint/50 px-4 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#8a7a6e] focus:border-brand focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/50"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || thinking}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-deep text-white transition hover:bg-[#7c2d12] disabled:opacity-40"
-              aria-label="Kirim pertanyaan"
-            >
-              <Send size={16} />
-            </button>
-          </form>
-        </section>
-
-        <aside className="space-y-4">
-          <section className="card p-5">
-            <div className="flex items-center gap-2">
-              <Database size={15} className="text-brand" />
-              <h2 className="text-[14px] font-bold text-ink">
-                Konteks Data Real-Time
-              </h2>
-            </div>
-            <div className="mt-3 space-y-2 text-[10.5px]">
-              {(isOwner
-                ? [
-                    [
-                      "Menu aktif",
-                      `${menus.filter((m) => m.status !== "Nonaktif").length} menu`,
-                    ],
-                    ["Bahan baku", `${ingredients.length} SKU`],
-                    [
-                      "Transaksi non-void",
-                      activeSalesCount.toLocaleString("id-ID"),
-                    ],
-                    [
-                      "Omzet bersih (30d)",
-                      rupiah(statements.incomeStatement.revenueNet),
-                    ],
-                    [
-                      "Saldo Kas dan Bank",
-                      rupiah(statements.balanceSheet.assets.cash + statements.balanceSheet.assets.bank),
-                    ],
-                    ["Verifikasi terbuka", `${openVerifCount} item`],
-                  ]
-                : [
-                    [
-                      "Menu aktif",
-                      `${menus.filter((m) => m.status !== "Nonaktif").length} menu`,
-                    ],
-                    ["Bahan baku", `${ingredients.length} SKU`],
-                    [
-                      "Transaksi tercatat",
-                      activeSalesCount.toLocaleString("id-ID"),
-                    ],
-                    ["Verifikasi stok", `${openVerifCount} item`],
-                    ["Cakupan AI", "Operasional (Stok & Jam Ramai)"],
-                  ]
-              ).map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-3">
-                  <span className="text-muted">{label}</span>
-                  <span className="tabular text-right font-bold text-ink">
-                    {value}
-                  </span>
-                </div>
-              ))}
-            </div>
-            {activeSalesCount === 0 ? (
-              <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-semibold text-amber-800">
-                Belum ada transaksi kasir. AI akan menampilkan checklist data
-                minimum bila diminta menganalisis penjualan.
-              </p>
-            ) : null}
-          </section>
-
-          <section className="card p-5">
-            <div className="flex items-center gap-2">
-              <WandSparkles size={15} className="text-brand" />
-              <h2 className="text-[14px] font-bold text-ink">
-                {isOwner ? "10 Tool Deterministik" : "Tool Operasional Kasir"}
-              </h2>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {TOOL_DECLARATIONS.filter(
-                (tool) => isOwner || CASHIER_ALLOWED_AI_TOOLS.has(tool.name),
-              ).map((tool) => (
-                <span
-                  key={tool.name}
-                  className="rounded-lg bg-brand-tint px-2 py-1 font-mono text-[9.5px] text-[#6b5a50]"
-                >
-                  {tool.name}
-                </span>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-[22px] border border-amber-200/70 bg-[#fff7ed] p-4">
-            <p className="text-[11px] font-bold text-[#9a3412]">
-              Guardrail Konsultan AI
-            </p>
-            <p className="mt-1.5 text-[10px] leading-relaxed text-[#9a3412]">
-              AI tidak menghitung angka sendiri. Semua angka internal berasal
-              dari Moving Average, SAK EMKM, dan Predictor. Harga pasar
-              eksternal selalu dilabeli terpisah. Jika offline atau API tidak
-              aktif, mode lokal tetap menjawab penuh.
-            </p>
-            <div className="mt-2 flex items-center gap-1.5 text-[9.5px] font-semibold text-[#b45309]">
-              <ArrowUp size={11} />
-              Keputusan final tetap di tangan pemilik usaha
-            </div>
-          </section>
-        </aside>
+        )}
       </div>
-    </>
+
+      {/* Focused Bottom Composer */}
+      <div className="border-t border-line/70 pt-3">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendQuestion(input);
+          }}
+          className="flex items-center gap-2 rounded-2xl border border-line bg-white p-1.5 shadow-[0_6px_24px_-16px_rgba(28,20,16,0.22)] transition focus-within:border-brand focus-within:ring-4 focus-within:ring-[#fbe0cc]/50"
+        >
+          <input
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder={
+              isOwner
+                ? "Tulis pertanyaan seputar menu, stok, laba rugi, atau proyeksi kas..."
+                : "Tanyakan stok kritis, verifikasi stok minus, atau jam ramai..."
+            }
+            aria-label="Pertanyaan untuk AI Konsultan"
+            className="h-11 flex-1 bg-transparent px-3 text-[13px] font-medium text-ink outline-none placeholder:text-[#8a7a6e]"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || thinking}
+            aria-label="Kirim pertanyaan"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-deep text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowUp size={17} />
+          </button>
+        </form>
+        <p className="mt-2 text-center text-[10.5px] text-muted">
+          Angka dihitung dari data toko Raciku. Keputusan bisnis tetap di tangan
+          Anda.
+        </p>
+      </div>
+    </div>
   );
 }

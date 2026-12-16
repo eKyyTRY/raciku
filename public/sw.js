@@ -1,9 +1,12 @@
-const CACHE = "racik-static-v3";
+const CACHE = "racik-static-v4";
 const PRECACHE = [
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png",
+  "/racik-mark-white.png",
+  "/racik-mark-brand.png",
+  "/racik-mark-deep.png",
 ];
 
 function isCacheableStaticAsset(url) {
@@ -59,7 +62,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request).catch(
         () =>
           new Response(
-            "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Racik · Offline</title></head><body style='font-family:system-ui,sans-serif;padding:2rem;background:#fdfaf8;color:#1c1410'><h1>Sedang offline</h1><p>Koneksi internet belum tersedia. Sambungkan kembali untuk melanjutkan sesi Racik Anda secara aman.</p></body></html>",
+            "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Raciku · Offline</title></head><body style='font-family:system-ui,sans-serif;padding:2rem;background:#fdfaf8;color:#1c1410'><h1>Sedang offline</h1><p>Koneksi internet belum tersedia. Sambungkan kembali untuk melanjutkan sesi Raciku Anda secara aman.</p></body></html>",
             {
               status: 503,
               headers: {

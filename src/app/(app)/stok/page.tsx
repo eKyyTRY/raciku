@@ -1340,7 +1340,7 @@ function AddIngredientModal({
             <strong className="font-bold text-ink">
               Pemakaian harian dihitung otomatis:
             </strong>{" "}
-            Racik menghitung pemakaian harian dan memberi saran belanja dari
+            Raciku menghitung pemakaian harian dan memberi saran belanja dari
             catatan penjualan.
           </div>
 

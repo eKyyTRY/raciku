@@ -6,9 +6,9 @@ import {
   Boxes,
   ChartNoAxesCombined,
   LayoutDashboard,
+  MessageSquareText,
   ReceiptText,
   ShieldCheck,
-  Sparkles,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
@@ -30,7 +30,7 @@ const CASHIER_CANDIDATE_ITEMS = [
   { href: "/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/stok", label: "Stok", icon: Boxes },
   { href: "/laporan", label: "Laporan", icon: ChartNoAxesCombined },
-  { href: "/ai", label: "AI", icon: Sparkles },
+  { href: "/ai", label: "Konsultan", icon: MessageSquareText },
   { href: "/akses", label: "Akses", icon: ShieldCheck },
 ] as const;
 

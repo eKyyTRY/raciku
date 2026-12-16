@@ -10,7 +10,7 @@ import {
   Plus,
   Power,
   Search,
-  Sparkles,
+  BookMarked,
   Trash2,
   UtensilsCrossed,
   X,
@@ -679,7 +679,7 @@ function RecipeDetail({
                     onClick={() => setShowRecipeSuggestions((shown) => !shown)}
                     className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
                   >
-                    <Sparkles size={12} className="mr-1.5 inline text-brand" />
+                    <BookMarked size={12} className="mr-1.5 inline text-brand" />
                     {showRecipeSuggestions ? "Sembunyikan saran bahan" : "Lihat saran bahan"}
                   </button>
                   {showRecipeSuggestions ? (
@@ -866,7 +866,7 @@ function RecipeDetail({
           <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_250px]">
             <div className="rounded-2xl bg-brand-tint/60 p-3.5">
               <div className="flex items-center gap-2 text-[10.5px] font-semibold text-brand-deep">
-                <Sparkles size={13} />
+                <BookMarked size={13} />
                 Biaya bahan &amp; hasil pakai
               </div>
               <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
@@ -976,8 +976,11 @@ function MenuPageInner() {
   }
 
   const categoryOptions = useMemo(() => {
-    const unique = [...new Set(menus.map((menu) => menu.category))];
-    return unique.length > 0 ? unique : categoriesFor(settings.category);
+    const fromMenus = menus
+      .map((menu) => menu.category.trim())
+      .filter(Boolean);
+    const fromContext = categoriesFor(settings.category);
+    return [...new Set([...fromMenus, ...fromContext])];
   }, [menus, settings.category]);
 
   const filtered = useMemo(() => {
@@ -1035,7 +1038,7 @@ function MenuPageInner() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-3 py-1 text-[10px] font-bold text-brand-deep">
-                <Sparkles size={12} />
+                <BookMarked size={12} />
                 Rekomendasi dari Konteks Usaha
               </span>
               <h2 className="mt-2 text-[17px] font-extrabold text-ink">

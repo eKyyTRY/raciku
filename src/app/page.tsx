@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
-  ChefHat,
   ChevronDown,
   TrendingUp,
 } from "lucide-react";
 import { demoLoginAction } from "@/app/actions/auth";
+import { RacikLogo } from "@/components/racik-logo";
 import { daysLeft } from "@/lib/calc";
 import { DEMO_ANCHOR_DATE } from "@/lib/data";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Racik — Manajemen Kasir, Stok, dan Keuangan SAK EMKM untuk UMKM Kuliner",
+  title: "Raciku — Manajemen Kasir, Stok, dan Keuangan SAK EMKM untuk UMKM Kuliner",
   description:
     "Hitung HPP Moving Weighted Average dari resep, jaga stok kasir tetap jalan, susun 3 laporan SAK EMKM otomatis, dan prediksi arus kas 7–30 hari.",
 };
@@ -54,7 +54,7 @@ const WORKFLOW_STEPS = [
   {
     step: "01",
     title: "Deskripsikan konteks usaha",
-    body: "Ceritakan jenis kuliner, kota, dan saluran jualanmu. Racik menyimpannya sebagai konteks rekomendasi resep—tanpa mengisi stok atau data fiktif.",
+    body: "Ceritakan jenis kuliner, kota, dan saluran jualanmu. Raciku menyimpannya sebagai konteks rekomendasi resep—tanpa mengisi stok atau data fiktif.",
   },
   {
     step: "02",
@@ -123,10 +123,10 @@ export default function LandingPage() {
         <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-2 px-3.5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-deep text-white">
-              <ChefHat size={18} />
+              <RacikLogo tone="white" size={22} priority />
             </span>
             <span className="text-[17px] font-extrabold tracking-[-0.025em] text-ink">
-              Racik
+              Raciku
             </span>
           </Link>
 
@@ -421,8 +421,8 @@ export default function LandingPage() {
       <footer className="border-t border-line py-8">
         <div className="mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-5 text-[12px] text-[#6b5a50] sm:px-8">
           <div className="flex items-center gap-2 font-semibold text-ink">
-            <ChefHat size={15} className="text-brand-deep" />
-            <span>Racik</span>
+            <RacikLogo tone="deep" size={18} />
+            <span>Raciku</span>
             <span className="font-normal text-[#6b5a50]">
               · Manajemen Usaha Kuliner UMKM
             </span>

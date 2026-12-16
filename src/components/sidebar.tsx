@@ -9,18 +9,18 @@ import {
   CircleCheck,
   CircleDashed,
   ChartNoAxesCombined,
-  ChefHat,
   LayoutDashboard,
+  MessageSquareText,
   ReceiptText,
   Settings,
   ShieldCheck,
-  Sparkles,
   Tag,
   UtensilsCrossed,
   Wallet,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { RacikLogo } from "@/components/racik-logo";
 import { stockStatus } from "@/lib/calc";
 import { canAccessRoute } from "@/lib/security/rbac";
 import { useData } from "@/lib/store";
@@ -180,11 +180,11 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-2.5">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-deep text-white shadow-[0_12px_24px_-14px_rgba(154,52,18,0.85)]">
-              <ChefHat size={20} strokeWidth={2.1} />
+              <RacikLogo tone="white" size={24} priority />
             </span>
             <div>
               <p className="text-[19px] font-extrabold leading-none tracking-[-0.04em]">
-                Racik
+                Raciku
               </p>
               <p className="mt-1 max-w-[140px] truncate text-[9.5px] font-medium uppercase tracking-[0.16em] text-muted">
                 {settings.name || user?.business || "Usaha F&B"}
@@ -299,7 +299,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
             />
             {canAccessRoute(role, permissions, "/ai") ? (
               <NavItem
-                icon={Sparkles}
+                icon={MessageSquareText}
                 label={isOwner ? "AI Assistant" : "AI Operasional"}
                 href="/ai"
                 tourId="nav-ai"

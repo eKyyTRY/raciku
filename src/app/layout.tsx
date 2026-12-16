@@ -17,12 +17,12 @@ const jakarta = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Racik — Resep untung, bukan cuma rasa",
-    template: "%s · Racik",
+    default: "Raciku — Resep untung, bukan cuma rasa",
+    template: "%s · Raciku",
   },
   description:
     "Platform manajemen bisnis F&B untuk UMKM: HPP otomatis, harga berbasis margin, stok, kasir, dan laba.",
-  applicationName: "Racik",
+  applicationName: "Raciku",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Racik",
+    title: "Raciku",
   },
 };
 

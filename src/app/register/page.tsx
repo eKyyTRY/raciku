@@ -234,7 +234,7 @@ export default function RegisterPage() {
             >
               Kebijakan Privasi
             </Link>{" "}
-            Racik.
+            Raciku.
           </span>
         </label>
 

@@ -64,7 +64,7 @@ export default function GlobalError({
               color: "#1C1410",
             }}
           >
-            Racik sedang memulihkan sesi Anda
+            Raciku sedang memulihkan sesi Anda
           </h1>
           <p
             style={{

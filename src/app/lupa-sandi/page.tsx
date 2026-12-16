@@ -9,7 +9,7 @@ export default function ForgotPasswordPage() {
       title="Pulihkan Kata Sandi"
       subtitle="Masukkan email akun. Jika terdaftar, kami akan mengirim tautan reset yang berlaku 30 menit."
       greetingMain="Pulihkan akun"
-      footerNote="RACIK · PEMULIHAN AKUN"
+      footerNote="RACIKU · PEMULIHAN AKUN"
     >
       <RequestPasswordResetForm />
     </AuthFoldShell>

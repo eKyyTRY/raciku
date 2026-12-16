@@ -22,7 +22,7 @@ export default function TermsPage() {
         </h1>
         <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[#6b5a50]">
           <p>
-            Dengan mendaftar dan menggunakan Racik, Anda menyetujui untuk
+            Dengan mendaftar dan menggunakan Raciku, Anda menyetujui untuk
             menggunakan layanan ini hanya untuk mengelola usaha kuliner Anda
             secara sah dan bertanggung jawab.
           </p>
@@ -32,7 +32,7 @@ export default function TermsPage() {
           </p>
           <p>
             Data menu, resep, stok, transaksi, dan laporan yang Anda masukkan
-            tetap menjadi milik Anda. Racik hanya memprosesnya untuk
+            tetap menjadi milik Anda. Raciku hanya memprosesnya untuk
             menjalankan fitur aplikasi.
           </p>
           <p>

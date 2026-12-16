@@ -423,25 +423,53 @@ function PengaturanInner({
                     />
                   </Field>
                   <Field label="Jenis usaha">
-                    <select
-                      disabled={isCashier}
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="field disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {[
+                    {(() => {
+                      const presetBusinessCategories = [
                         "Coffee shop",
                         "Warung makan",
                         "Bakery",
                         "Katering",
                         "Minuman kekinian",
                         "Usaha makanan",
-                      ].map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
+                      ];
+                      const isCustomBusiness =
+                        !presetBusinessCategories.includes(category);
+                      return (
+                        <div className="space-y-2">
+                          <select
+                            disabled={isCashier}
+                            value={isCustomBusiness ? "__custom__" : category}
+                            onChange={(e) => {
+                              if (e.target.value === "__custom__") {
+                                setCategory("");
+                              } else {
+                                setCategory(e.target.value);
+                              }
+                            }}
+                            className="field disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {presetBusinessCategories.map((v) => (
+                              <option key={v} value={v}>
+                                {v}
+                              </option>
+                            ))}
+                            <option value="__custom__">
+                              Lainnya (tulis kategori sendiri)…
+                            </option>
+                          </select>
+                          {isCustomBusiness ? (
+                            <input
+                              disabled={isCashier}
+                              value={category}
+                              onChange={(e) => setCategory(e.target.value)}
+                              placeholder="Tulis jenis usaha Anda (mis. Gelato, Dimsum, Jus)"
+                              aria-label="Jenis usaha kustom"
+                              className="field disabled:cursor-not-allowed disabled:opacity-60"
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })()}
                   </Field>
                   <div className="sm:col-span-2">
                     <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
@@ -990,7 +1018,7 @@ function PengaturanInner({
                       <span className="mt-0.5 block text-[10px] font-medium text-muted">
                         {isCashier
                           ? "Khusus peran Pemilik"
-                          : "Pulihkan data dari file .json Racik"}
+                          : "Pulihkan data dari file .json Raciku"}
                       </span>
                     </span>
                     <Upload size={16} className="text-brand" />

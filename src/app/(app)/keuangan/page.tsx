@@ -34,8 +34,10 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { FinancialPrintReport } from "@/components/financial-print-report";
 import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
 import { COA, forecastCashflow, generateFinancialStatements } from "@/lib/engines";
+import { type FinancialReportTab } from "@/lib/financial-export";
 import { useData } from "@/lib/store";
 import {
   addJakartaDays,
@@ -52,17 +54,6 @@ type PeriodFilter = "7d" | "30d" | "month" | "all";
 type FinanceTab = "laba_rugi" | "perubahan_ekuitas" | "neraca" | "arus_kas" | "calk" | "akun" | "prediksi" | "audit";
 type AuditSubTab = "jurnal" | "kartu_stok" | "aktivitas";
 type ActionModal = "expense" | "payables" | "owner_tx" | "recurring" | null;
-type CashFlowReportRow = {
-  kind: "headline" | "section" | "subheading" | "item" | "total" | "spacer";
-  label: string;
-  amount?: number;
-};
-type PrintableFinancialRow = {
-  kind: CashFlowReportRow["kind"];
-  label: string;
-  detail?: string;
-  amount?: number;
-};
 
 const FINANCIAL_REPORT_NAMES: Partial<Record<FinanceTab, string>> = {
   laba_rugi: "Laporan Laba Rugi",
@@ -122,15 +113,6 @@ const JOURNAL_SOURCE_LABELS: Record<JournalEntry["sourceType"], string> = {
   waste: "Bahan rusak / susut",
   opname: "Penyesuaian stok",
 };
-
-function csvCell(value: string | number) {
-  return typeof value === "number" ? String(value) : `"${value.replace(/"/g, '""')}"`;
-}
-
-function reportCurrency(amount: number): string {
-  const value = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.abs(amount));
-  return amount < 0 ? `(Rp. ${value})` : `Rp. ${value}`;
-}
 
 function ExpenseModal({
   onClose,
@@ -934,6 +916,7 @@ export default function KeuanganPage() {
   const [auditSubTab, setAuditSubTab] = useState<AuditSubTab>("jurnal");
   const [modal, setModal] = useState<ActionModal>(null);
   const [notice, setNotice] = useState("");
+  const [exportingXlsx, setExportingXlsx] = useState(false);
   const [accountFormOpen, setAccountFormOpen] = useState(false);
   const [accountName, setAccountName] = useState("");
   const [accountParentCode, setAccountParentCode] = useState<AccountCode>("6900");
@@ -994,14 +977,17 @@ export default function KeuanganPage() {
   );
 
   const { incomeStatement, equityStatement, cashFlowStatement, balanceSheet } = statements;
-  const cashFlowReportRows = useMemo(() => {
+  const cashFlowDetail = useMemo(() => {
     const inPeriod = journals.filter((entry) => {
       const date = jakartaDateKey(entry.occurredAt);
       return date >= periodStart && date <= periodEnd;
     });
     const cashDelta = (entry: (typeof inPeriod)[number]) =>
       entry.lines.reduce(
-        (sum, line) => line.accountCode === "1100" || line.accountCode === "1110" ? sum + line.debit - line.credit : sum,
+        (sum, line) =>
+          line.accountCode === "1100" || line.accountCode === "1110"
+            ? sum + line.debit - line.credit
+            : sum,
         0,
       );
     const purchaseIds = new Set(snapshot.purchases.map((purchase) => purchase.id));
@@ -1009,14 +995,16 @@ export default function KeuanganPage() {
       snapshot.expenses.map((expense) => [expense.id, expense.category] as const),
     );
     const inventoryCash = inPeriod
-      .filter((entry) =>
-        entry.sourceType === "purchase" ||
-        (entry.sourceType === "payable_settlement" && purchaseIds.has(entry.sourceId)),
+      .filter(
+        (entry) =>
+          entry.sourceType === "purchase" ||
+          (entry.sourceType === "payable_settlement" && purchaseIds.has(entry.sourceId)),
       )
       .reduce((sum, entry) => sum + cashDelta(entry), 0);
-    const expenseCashEntries = inPeriod.filter((entry) =>
-      (entry.sourceType === "expense" || entry.sourceType === "payable_settlement") &&
-      expenseCategories.has(entry.sourceId),
+    const expenseCashEntries = inPeriod.filter(
+      (entry) =>
+        (entry.sourceType === "expense" || entry.sourceType === "payable_settlement") &&
+        expenseCategories.has(entry.sourceId),
     );
     const wagesCash = expenseCashEntries
       .filter((entry) => expenseCategories.get(entry.sourceId) === "Gaji")
@@ -1024,49 +1012,8 @@ export default function KeuanganPage() {
     const otherOpexCash = expenseCashEntries
       .filter((entry) => expenseCategories.get(entry.sourceId) !== "Gaji")
       .reduce((sum, entry) => sum + cashDelta(entry), 0);
-
-    const rows: CashFlowReportRow[] = [
-      { kind: "headline", label: "Laba Bersih", amount: incomeStatement.netProfit },
-      { kind: "spacer", label: "" },
-      { kind: "section", label: "AKTIVITAS OPERASIONAL:" },
-      { kind: "subheading", label: "Penerimaan Kas dari" },
-      { kind: "item", label: "Penerimaan dari Customer", amount: cashFlowStatement.operating.cashFromSales },
-      { kind: "item", label: "Penerimaan dari operasional lain", amount: 0 },
-      { kind: "subheading", label: "Pengeluaran Kas untuk" },
-      { kind: "item", label: "Pembelian inventori dan pembayaran supplier", amount: inventoryCash },
-      { kind: "item", label: "Pengeluaran administrasi dan operasi umum", amount: otherOpexCash },
-      { kind: "item", label: "Pembayaran gaji", amount: wagesCash },
-      { kind: "item", label: "Beban bunga", amount: 0 },
-      { kind: "item", label: "Pajak usaha", amount: 0 },
-      { kind: "total", label: "Jumlah arus kas dari aktivitas operasional", amount: cashFlowStatement.operating.netOperating },
-      { kind: "spacer", label: "" },
-      { kind: "section", label: "AKTIVITAS INVESTASI:" },
-      { kind: "subheading", label: "Penerimaan kas dari" },
-      { kind: "item", label: "Penjualan properti dan peralatan", amount: 0 },
-      { kind: "item", label: "Penagihan pokok pinjaman", amount: 0 },
-      { kind: "item", label: "Penjualan sekuritas investasi", amount: 0 },
-      { kind: "subheading", label: "Pengeluaran kas untuk" },
-      { kind: "item", label: "Pembelian properti dan peralatan", amount: cashFlowStatement.investing.cashForEquipment },
-      { kind: "item", label: "Memberikan pinjaman kepada entitas lain", amount: 0 },
-      { kind: "item", label: "Pembelian sekuritas investasi", amount: 0 },
-      { kind: "total", label: "Jumlah arus kas dari aktivitas investasi", amount: cashFlowStatement.investing.netInvesting },
-      { kind: "spacer", label: "" },
-      { kind: "section", label: "AKTIVITAS PENDANAAN:" },
-      { kind: "subheading", label: "Penerimaan kas dari" },
-      { kind: "item", label: "Setoran modal pemilik", amount: cashFlowStatement.financing.cashFromOwnerCapital },
-      { kind: "item", label: "Pinjaman", amount: 0 },
-      { kind: "subheading", label: "Pengeluaran kas untuk" },
-      { kind: "item", label: "Pembelian kembali saham", amount: 0 },
-      { kind: "item", label: "Melunasi hutang", amount: 0 },
-      { kind: "item", label: "Penarikan prive pemilik", amount: cashFlowStatement.financing.cashToOwnerPrive },
-      { kind: "total", label: "Jumlah arus kas dari aktivitas pendanaan", amount: cashFlowStatement.financing.netFinancing },
-      { kind: "spacer", label: "" },
-      { kind: "total", label: "Kenaikan / (Penurunan) Kas Bersih", amount: cashFlowStatement.netCashFlow },
-      { kind: "item", label: "Saldo kas awal periode", amount: cashFlowStatement.openingCash },
-      { kind: "total", label: "Saldo kas akhir periode", amount: cashFlowStatement.closingCash },
-    ];
-    return rows;
-  }, [journals, periodStart, periodEnd, snapshot.purchases, snapshot.expenses, incomeStatement.netProfit, cashFlowStatement]);
+    return { inventoryCash, wagesCash, otherOpexCash };
+  }, [journals, periodStart, periodEnd, snapshot.purchases, snapshot.expenses]);
 
   const calkRows: Array<{ section: string; detail: string; amount?: number }> = [
     { section: "Informasi usaha", detail: `${settings.name} · ${settings.category} · ${[settings.city, settings.province, settings.country].filter(Boolean).join(", ")}` },
@@ -1098,22 +1045,14 @@ export default function KeuanganPage() {
     })),
   ].sort((a, b) => a.group.localeCompare(b.group, "id-ID") || a.code.localeCompare(b.code, "id-ID"));
 
-  const printableStatementRows = tab === "laba_rugi"
-    ? incomeStatement.rows
-    : tab === "perubahan_ekuitas"
-      ? equityStatement.rows
-      : tab === "neraca"
-        ? balanceSheet.rows
-        : [];
-  const printableRows: PrintableFinancialRow[] = tab === "arus_kas"
-    ? cashFlowReportRows
-    : tab === "calk"
-      ? calkRows.map((row) => ({ kind: "item", label: row.section, detail: row.detail, amount: row.amount }))
-      : printableStatementRows.map((row) => ({
-          kind: row.isTotal ? "total" : "item",
-          label: row.label,
-          amount: row.amount,
-        }));
+  const activePrintableTab: FinancialReportTab | null =
+    tab === "laba_rugi" ||
+    tab === "perubahan_ekuitas" ||
+    tab === "neraca" ||
+    tab === "arus_kas" ||
+    tab === "calk"
+      ? tab
+      : null;
 
   const unpaidCount = useMemo(
     () =>
@@ -1178,48 +1117,44 @@ export default function KeuanganPage() {
     showNotice(`Akun “${result.data.name}” ditambahkan.`);
   }
 
-  function exportCsv() {
-    const reportName = FINANCIAL_REPORT_NAMES[tab];
-    if (!reportName) return;
-    const statementRows = tab === "laba_rugi"
-      ? incomeStatement.rows
-      : tab === "perubahan_ekuitas"
-        ? equityStatement.rows
-        : tab === "neraca"
-          ? balanceSheet.rows
-          : tab === "arus_kas"
-            ? cashFlowStatement.rows
-            : [];
-    const rows: Array<Array<string | number>> = [
-      [settings.name, "", ""],
-      ["LAPORAN KEUANGAN", "", ""],
-      [reportName.toLocaleUpperCase("id-ID"), "", ""],
-      [tab === "neraca" ? "Tanggal laporan" : "Periode", tab === "neraca" ? jakartaDateLabel(balanceSheet.asOfDate) : periodLabel, ""],
-      ["", "", ""],
-      ...(tab === "calk"
-        ? [["No.", "Catatan", "Keterangan", "Jumlah (Rp)"]]
-        : [["No.", "Uraian", "Jumlah (Rp)"]]),
-      ...(tab === "calk"
-        ? calkRows.map((row, index): Array<string | number> => [index + 1, row.section, row.detail, row.amount ?? ""])
-        : statementRows.map((row, index): Array<string | number> => [index + 1, row.label, row.amount])),
-    ];
-
-    const columnCount = tab === "calk" ? 4 : 3;
-    const csv = rows
-      .map((row) => [...row, ...Array(Math.max(0, columnCount - row.length)).fill("")].map(csvCell).join(","))
-      .join("\r\n");
-    const blob = new Blob([`\ufeff${csv}`], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${tab}-${settings.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "")}-${periodEnd}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  async function exportXlsx() {
+    if (exportingXlsx) return;
+    setExportingXlsx(true);
+    try {
+      const res = await fetch("/api/keuangan/export-xlsx", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          snapshot,
+          periodStart,
+          periodEnd,
+          periodLabel,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        showNotice(err?.error ?? "Gagal mengunduh file Excel (.xlsx).");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      const slug =
+        settings.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || "usaha";
+      anchor.download = `laporan-keuangan-${slug}-${periodEnd}.xlsx`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      showNotice("Laporan Excel (.xlsx) 5 sheet SAK EMKM berhasil diunduh.");
+    } catch {
+      showNotice("Ekspor Excel membutuhkan koneksi ke server.");
+    } finally {
+      setExportingXlsx(false);
+    }
   }
 
   return (
@@ -1240,12 +1175,12 @@ export default function KeuanganPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={exportCsv}
-            disabled={!["laba_rugi", "perubahan_ekuitas", "neraca", "arus_kas", "calk"].includes(tab)}
-            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => void exportXlsx()}
+            disabled={exportingXlsx}
+            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-wait disabled:opacity-50"
           >
             <Download size={15} />
-            Unduh Laporan CSV
+            {exportingXlsx ? "Menyiapkan Excel…" : "Unduh Laporan Excel (.xlsx)"}
           </button>
           {FINANCIAL_REPORT_NAMES[tab] ? (
             <button
@@ -1260,36 +1195,21 @@ export default function KeuanganPage() {
         </div>
       </div>
 
-      <article className="financial-print-report hidden print:block" aria-label={`${FINANCIAL_REPORT_NAMES[tab] ?? "Laporan keuangan"} untuk dicetak`}>
-        <header className="financial-report-heading">
-          <strong>{settings.name}</strong>
-          <strong>{FINANCIAL_REPORT_NAMES[tab] ?? "Laporan Keuangan"}</strong>
-          <span>{tab === "neraca" ? `Posisi per ${jakartaDateLabel(balanceSheet.asOfDate)}` : `Periode ${periodLabel}`}</span>
-          <span>{[settings.city, settings.province, settings.country].filter(Boolean).join(", ")}</span>
-        </header>
-        {printableRows.map((row, index) => {
-          if (row.kind === "spacer") return <div key={`spacer-${index}`} className="financial-report-spacer" />;
-          if (row.kind === "section") {
-            return <h2 key={row.label} className="financial-report-section">{row.label}</h2>;
-          }
-          const rowClass = row.kind === "headline"
-            ? "financial-report-row financial-report-profit"
-            : row.kind === "subheading"
-              ? "financial-report-row financial-report-subheading"
-              : row.kind === "total"
-                ? "financial-report-row financial-report-total"
-                : "financial-report-row financial-report-item";
-          return (
-            <div key={`${row.kind}-${row.label}-${index}`} className={rowClass}>
-              <span>
-                {row.label}{row.kind === "subheading" ? ":" : ""}
-                {row.detail ? <small className="financial-report-detail">{row.detail}</small> : null}
-              </span>
-              {row.amount !== undefined ? <strong>{reportCurrency(row.amount)}</strong> : null}
-            </div>
-          );
-        })}
-      </article>
+      {activePrintableTab ? (
+        <FinancialPrintReport
+          tab={activePrintableTab}
+          reportTitle={FINANCIAL_REPORT_NAMES[activePrintableTab] ?? "Laporan Keuangan"}
+          settings={settings}
+          periodLabel={periodLabel}
+          asOfLabel={jakartaDateLabel(balanceSheet.asOfDate)}
+          printedDateLabel={jakartaDateLabel(anchorDate)}
+          incomeStatement={incomeStatement}
+          equityStatement={equityStatement}
+          balanceSheet={balanceSheet}
+          cashFlowStatement={cashFlowStatement}
+          cashFlowDetail={cashFlowDetail}
+        />
+      ) : null}
 
       {notice ? (
         <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800 print:hidden">

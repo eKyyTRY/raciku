@@ -264,8 +264,8 @@ export async function requestPasswordResetAction(
           body: JSON.stringify({
             from,
             to: [email],
-            subject: "Reset kata sandi Racik",
-            html: `<p>Kami menerima permintaan reset kata sandi akun Racik Anda.</p><p><a href="${resetUrl.toString()}">Buat kata sandi baru</a></p><p>Tautan berlaku selama 30 menit. Jika Anda tidak meminta reset, abaikan email ini.</p>`,
+            subject: "Reset kata sandi Raciku",
+            html: `<p>Kami menerima permintaan reset kata sandi akun Raciku Anda.</p><p><a href="${resetUrl.toString()}">Buat kata sandi baru</a></p><p>Tautan berlaku selama 30 menit. Jika Anda tidak meminta reset, abaikan email ini.</p>`,
             text: `Buat kata sandi baru melalui tautan ini: ${resetUrl.toString()} (berlaku 30 menit). Jika bukan Anda, abaikan email ini.`,
           }),
           signal: AbortSignal.timeout(8_000),

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, ChefHat, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { RacikLogo } from "@/components/racik-logo";
 import { demoSettings } from "@/lib/data";
 import {
   PRESET_OPTIONS,
@@ -199,10 +200,10 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
         <div className="flex items-center justify-between bg-brand px-5 py-3 text-white lg:hidden">
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-brand">
-              <ChefHat size={18} strokeWidth={2.1} />
+              <RacikLogo tone="brand" size={22} priority />
             </span>
             <span className="text-[17px] font-extrabold tracking-[-0.02em]">
-              Racik
+              Raciku
             </span>
           </div>
           <button
@@ -225,10 +226,10 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
           <div className="my-auto flex flex-col items-center gap-3 py-6">
             <span className="grid h-20 w-20 place-items-center rounded-full bg-white text-brand shadow-[0_14px_30px_-14px_rgba(28,20,16,0.35)]">
-              <ChefHat size={36} strokeWidth={2.1} />
+              <RacikLogo tone="brand" size={44} priority />
             </span>
             <span className="text-[21px] font-extrabold tracking-[-0.025em] text-white">
-              Racik
+              Raciku
             </span>
           </div>
 

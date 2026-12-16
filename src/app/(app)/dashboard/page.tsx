@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { BookOpenCheck, Plus, ReceiptText, Sparkles, Users } from "lucide-react";
+import { BookMarked, BookOpenCheck, Plus, ReceiptText, Users } from "lucide-react";
 import { AddMenuModal } from "@/components/add-menu-modal";
 import {
   AttentionCard,
@@ -143,7 +143,7 @@ export default function DashboardPage() {
                 href="/menu"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12]"
               >
-                <Sparkles size={14} />
+                <BookMarked size={14} />
                 Susun Menu dengan Rekomendasi
               </Link>
               <Link

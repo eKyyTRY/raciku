@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Check, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookMarked, Check, Plus, Trash2, X } from "lucide-react";
 import { calculateHpp, marginPercent } from "@/lib/calc";
 import { effectiveUnitCost } from "@/lib/engines";
 import {
@@ -111,6 +111,8 @@ export function AddMenuModal({
   const [category, setCategory] = useState(
     initialDraft?.category ?? baseOptions[0] ?? "Makanan",
   );
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [customCategoryInput, setCustomCategoryInput] = useState("");
   const [mode, setMode] = useState<"recipe" | "estimate">("recipe");
   const [manualHpp, setManualHpp] = useState("");
   const [price, setPrice] = useState(
@@ -370,8 +372,12 @@ export function AddMenuModal({
       return;
     }
 
+    const finalCategory =
+      addingCategory && customCategoryInput.trim()
+        ? customCategoryInput.trim().slice(0, 40)
+        : category;
     const menuId = makeMenuId();
-    const style = styleForCategory(category, name);
+    const style = styleForCategory(finalCategory, name);
     const status: MenuStatus = margin < minMargin ? "Margin rendah" : "Aktif";
 
     const recipe: Recipe | undefined =
@@ -388,7 +394,7 @@ export function AddMenuModal({
       {
         id: menuId,
         name: name.trim(),
-        category,
+        category: finalCategory,
         imageData,
         hpp: hppNumber,
         hppRaw:
@@ -455,7 +461,7 @@ export function AddMenuModal({
               onClick={() => setShowMenuSuggestions((shown) => !shown)}
               className="inline-flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
             >
-              <Sparkles size={13} className="text-brand" />
+              <BookMarked size={13} className="text-brand" />
               {showMenuSuggestions ? "Sembunyikan saran menu" : "Lihat saran menu"}
             </button>
             {showMenuSuggestions ? (
@@ -503,20 +509,87 @@ export function AddMenuModal({
               />
             </label>
 
-            <label className="block">
-              <span className="text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#6b5a50]">
-                Kategori
-              </span>
-              <select
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold text-ink outline-none transition focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/40"
-              >
-                {options.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </label>
+            <div>
+              <label className="block">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#6b5a50]">
+                  Kategori
+                </span>
+                <select
+                  value={addingCategory ? "__custom__" : category}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    if (val === "__custom__") {
+                      setAddingCategory(true);
+                      setCustomCategoryInput("");
+                    } else {
+                      setAddingCategory(false);
+                      setCategory(val);
+                    }
+                  }}
+                  className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold text-ink outline-none transition focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/40"
+                >
+                  {options.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                  <option value="__custom__">+ Tambah kategori baru…</option>
+                </select>
+              </label>
+
+              {addingCategory ? (
+                <div className="mt-2 flex items-center gap-1.5">
+                  <input
+                    value={customCategoryInput}
+                    onChange={(event) => setCustomCategoryInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        const cleaned = customCategoryInput.trim().slice(0, 40);
+                        if (!cleaned) return;
+                        setExtraCategories((prev) =>
+                          prev.includes(cleaned) ? prev : [...prev, cleaned],
+                        );
+                        setCategory(cleaned);
+                        setAddingCategory(false);
+                        setCustomCategoryInput("");
+                      }
+                    }}
+                    placeholder="Nama kategori baru (mis. Matcha)"
+                    aria-label="Nama kategori menu baru"
+                    className="h-10 flex-1 rounded-xl border border-line bg-white px-3 text-[11.5px] font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-[#fbe0cc]/60"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleaned = customCategoryInput.trim().slice(0, 40);
+                      if (!cleaned) return;
+                      setExtraCategories((prev) =>
+                        prev.includes(cleaned) ? prev : [...prev, cleaned],
+                      );
+                      setCategory(cleaned);
+                      setAddingCategory(false);
+                      setCustomCategoryInput("");
+                    }}
+                    className="h-10 rounded-xl bg-brand-deep px-3 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                  >
+                    Pakai
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingCategory(false);
+                      setCustomCategoryInput("");
+                    }}
+                    aria-label="Batal tambah kategori"
+                    className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-white text-muted hover:text-ink"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <MenuImageInput
@@ -562,7 +635,7 @@ export function AddMenuModal({
                     onClick={() => setShowIngredientSuggestions((shown) => !shown)}
                     className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
                   >
-                    <Sparkles size={12} className="mr-1.5 inline text-brand" />
+                    <BookMarked size={12} className="mr-1.5 inline text-brand" />
                     {showIngredientSuggestions ? "Sembunyikan saran bahan" : "Lihat saran bahan"}
                   </button>
                   {showIngredientSuggestions ? (

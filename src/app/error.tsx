@@ -50,7 +50,7 @@ export default function RootError({
           <p className="font-bold text-ink">Saran cepat:</p>
           <ul className="mt-1.5 space-y-1">
             <li>• Periksa koneksi internet jika baru berpindah jaringan.</li>
-            <li>• Muat ulang halaman atau kembali ke halaman utama Racik.</li>
+            <li>• Muat ulang halaman atau kembali ke halaman utama Raciku.</li>
           </ul>
         </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ExternalLink, Sparkles, TrendingUp } from "lucide-react";
+import { Check, ExternalLink, SlidersHorizontal, TrendingUp } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -183,7 +183,7 @@ export default function PricingPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-line bg-white/85 px-3.5 py-2 text-[10.5px] font-semibold text-[#6b5a50]">
-          <Sparkles size={13} className="text-brand" />
+          <SlidersHorizontal size={13} className="text-brand" />
           <span className="tabular font-bold text-ink">
             {volume.toLocaleString("id-ID")}
           </span>{" "}

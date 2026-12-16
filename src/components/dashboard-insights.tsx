@@ -10,7 +10,7 @@ import {
   Coffee,
   Percent,
   ReceiptText,
-  Sparkles,
+  Compass,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -415,7 +415,7 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
     <section className="rounded-2xl bg-brand-deep p-5 text-white">
       <div className="flex items-center gap-2.5">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/15">
-          <Sparkles size={15} />
+          <Compass size={15} />
         </span>
         <div>
           <p className="text-[12px] font-bold text-white">

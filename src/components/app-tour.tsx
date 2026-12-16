@@ -402,7 +402,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         ref={tooltipRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Tur pengenalan Racik"
+        aria-label="Tur pengenalan Raciku"
         style={{
           left: tooltipPos?.left ?? 0,
           top: tooltipPos?.top ?? 0,

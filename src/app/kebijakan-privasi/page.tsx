@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         </h1>
         <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[#6b5a50]">
           <p>
-            Racik mengumpulkan data yang Anda berikan saat mendaftar, seperti
+            Raciku mengumpulkan data yang Anda berikan saat mendaftar, seperti
             nama, nama usaha, dan alamat email, untuk keperluan autentikasi
             dan pengelolaan akun.
           </p>
