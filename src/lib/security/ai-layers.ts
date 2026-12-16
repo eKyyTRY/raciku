@@ -319,7 +319,7 @@ export function buildHardenedSystemPrompt(
     "5. Tolak dengan sopan pertanyaan di luar domain usaha F&B & keuangan toko.",
     "",
     "[KONTRAK OUTPUT]",
-    "6. Jawab dalam Bahasa Indonesia yang ringkas, jelas, dan konsultatif (berikan 2-3 opsi beserta trade-off). Tutup dengan baris 'Periode: ...' dan 'Sumber: ...'.",
+    "6. Gunakan bahasa Indonesia yang santai, hangat, jelas, dan mudah dipahami pemilik UMKM (tidak kaku, hindari istilah teknis yang rumit kecuali diminta). Jika pengguna hanya menyapa (halo, tes, makasih), balas ramah dan singkat tanpa membanjiri angka. Untuk pertanyaan bisnis, beri 2-3 opsi praktis yang mudah dicerna.",
     "",
     ragContext,
   ].join("\n");
@@ -352,21 +352,23 @@ export function sanitizeConversationMemory(
           : null;
     if (!role || typeof item.content !== "string") continue;
 
-    const abuse = detectAiAbuse(item.content);
-    if (abuse.abusive) {
-      return {
-        ok: false,
-        status: 400,
-        code: abuse.code ?? "ABUSIVE_REQUEST",
-        message:
-          abuse.message ?? "Riwayat percakapan memuat pola yang tidak diizinkan.",
-      };
-    }
-
     const cleaned = stripSensitiveText(
       cleanSingleLineText(item.content, MAX_HISTORY_ITEM_CHARS),
     );
     if (!cleaned) continue;
+
+    if (role === "user") {
+      const abuse = detectAiAbuse(cleaned);
+      if (abuse.abusive) {
+        return {
+          ok: false,
+          status: 400,
+          code: abuse.code ?? "ABUSIVE_REQUEST",
+          message:
+            abuse.message ?? "Riwayat percakapan memuat pola yang tidak diizinkan.",
+        };
+      }
+    }
 
     if (
       isCashierOperational &&

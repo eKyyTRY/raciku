@@ -200,6 +200,26 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
         "Memory must strip PII emails",
       );
     }
+
+    // Long (>600 char) previous assistant reply in history must NOT block next short user message ("halo")
+    const longAssistantReply =
+      "Es Kopi Susu Gula Aren adalah menu paling menguntungkan pada periode ini. " +
+      "Terjual 329 porsi dengan margin rata-rata 60,6% dan kontribusi laba kotor yang kuat. ".repeat(
+        10,
+      );
+    assert.ok(longAssistantReply.length > 600);
+    const followUpMem = sanitizeConversationMemory(
+      [
+        { role: "user", content: "Menu apa yang paling untung?" },
+        { role: "assistant", content: longAssistantReply },
+      ],
+      false,
+    );
+    assert.equal(
+      followUpMem.ok,
+      true,
+      "Long previous assistant answer in history must be truncated cleanly instead of rejecting next turn",
+    );
   });
 
   it("Layer 1, 6 & 7 (API Wrapper, Caching-Routing, Guardrails-Event): routes smartly, caches per tenant/role, blocks leaked output, and logs security events", async () => {
