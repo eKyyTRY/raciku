@@ -58,7 +58,7 @@ export function MobileNav() {
       aria-label="Navigasi bawah"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#fffbf7]/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
     >
-      <div className="mx-auto flex max-w-[540px] items-center justify-around gap-1 py-1.5">
+      <div className="mx-auto flex max-w-[540px] items-center justify-around gap-1 pb-1.5 pt-2.5">
         {items.map(({ href, label, icon: Icon }) => {
           const active = pathname.startsWith(href);
           const showBadge = href === "/stok" && stockAlertCount > 0;
@@ -69,7 +69,7 @@ export function MobileNav() {
               prefetch
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1 text-[10px] transition active:scale-[0.98]",
+                "relative flex min-h-[44px] min-w-[44px] grow basis-auto sm:flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-1 text-[12px] tracking-[-0.01em] transition active:scale-[0.98]",
                 active
                   ? "bg-brand-soft/65 font-bold text-brand-deep"
                   : "font-medium text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
@@ -78,7 +78,7 @@ export function MobileNav() {
               <span className="relative">
                 <Icon size={18} strokeWidth={active ? 2.25 : 1.85} />
                 {showBadge ? (
-                  <span className="tabular absolute -right-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-extrabold leading-none text-white">
+                  <span className="tabular absolute left-3 top-[-8px] grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[12px] font-extrabold leading-none text-white">
                     {stockAlertCount > 9 ? "9+" : stockAlertCount}
                   </span>
                 ) : null}

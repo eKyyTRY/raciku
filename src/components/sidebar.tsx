@@ -5,8 +5,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Boxes,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   ChartNoAxesCombined,
@@ -26,6 +29,7 @@ import { stockStatus } from "@/lib/calc";
 import { canAccessRoute } from "@/lib/security/rbac";
 import { useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import "./sidebar.css";
 
 type SidebarProps = {
   open: boolean;
@@ -58,9 +62,11 @@ function NavItem({
       prefetch
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
+      data-tooltip={badge ? `${label} (${badge})` : label}
       data-tour={tourId}
       className={cn(
-        "group flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium transition active:scale-[0.99]",
+        "sidebar-item",
+        "group flex min-h-[44px] lg:min-h-[38px] w-full items-center gap-3 rounded-xl px-3.5 py-1.5 text-left text-[13px] font-medium",
         active
           ? "bg-brand-deep text-white"
           : "text-[#6b5a50] hover:bg-white hover:text-ink",
@@ -69,13 +75,13 @@ function NavItem({
       <Icon
         size={17}
         strokeWidth={active ? 2.2 : 1.8}
-        className={cn(!active && "text-[#8a7a6e] group-hover:text-brand")}
+        className={cn("shrink-0", !active && "text-[#8a7a6e] group-hover:text-brand")}
       />
-      <span className="flex-1">{label}</span>
+      <span className="sidebar-label flex-1 whitespace-nowrap">{label}</span>
       {badge ? (
         <span
           className={cn(
-            "tabular rounded-full px-2 py-0.5 text-[10px] font-bold",
+            "sidebar-badge tabular rounded-full px-2 py-0.5 text-[12px] font-bold",
             active ? "bg-white/15 text-white" : "bg-brand-soft text-brand-deep",
           )}
         >
@@ -88,7 +94,7 @@ function NavItem({
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-3.5 pb-1.5 pt-5 text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-[#9b897d]">
+    <p className="sidebar-section px-3.5 pb-1 pt-3.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#9b897d]">
       {children}
     </p>
   );
@@ -96,7 +102,33 @@ function SectionLabel({ children }: { children: ReactNode }) {
 
 export function Sidebar({ open, onClose, user }: SidebarProps) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [tooltip, setTooltip] = useState<{ label: string; top: number } | null>(null);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    function resetLayout() {
+      setCollapsed(false);
+      setTooltip(null);
+    }
+    desktop.addEventListener("change", resetLayout);
+    return () => desktop.removeEventListener("change", resetLayout);
+  }, []);
+
+  function showTooltip(target: EventTarget) {
+    if (!collapsed || !(target instanceof Element)) return;
+    const element = target.closest<HTMLElement>("[data-tooltip]");
+    const label = element?.dataset.tooltip;
+    if (!element || !label) return setTooltip(null);
+    const rect = element.getBoundingClientRect();
+    setTooltip({ label, top: rect.top + rect.height / 2 });
+  }
+
+  function hideTooltip() {
+    setTooltip(null);
+  }
   const {
+    hydrated,
     ingredients,
     menus,
     recipes,
@@ -108,7 +140,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
     permissions,
   } = useData();
   const isOwner = role === "owner";
-  const [readinessOpen, setReadinessOpen] = useState(false);
+  const [readinessOverride, setReadinessOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -138,15 +170,15 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
       done: settings.city.trim() !== "" && settings.city !== "—",
       href: "/pengaturan",
     },
-    { label: "Tambahkan bahan baku", doneLabel: "Bahan baku tersedia", done: ingredients.length > 0, href: "/stok" },
+    { label: "Tambah bahan baku", doneLabel: "Bahan baku tersedia", done: ingredients.length > 0, href: "/stok" },
     {
-      label: "Tambahkan menu dan resep",
+      label: "Buat menu dan resep",
       doneLabel: "Menu dan resep tersedia",
       done: menus.some((menu) => (recipes[menu.id]?.lines.length ?? 0) > 0),
       href: "/menu",
     },
     {
-      label: "Catat transaksi pertama atau jadwal biaya",
+      label: "Catat transaksi pertama",
       doneLabel: "Aktivitas usaha sudah dicatat",
       done: sales.length > 0 || recurringExpenses.length > 0,
       href: sales.length > 0 || recurringExpenses.length > 0 ? "/keuangan" : "/kasir",
@@ -156,6 +188,7 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
   const completionPct = Math.round(
     (completedSteps / readinessSteps.length) * 100,
   );
+  const readinessOpen = hydrated && (readinessOverride ?? completionPct < 100);
   const ringCircumference = 94.2;
   const ringOffset = ringCircumference * (1 - completionPct / 100);
 
@@ -172,27 +205,49 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
         )}
       />
 
+      {/* Reserve the desktop column while the sidebar stays fixed to the viewport. */}
+      <div aria-hidden="true" data-collapsed={collapsed} className="sidebar-column hidden w-64 shrink-0 lg:block print:hidden" />
       <aside
         aria-label="Navigasi utama"
+        data-collapsed={collapsed}
+        onMouseOver={(event) => showTooltip(event.target)}
+        onMouseLeave={hideTooltip}
+        onFocus={(event) => showTooltip(event.target)}
+        onBlur={hideTooltip}
+        onClick={hideTooltip}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") hideTooltip();
+        }}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] shrink-0 print:hidden flex-col overflow-y-auto bg-[#fffbf7] px-4 py-5 transition-transform duration-300 lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:w-[236px] lg:translate-x-0 lg:border-r lg:border-line/70 lg:bg-[#fffbf7]/80 lg:px-4 lg:py-6",
-          open ? "translate-x-0" : "-translate-x-full",
+          "sidebar-column",
+          "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-[#fffbf7] px-4 py-5 max-lg:transition-transform max-lg:duration-300 lg:z-40 lg:w-64 lg:border-r lg:border-line/70 print:hidden",
+          !open && "max-lg:-translate-x-full",
         )}
       >
-        <div className="flex items-center justify-between px-2">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-deep text-white shadow-[0_12px_24px_-14px_rgba(154,52,18,0.85)]">
+        <div className="sidebar-header flex shrink-0 items-center justify-between px-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-deep text-white shadow-[0_12px_24px_-14px_rgba(154,52,18,0.85)]">
               <RacikLogo tone="white" size={24} priority />
             </span>
-            <div>
+            <div className="sidebar-label min-w-0">
               <p className="text-[19px] font-extrabold leading-none tracking-[-0.04em]">
                 Raciku
               </p>
-              <p className="mt-1 max-w-[140px] truncate text-[9.5px] font-medium uppercase tracking-[0.16em] text-muted">
+              <p className="mt-1 max-w-[168px] truncate text-[12px] font-medium uppercase tracking-[0.08em] text-muted">
                 {settings.name || user?.business || "Usaha F&B"}
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="sidebar-menu"
+            onClick={() => setCollapsed((value) => !value)}
+            className="absolute -right-4 top-6 z-10 hidden size-8 place-items-center rounded-full border border-line bg-white text-brand-deep shadow-sm transition-colors hover:border-brand hover:bg-brand-tint focus-visible:outline-2 focus-visible:outline-brand-deep lg:grid"
+          >
+            {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -203,7 +258,8 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
           </button>
         </div>
 
-        <nav className="mt-5">
+        <div onScroll={hideTooltip} className="sidebar-scroll no-scrollbar mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <nav id="sidebar-menu">
           <SectionLabel>Menu Utama</SectionLabel>
           <div className="space-y-1">
             {canAccessRoute(role, permissions, "/dashboard") ? (
@@ -213,6 +269,16 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                 href="/dashboard"
                 tourId="nav-dashboard"
                 active={pathname.startsWith("/dashboard")}
+                onNavigate={onClose}
+              />
+            ) : null}
+            {canAccessRoute(role, permissions, "/ai") ? (
+              <NavItem
+                icon={MessageSquareText}
+                label={isOwner ? "AI Assistant" : "AI Operasional"}
+                href="/ai"
+                tourId="nav-ai"
+                active={pathname.startsWith("/ai")}
                 onNavigate={onClose}
               />
             ) : null}
@@ -299,16 +365,6 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
               active={pathname.startsWith("/akses")}
               onNavigate={onClose}
             />
-            {canAccessRoute(role, permissions, "/ai") ? (
-              <NavItem
-                icon={MessageSquareText}
-                label={isOwner ? "AI Assistant" : "AI Operasional"}
-                href="/ai"
-                tourId="nav-ai"
-                active={pathname.startsWith("/ai")}
-                onNavigate={onClose}
-              />
-            ) : null}
             {canAccessRoute(role, permissions, "/pengaturan") ? (
               <NavItem
                 icon={Settings}
@@ -322,48 +378,51 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
           </div>
         </nav>
 
-        <div className="mt-6 space-y-2.5">
           {openVerifications > 0 && canAccessRoute(role, permissions, "/stok") ? (
             <Link
               href="/stok"
               onClick={onClose}
-              className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900 transition hover:bg-amber-100/80"
+              data-tooltip={`${openVerifications} verifikasi stok minus`}
+              className="sidebar-alert mt-5 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900 transition hover:bg-amber-100/80"
             >
               <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold leading-tight">
+              <div className="sidebar-label min-w-0">
+                <p className="text-[12px] font-bold leading-tight">
                   {openVerifications} verifikasi stok minus
                 </p>
-                <p className="mt-0.5 text-[10px] leading-snug text-amber-800/85">
+                <p className="mt-0.5 text-[12px] leading-snug text-amber-800/85">
                   Perlu nota beli atau opname fisik.
                 </p>
               </div>
             </Link>
           ) : null}
 
+        </div>
+
           {isOwner ? (
             <div
               className={cn(
-                "group rounded-[22px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5] transition-all",
-                completionPct === 100 ? "p-3" : "p-4",
+                "sidebar-readiness",
+                "mt-3 shrink-0 rounded-[20px] bg-gradient-to-br from-[#ffddc2] via-[#ffeede] to-[#fffaf5]",
+                !hydrated && "invisible",
+                !hydrated || completionPct === 100 ? "p-3" : "p-3.5",
               )}
               data-tour="sidebar-readiness"
             >
               <button
                 type="button"
+                aria-label={collapsed ? `Buka tahapan usaha, ${completionPct}% selesai` : undefined}
+                data-tooltip={`${completedSteps}/${readinessSteps.length} tahap selesai`}
                 onClick={() => {
-                  if (completionPct === 100) {
-                    setReadinessOpen((prev) => !prev);
-                  }
+                  if (collapsed) setCollapsed(false);
+                  setReadinessOverride(collapsed || !readinessOpen);
                 }}
-                aria-expanded={completionPct === 100 ? readinessOpen : true}
-                className={cn(
-                  "flex w-full items-center gap-3 text-left",
-                  completionPct === 100 ? "cursor-pointer" : "cursor-default",
-                )}
+                aria-expanded={!collapsed && readinessOpen}
+                aria-controls="sidebar-readiness-steps"
+                className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-deep"
               >
-                <div className="relative grid h-10 w-10 shrink-0 place-items-center">
-                  <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90">
+                <div className="relative grid h-12 w-12 shrink-0 place-items-center">
+                  <svg viewBox="0 0 36 36" className="h-12 w-12 -rotate-90">
                     <circle
                       cx="18"
                       cy="18"
@@ -385,66 +444,75 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
                       strokeDashoffset={ringOffset}
                     />
                   </svg>
-                  <span className="tabular absolute text-[8.5px] font-extrabold text-brand-deep">
+                  <span className="tabular absolute text-[12px] font-extrabold text-brand-deep">
                     {completionPct}%
                   </span>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-bold leading-tight text-ink">
+                <div className="sidebar-summary min-w-0 flex-1">
+                  <p className="text-[13px] font-bold leading-tight text-ink">
                     {completionPct === 100 ? "Usaha Siap" : "Kesiapan Usaha"}
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-snug text-[#6b5a50]">
-                    {completedSteps}/{readinessSteps.length} tahap operasional
+                  <p className="mt-0.5 text-[12px] leading-snug text-[#6b5a50]">
+                    {completedSteps}/{readinessSteps.length} tahap selesai
                   </p>
+                  <span className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-brand-deep underline-offset-2 group-hover:underline">
+                    {readinessOpen ? "Tutup tahapan" : "Lihat tahapan"}
+                    <ChevronDown
+                      size={14}
+                      aria-hidden
+                      className={cn(
+                        "motion-safe:transition-transform duration-200",
+                        readinessOpen && "rotate-180",
+                      )}
+                    />
+                  </span>
                 </div>
-                {completionPct === 100 ? (
-                  <ChevronDown
-                    size={15}
-                    className={cn(
-                      "shrink-0 text-brand-deep/75 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180",
-                      readinessOpen && "rotate-180",
-                    )}
-                  />
-                ) : null}
               </button>
 
               <div
+                id="sidebar-readiness-steps"
+                inert={collapsed || !readinessOpen}
                 className={cn(
-                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
-                  completionPct === 100
-                    ? readinessOpen
-                      ? "grid-rows-[1fr] opacity-100"
-                      : "grid-rows-[0fr] opacity-0 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100"
-                    : "grid-rows-[1fr] opacity-100",
+                  "grid motion-safe:transition-[grid-template-rows,opacity] duration-200 ease-out",
+                  !collapsed && readinessOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
                 )}
               >
-                <div className="overflow-hidden">
-                  <div className="mt-3 space-y-1 border-t border-brand-deep/10 pt-2">
+                <div className="min-h-0 max-h-[40dvh] overflow-y-auto overscroll-contain">
+                  <div className="mt-2.5 space-y-1 border-t border-brand-deep/10 pt-2">
                     {readinessSteps.map((step) => (
                       <Link
                         key={step.label}
                         href={step.href}
                         onClick={onClose}
-                        className="flex min-h-8 items-center gap-2 rounded-lg px-1.5 text-[10px] font-medium text-[#6b5a50] transition hover:bg-white/60 hover:text-brand-deep"
+                        className={cn(
+                          "group/step flex gap-2 rounded-xl text-xs leading-snug transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-deep",
+                          step.done
+                            ? "items-start px-1.5 py-1 font-medium text-muted hover:bg-white/60 hover:text-brand-deep"
+                            : "min-h-11 items-center border border-brand/30 bg-white px-2 py-1.5 font-bold text-brand-deep hover:border-brand-deep hover:bg-brand-tint",
+                        )}
                       >
                         {step.done ? (
-                          <CircleCheck size={13} className="shrink-0 text-emerald-700" />
+                          <CircleCheck size={14} className="mt-0.5 shrink-0 text-emerald-700" />
                         ) : (
-                          <CircleDashed size={13} className="shrink-0 text-amber-700" />
+                          <CircleDashed size={14} className="shrink-0 text-amber-700" />
                         )}
-                        <span className="flex-1">
+                        <span className="min-w-0 flex-1">
                           {step.done ? step.doneLabel : step.label}
                         </span>
-                        <span className="text-[9px] font-bold">
-                          {step.done ? "Selesai" : "Lengkapi"}
-                        </span>
+                        {!step.done && (
+                          <ArrowRight
+                            aria-hidden
+                            size={15}
+                            className="shrink-0 motion-safe:transition-transform motion-safe:group-hover/step:translate-x-0.5"
+                          />
+                        )}
                       </Link>
                     ))}
                   </div>
                   <Link
                     href={completionPct === 100 ? "/keuangan" : "/pengaturan"}
                     onClick={onClose}
-                    className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-full bg-brand-deep text-[11px] font-semibold text-white transition hover:bg-[#7c2d12]"
+                    className="mt-2.5 flex min-h-[40px] w-full items-center justify-center rounded-full bg-brand-deep px-3 py-1 text-center text-[12px] font-semibold text-white transition hover:bg-[#7c2d12]"
                   >
                     {completionPct === 100
                       ? "Lihat Laporan Keuangan"
@@ -454,7 +522,11 @@ export function Sidebar({ open, onClose, user }: SidebarProps) {
               </div>
             </div>
           ) : null}
-        </div>
+        {collapsed && tooltip && (
+          <span role="tooltip" className="sidebar-tooltip" style={{ top: tooltip.top }}>
+            {tooltip.label}
+          </span>
+        )}
       </aside>
     </>
   );
