@@ -1,3 +1,4 @@
+import type { ModifierGroup, SoldModifier } from "@/lib/modifiers";
 export type UserRole = "owner" | "cashier";
 
 export interface StaffPermissions {
@@ -111,6 +112,7 @@ export interface MenuItem {
 }
 
 export interface SaleItem {
+  modifiers?: SoldModifier[];
   id: string;
   menuId: string;
   name: string;
@@ -292,6 +294,7 @@ export interface BusinessSettings {
 }
 
 export interface StoreSnapshot {
+  modifierGroups?: ModifierGroup[];
   menus: MenuItem[];
   ingredients: Ingredient[];
   recipes: Record<string, Recipe>;
