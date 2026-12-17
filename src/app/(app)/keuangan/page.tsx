@@ -361,14 +361,15 @@ function PayablesModal({
   onClose: () => void;
   onNotice: (msg: string) => void;
 }) {
-  const { purchases, expenses, settlePayable } = useData();
+  const { purchases, expenses } = useData();
+  const pay = useSettlePayable(onNotice);
   const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const unpaidPurchases = purchases.filter((p) => p.status === "belum_lunas");
   const unpaidExpenses = expenses.filter((e) => e.status === "belum_lunas");
 
-  return (
   const { dismiss } = useDraftGuard(onClose, paymentAccount);
 
+  return (
     <FormDialog titleId="payables-modal-title" onDismiss={dismiss}>
       <div className="max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
@@ -444,15 +445,8 @@ function PayablesModal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        const res = settlePayable("purchase", pur.id, undefined, undefined, paymentAccount);
-                        if (res.ok) {
-                          onNotice(
-                            `Utang ${pur.supplierName} (${rupiah(res.data.paidAmount)}) dilunasi.`,
-                          );
-                        }
-                      }}
-                      className="tabular h-11 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                      onClick={() => pay("purchase", pur.id, pur.supplierName + " · " + pur.ingredientName, rem, paymentAccount)}
+                      className="tabular h-11 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                     >
                       Lunasi {rupiah(rem)}
                     </button>
@@ -480,15 +474,8 @@ function PayablesModal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        const res = settlePayable("expense", exp.id, undefined, undefined, paymentAccount);
-                        if (res.ok) {
-                          onNotice(
-                            `Tagihan ${exp.supplierName || exp.category} (${rupiah(res.data.paidAmount)}) dilunasi.`,
-                          );
-                        }
-                      }}
-                      className="tabular h-11 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                      onClick={() => pay("expense", exp.id, exp.supplierName || exp.category, rem, paymentAccount)}
+                      className="tabular h-11 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                     >
                       Lunasi {rupiah(rem)}
                     </button>
@@ -535,8 +522,6 @@ function OwnerTxModal({
       paymentAccount,
       note:
         note.trim() ||
-  const { dismiss } = useDraftGuard(onClose, txType, paymentAccount, amountStr, note);
-
         (txType === "setor_modal"
           ? "Setor modal pemilik"
           : txType === "prive"
@@ -549,6 +534,8 @@ function OwnerTxModal({
     }
     onClose();
   }
+
+  const { dismiss } = useDraftGuard(onClose, txType, paymentAccount, amountStr, note);
 
   return (
     <FormDialog titleId="owner-tx-title" onDismiss={dismiss}>
@@ -694,8 +681,8 @@ function OwnerTxModal({
 }
 
 function RecurringModal({ onClose }: { onClose: () => void }) {
-  const { recurringExpenses, upsertRecurringExpense, deleteRecurringExpense } =
-    useData();
+  const { recurringExpenses, upsertRecurringExpense } = useData();
+  const removeRecurring = useDeleteRecurringExpense();
   const [name, setName] = useState("");
   const [category, setCategory] =
     useState<RecurringExpense["category"]>("Sewa");
@@ -712,14 +699,11 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-    setInitial(["", category, "", frequency, dayStr]);
       setError("Nominal harus lebih dari 0.");
       return;
     }
     const dayNum = Math.max(1, Math.min(31, Number(dayStr) || 1));
     upsertRecurringExpense({
-  const { dismiss, setInitial } = useDraftGuard(onClose, name, category, amountStr, frequency, dayStr);
-
       name: name.trim(),
       category,
       amount: Math.round(amount),
@@ -728,10 +712,13 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
       dayOfWeek: frequency === "mingguan" ? dayNum % 7 : undefined,
       active: true,
     });
+    setInitial(["", category, "", frequency, dayStr]);
     setName("");
     setAmountStr("");
     setError("");
   }
+
+  const { dismiss, setInitial } = useDraftGuard(onClose, name, category, amountStr, frequency, dayStr);
 
   return (
     <FormDialog titleId="recurring-modal-title" onDismiss={dismiss}>
@@ -790,7 +777,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteRecurringExpense(rec.id)}
+                  onClick={() => removeRecurring(rec)}
                   aria-label={`Hapus ${rec.name}`}
                   className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-rose-600 hover:bg-rose-50"
                 >
