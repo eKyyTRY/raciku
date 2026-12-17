@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountListLoading } from "@/components/loading/parts";
+
 import { SegmentedControl } from "@/components/segmented-control";
 import { useConfirm } from "@/components/confirmation-modal";
 
@@ -654,9 +656,7 @@ export default function AksesPage() {
             </div>
 
             {loading ? (
-              <p className="py-10 text-center text-[12px] text-muted">
-                Memuat daftar akun pengguna...
-              </p>
+              <AccountListLoading />
             ) : (
               <div className="mt-4 space-y-3.5">
                 {accounts.map((acc) => {

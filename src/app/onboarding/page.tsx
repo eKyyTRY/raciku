@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/components/loading/page-skeleton";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -30,7 +31,7 @@ async function OnboardingEntry() {
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#fdfaf8]" />}>
+    <Suspense fallback={<PageSkeleton path="/onboarding" />}>
       <OnboardingEntry />
     </Suspense>
   );

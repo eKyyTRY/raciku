@@ -78,7 +78,6 @@ const MDR_PRESETS = [0, 0.7, 1.5, 20];
 export default function KasirPage() {
   const {
     snapshot,
-    hydrated,
     menus,
     ingredients,
     recipes,
@@ -401,8 +400,6 @@ export default function KasirPage() {
   function voidError(sale: SaleRecord) {
     return saleVoidError(sale, role, permissions.posVoidRecent, nowMs);
   }
-
-  if (!hydrated) return <p role="status" className="py-8 text-sm text-muted">Memuat menu kasir…</p>;
 
   return (
     <>
