@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { FormDialog } from "@/components/modal-dialog";
+import { useDraftGuard } from "@/components/use-draft-guard";
+
+import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, Lock, X } from "lucide-react";
 import { changeOwnPasswordAction } from "@/app/actions/auth";
 import { PasswordRequirements } from "@/components/password-requirements";
@@ -17,14 +20,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  const { dismiss } = useDraftGuard(closeModal, Boolean(currentPassword || newPassword || confirmPassword));
 
   function openModal() {
     setError("");
@@ -34,6 +30,12 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
 
   function closeModal() {
     if (pending) return;
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowCurrent(false);
+    setShowNew(false);
+    setShowConfirm(false);
     setOpen(false);
   }
 
@@ -57,11 +59,8 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
         setError(result.error);
         return;
       }
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
       setMessage("Kata sandi berhasil diperbarui.");
-      window.setTimeout(() => setOpen(false), 900);
+      closeModal();
     } catch {
       setError("Perubahan kata sandi gagal. Coba lagi.");
     } finally {
@@ -81,7 +80,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               <h2 className="text-[14px] font-bold tracking-[-0.015em] text-ink">
                 Keamanan Akun
               </h2>
-              <p className="text-[11px] font-medium text-muted">
+              <p className="text-[12px] font-medium text-muted">
                 {demo
                   ? "Akun demo memakai kredensial bersama dan kata sandi dikunci."
                   : "Perbarui kata sandi masuk akun Anda kapan saja."}
@@ -93,7 +92,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
             <button
               type="button"
               onClick={openModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-white px-4 text-[11.5px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint"
             >
               <Lock size={14} className="text-muted" />
               Ubah Kata Sandi
@@ -103,7 +102,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
         {message && !open ? (
           <p
             role="status"
-            className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2 text-[11px] font-semibold text-emerald-700"
+            className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2 text-[12px] font-semibold text-emerald-700"
           >
             {message}
           </p>
@@ -111,17 +110,8 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
       </section>
 
       {open ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="change-password-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px]"
-          onClick={closeModal}
-        >
-          <div
-            className="w-full max-w-[440px] rounded-2xl border border-line bg-white p-5 shadow-[0_24px_60px_-20px_rgba(28,20,16,0.35)] sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
+        <FormDialog titleId="change-password-title" onDismiss={() => { if (!pending) void dismiss(); }}>
+          <div className="max-h-[90dvh] w-full max-w-[440px] overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-[0_24px_60px_-20px_rgba(28,20,16,0.35)] sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
@@ -130,14 +120,15 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
                 >
                   Ubah Kata Sandi
                 </h3>
-                <p className="mt-0.5 text-[11px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   Kata sandi saat ini akan diverifikasi di server sebelum
                   disimpan.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={dismiss}
+                disabled={pending}
                 aria-label="Tutup dialog ubah kata sandi"
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted transition hover:bg-brand-tint hover:text-ink"
               >
@@ -149,7 +140,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               <div>
                 <label
                   htmlFor="cp-current"
-                  className="block text-[11px] font-semibold text-ink"
+                  className="block text-[12px] font-semibold text-ink"
                 >
                   Kata sandi saat ini
                 </label>
@@ -181,7 +172,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               <div>
                 <label
                   htmlFor="cp-new"
-                  className="block text-[11px] font-semibold text-ink"
+                  className="block text-[12px] font-semibold text-ink"
                 >
                   Kata sandi baru
                 </label>
@@ -215,7 +206,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               <div>
                 <label
                   htmlFor="cp-confirm"
-                  className="block text-[11px] font-semibold text-ink"
+                  className="block text-[12px] font-semibold text-ink"
                 >
                   Ulangi kata sandi baru
                 </label>
@@ -247,7 +238,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               {error ? (
                 <p
                   role="alert"
-                  className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-[11px] font-semibold text-rose-700"
+                  className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-700"
                 >
                   {error}
                 </p>
@@ -255,7 +246,7 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               {message ? (
                 <p
                   role="status"
-                  className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-700"
+                  className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[12px] font-semibold text-emerald-700"
                 >
                   {message}
                 </p>
@@ -264,23 +255,23 @@ export function ChangePasswordForm({ demo }: { demo: boolean }) {
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={closeModal}
+                  onClick={dismiss}
                   disabled={pending}
-                  className="min-h-[44px] rounded-full border border-line bg-white px-4 text-[11.5px] font-semibold text-muted transition hover:bg-brand-tint hover:text-ink"
+                  className="min-h-[44px] rounded-full border border-line bg-white px-4 text-[12px] font-semibold text-muted transition hover:bg-brand-tint hover:text-ink"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={pending}
-                  className="min-h-[44px] rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
+                  className="min-h-[44px] rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
                 >
                   {pending ? "Menyimpan…" : "Simpan Kata Sandi"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </FormDialog>
       ) : null}
     </>
   );
