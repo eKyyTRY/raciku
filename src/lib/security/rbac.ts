@@ -182,7 +182,7 @@ export function canAccessRoute(
 
   if (pathname.startsWith("/akses")) return true;
   if (pathname.startsWith("/kasir")) return permissions.posCheckout;
-  if (pathname.startsWith("/menu/tambah")) return false;
+  if (pathname.startsWith("/menu/tambah") || pathname.startsWith("/menu/modifier")) return false;
   if (pathname.startsWith("/menu")) return permissions.viewMenuAndStock;
   if (pathname.startsWith("/stok")) {
     return (
