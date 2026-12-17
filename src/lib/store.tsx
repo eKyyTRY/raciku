@@ -744,6 +744,16 @@ export function DataProvider({
             if (result.modifiers.some(m => m.ingredientId && !current.ingredients.some(i => i.id === m.ingredientId))) {
               throw new Error("Bahan tambahan tidak tersedia. Periksa pilihan " + menu.name + ".");
             }
+            const recipe = current.recipes[menu.id];
+            if (result.modifiers.some((m) =>
+              m.stockEffect === "scale" &&
+              m.ingredientId &&
+              (m.usagePercent ?? 100) > 0 &&
+              !recipe?.lines.some((line) => line.ingredientId === m.ingredientId) &&
+              !(m.fallbackAmount > 0),
+            )) {
+              throw new Error("Isi takaran add-on untuk bahan yang belum ada di resep " + menu.name + ".");
+            }
             return { menuId: menu.id, qty: item.qty, note: item.note, unitPrice: result.unitPrice, modifiers: result.modifiers };
           }),
           menus: current.menus,

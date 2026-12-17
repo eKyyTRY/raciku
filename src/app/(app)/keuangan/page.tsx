@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { SegmentedControl, periodOptions } from "@/components/segmented-control";
 import { FormDialog } from "@/components/modal-dialog";
 import { useDraftGuard } from "@/components/use-draft-guard";
@@ -230,7 +232,7 @@ function ExpenseModal({
               <span className="text-[12.5px] font-semibold text-ink">
                 Nominal (Rp)
               </span>
-              <input
+              <LocalizedNumberInput
                 inputMode="numeric"
                 value={amountStr}
                 onChange={(e) => {
@@ -622,7 +624,7 @@ function OwnerTxModal({
             <span className="text-[12.5px] font-semibold text-ink">
               Nominal (Rp)
             </span>
-            <input
+            <LocalizedNumberInput
               inputMode="numeric"
               value={amountStr}
               onChange={(e) => {
@@ -817,7 +819,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
                 ),
               )}
             </select>
-            <input
+            <LocalizedNumberInput
               inputMode="numeric"
               value={amountStr}
               onChange={(e) =>
@@ -837,7 +839,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
                 <option value="bulanan">Bulanan</option>
                 <option value="mingguan">Mingguan</option>
               </select>
-              <input
+              <LocalizedNumberInput
                 inputMode="numeric"
                 value={dayStr}
                 onChange={(e) =>

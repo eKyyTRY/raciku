@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { useDeleteRecurringExpense } from "@/components/use-confirmed-actions";
 
 import { useConfirm } from "@/components/confirmation-modal";
@@ -548,7 +550,7 @@ function PengaturanInner({
                     />
                   </Field>
                   <Field label="Jumlah karyawan">
-                    <input
+                    <LocalizedNumberInput
                       disabled={isCashier}
                       type="number"
                       min="0"
@@ -861,7 +863,7 @@ function PengaturanInner({
                         {chName}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <input
+                        <LocalizedNumberInput
                           type="number"
                           min="0"
                           max="100"
@@ -994,7 +996,7 @@ function PengaturanInner({
                         </option>
                       ))}
                     </select>
-                    <input
+                    <LocalizedNumberInput
                       inputMode="numeric"
                       value={recAmountStr}
                       onChange={(e) =>
@@ -1014,7 +1016,7 @@ function PengaturanInner({
                         <option value="bulanan">Bulanan</option>
                         <option value="mingguan">Mingguan</option>
                       </select>
-                      <input
+                      <LocalizedNumberInput
                         inputMode="numeric"
                         value={recDayStr}
                         onChange={(e) =>

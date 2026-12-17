@@ -1,6 +1,7 @@
 "use client";
 
 import { RouteLoading } from "@/components/loading/page-skeleton";
+import { LocalizedNumberInput } from "@/components/localized-number-input";
 
 import { emptyGroup, examples, GroupDetails, newOption } from "./group-details";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -23,9 +24,16 @@ const input =
   "mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-line bg-brand-tint/40 px-3 text-sm font-medium outline-none focus:border-brand-deep focus:bg-white";
 const check =
   "flex min-h-11 cursor-pointer items-center gap-2 text-[13px] font-semibold has-disabled:cursor-default has-disabled:text-muted [&_input]:size-4 [&_input]:shrink-0";
+const assignmentCheck =
+  "flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-2 py-2 text-[13px] font-semibold [&_input]:mt-1 [&_input]:size-4 [&_input]:shrink-0";
 const panel = "card min-w-0 space-y-4 p-4 sm:p-6";
 const action =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-bold text-brand-deep hover:bg-brand-tint";
+
+function optionUsagePercent(option: ModifierOption) {
+  if (option.stockEffect === "remove") return 0;
+  return option.usagePercent ?? 100;
+}
 
 function createGroup(exampleId: string | null): ModifierGroup {
   const source = examples.find((g) => g.id === exampleId) ?? emptyGroup();
@@ -120,7 +128,16 @@ function Editor({
     const clean = {
       ...group,
       name: group.name.trim(),
-      options: group.options.map((o) => ({ ...o, name: o.name.trim() })),
+      options: group.options.map((o) => {
+        return {
+          ...o,
+          name: o.name.trim(),
+          stockEffect: "scale" as const,
+          amount: 0,
+          usagePercent: optionUsagePercent(o),
+          fallbackAmount: o.fallbackAmount ?? 0,
+        };
+      }),
     };
     if (
       snapshot.modifierGroups?.some(
@@ -132,6 +149,16 @@ function Editor({
       return setError("Pilih setidaknya satu kategori.");
     if (clean.options.some((o) => o.ingredientId && !ingredients.some((i) => i.id === o.ingredientId)))
       return setError("Pilih kembali bahan yang sudah tidak tersedia.");
+    if (clean.options.some((o) =>
+      o.ingredientId &&
+      o.usagePercent > 0 &&
+      !(o.fallbackAmount > 0) &&
+      menus.some((menu) =>
+        applies(clean, menu) &&
+        !snapshot.recipes[menu.id]?.lines.some((line) => line.ingredientId === o.ingredientId),
+      ),
+    ))
+      return setError("Isi takaran standar add-on untuk bahan yang belum ada di resep menu.");
     if (clean.options.filter((o) => o.default).length > clean.max)
       return setError("Kurangi jumlah pilihan otomatis atau naikkan batas per porsi.");
     if (clean.active && !clean.options.some((o) => o.active))
@@ -186,7 +213,7 @@ function Editor({
                 {group.max !== 1 && (
                   <label className="flex items-center gap-2">
                     Maksimal
-                    <input
+                    <LocalizedNumberInput
                       className="h-11 w-20 rounded-xl border border-line px-3"
                       type="number"
                       required
@@ -226,8 +253,8 @@ function Editor({
           <section className={panel}>
             <h2 className="text-lg font-extrabold">Daftar pilihan</h2>
             <p className="text-xs font-medium leading-relaxed text-muted">
-              Isi harga 0 untuk pilihan gratis. Jika stok harus berkurang, pilih bahan dan masukkan
-              takaran untuk satu kali tambahan.
+              Harga pilihan mengubah harga jual. HPP menu tetap; HPP transaksi mengikuti bahan yang
+              benar-benar terpakai.
             </p>
             {group.options.map((o, i) => (
               <fieldset
@@ -249,7 +276,7 @@ function Editor({
                   </label>
                   <label>
                     Harga tambahan (Rp)
-                    <input
+                    <LocalizedNumberInput
                       className={input}
                       type="number"
                       min={0}
@@ -260,15 +287,14 @@ function Editor({
                     />
                   </label>
                   <label>
-                    Bahan tambahan
+                    Bahan resep atau topping
                     <select
                       className={input}
+                      required
                       value={o.ingredientId}
-                      onChange={(e) =>
-                        update(o, { ingredientId: e.target.value, amount: e.target.value ? 1 : 0 })
-                      }
+                      onChange={(e) => update(o, { ingredientId: e.target.value })}
                     >
-                      <option value="">Tanpa bahan tambahan</option>
+                      <option value="">Pilih bahan</option>
                       {ingredients.map((ing) => (
                         <option key={ing.id} value={ing.id}>
                           {ing.name}
@@ -276,24 +302,37 @@ function Editor({
                       ))}
                     </select>
                   </label>
-                  {o.ingredientId && (
-                    <label>
-                      Takaran ({ingredients.find((ing) => ing.id === o.ingredientId)?.usageUnit})
-                      <input
-                        className={input}
-                        type="number"
-                        min="0.000001"
-                        step="0.000001"
-                        required
-                        value={o.amount || ""}
-                        onChange={(e) => update(o, { amount: Number(e.target.value) })}
-                      />
-                    </label>
-                  )}
+                  <label>
+                    Atur pemakaian resep (%)
+                    <LocalizedNumberInput
+                      className={input}
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={optionUsagePercent(o)}
+                      onChange={(e) => update(o, { usagePercent: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    Takaran add-on di luar resep ({ingredients.find((ing) => ing.id === o.ingredientId)?.usageUnit ?? "satuan"})
+                    <LocalizedNumberInput
+                      className={input}
+                      type="number"
+                      min={0}
+                      max={1000000}
+                      step="0.000001"
+                      value={o.fallbackAmount || ""}
+                      placeholder="Contoh: 30"
+                      onChange={(e) => update(o, { fallbackAmount: Number(e.target.value) })}
+                    />
+                  </label>
+                  <p className="text-xs font-medium leading-relaxed text-muted sm:col-span-2">
+                    Jika bahan ada di resep, persen mengatur takarannya. Jika belum ada, persen berlaku pada takaran add-on di atas. Contoh: 110% berarti 10% lebih banyak.
+                  </p>
                   {group.max > 1 && (
                     <label>
                       Batas jumlah untuk pilihan ini
-                      <input
+                      <LocalizedNumberInput
                         className={input}
                         type="number"
                         required
@@ -369,7 +408,7 @@ function Editor({
             {group.scope === "category" && (
               <div>
                 {categoryOptions.map((c) => (
-                  <label className={check} key={c}>
+                  <label className={assignmentCheck} key={c}>
                     <input
                       type="checkbox"
                       checked={group.categories.includes(c)}
@@ -381,7 +420,7 @@ function Editor({
                         })
                       }
                     />
-                    {c}
+                    <span className="min-w-0 flex-1 break-words">{c}</span>
                   </label>
                 ))}
               </div>
@@ -405,12 +444,12 @@ function Editor({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <div className="max-h-64 divide-y divide-line overflow-y-auto wrap-anywhere">
+                <div className="max-h-64 min-w-0 divide-y divide-line overflow-x-hidden overflow-y-auto pr-1">
                   {!visibleMenus.length && (
                     <p className="py-3 text-xs text-muted">Tidak ada menu yang cocok.</p>
                   )}
                   {visibleMenus.map((m) => (
-                    <label key={m.id} className={check}>
+                    <label key={m.id} className={assignmentCheck}>
                       <input
                         type="checkbox"
                         checked={applies(group, m)}
@@ -418,7 +457,7 @@ function Editor({
                           patch(assignGroups([group], m.id, { [group.id]: e.target.checked })[0])
                         }
                       />
-                      {m.name}
+                      <span className="min-w-0 flex-1 break-words">{m.name}</span>
                     </label>
                   ))}
                 </div>

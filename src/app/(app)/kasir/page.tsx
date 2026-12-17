@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { CASHIER_VOID_WINDOW_MS, saleVoidError } from "@/lib/security/rbac";
 import { useConfirm } from "@/components/confirmation-modal";
 
@@ -908,7 +910,7 @@ export default function KasirPage() {
                         {preset}%
                       </button>
                     ))}
-                    <input
+                    <LocalizedNumberInput
                       type="number"
                       min="0"
                       max="100"
@@ -937,7 +939,7 @@ export default function KasirPage() {
                       <option value="nominal">Rp</option>
                       <option value="persen">%</option>
                     </select>
-                    <input
+                    <LocalizedNumberInput
                       inputMode="numeric"
                       value={discountValue}
                       onChange={(event) =>

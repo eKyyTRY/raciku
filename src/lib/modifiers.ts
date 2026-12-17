@@ -10,6 +10,9 @@ export type ModifierOption = {
   limit: number;
   ingredientId: string;
   amount: number;
+  stockEffect: "add" | "reduce" | "scale" | "remove" | "none";
+  usagePercent?: number;
+  fallbackAmount?: number;
 };
 
 export type ModifierGroup = {
@@ -32,6 +35,9 @@ export type SoldModifier = Selection & {
   price: number;
   ingredientId: string;
   amount: number;
+  stockEffect: "add" | "reduce" | "scale" | "remove" | "none";
+  usagePercent?: number;
+  fallbackAmount: number;
 };
 
 type Target = Pick<MenuItem, "id" | "category">;
@@ -66,15 +72,36 @@ const positive = (n: number) => Number.isInteger(n) && n > 0 && n <= 99;
 const ids = (v: unknown) => Array.isArray(v) && v.every(validText);
 
 function validExtra(o: ModifierOption | SoldModifier) {
+  const effect = stockEffect(o);
+  const percent = usagePercent(o);
+  const fallbackAmount = o.fallbackAmount;
   return (
+    (o.stockEffect === undefined || ["add", "reduce", "scale", "remove", "none"].includes(o.stockEffect as string)) &&
     validText(o.name) &&
     Number.isSafeInteger(o.price) &&
     o.price >= 0 &&
     o.price <= 1_000_000_000 &&
-    (o.ingredientId === ""
-      ? o.amount === 0
-      : validText(o.ingredientId) && Number.isFinite(o.amount) && o.amount >= 0.000001)
+    (fallbackAmount === undefined || (Number.isFinite(fallbackAmount) && fallbackAmount >= 0 && fallbackAmount <= 1_000_000)) &&
+    (effect === "none"
+      ? o.ingredientId === "" && o.amount === 0
+      : effect === "scale"
+        ? validText(o.ingredientId) && o.amount === 0 && typeof percent === "number" && Number.isFinite(percent) && percent >= 0 && percent <= 200
+        : validText(o.ingredientId) && Number.isFinite(o.amount) && o.amount >= 0.000001)
   );
+}
+
+function stockEffect(value: { stockEffect?: unknown; ingredientId: string }): ModifierOption["stockEffect"] {
+  if (value.stockEffect === "remove") return "scale";
+  if (value.stockEffect === "add" || value.stockEffect === "reduce" || value.stockEffect === "scale" || value.stockEffect === "none") {
+    return value.stockEffect;
+  }
+  return value.ingredientId ? "add" : "none";
+}
+
+function usagePercent(value: { usagePercent?: unknown; stockEffect?: unknown }): number | undefined {
+  if (typeof value.usagePercent === "number") return value.usagePercent;
+  if (value.usagePercent === undefined && value.stockEffect === "remove") return 0;
+  return undefined;
 }
 
 export function validGroup(g: ModifierGroup) {
@@ -127,7 +154,12 @@ export function readModifiers(raw: unknown): SoldModifier[] | undefined {
       validText(m.groupName) &&
       positive(m.qty) &&
       validExtra(m),
-  );
+  ).map((modifier) => ({
+    ...modifier,
+    stockEffect: stockEffect(modifier),
+    ...(stockEffect(modifier) === "scale" ? { usagePercent: usagePercent(modifier) as number } : {}),
+    fallbackAmount: modifier.fallbackAmount ?? 0,
+  }));
 }
 
 export function defaults(groups: ModifierGroup[]): Selection[] {
@@ -159,6 +191,9 @@ export function quote(menu: MenuItem, groups: ModifierGroup[], picks: Selection[
         price: option.price,
         ingredientId: option.ingredientId,
         amount: option.amount,
+        stockEffect: stockEffect(option),
+        ...(stockEffect(option) === "scale" ? { usagePercent: usagePercent(option) as number } : {}),
+        fallbackAmount: option.fallbackAmount ?? 0,
         qty: pick.qty,
       });
     }
@@ -219,7 +254,10 @@ export function sameModifiers(a: SoldModifier[], b: SoldModifier[]) {
         m.groupName === other.groupName &&
         m.price === other.price &&
         m.ingredientId === other.ingredientId &&
-        m.amount === other.amount
+        m.amount === other.amount &&
+        m.stockEffect === other.stockEffect &&
+        m.usagePercent === other.usagePercent &&
+        m.fallbackAmount === other.fallbackAmount
       );
     })
   );

@@ -92,14 +92,30 @@ export function calculateRecipeHpp(
 }
 
 export function saleUsage(recipe?: Recipe, modifiers: SoldModifier[] = []) {
-  const lines = recipe ? recipe.lines.map(line => ({
-    ingredientId: line.ingredientId,
-    qty: calculateRecipeYieldUsage(line.qty, recipe.yieldPct),
-  })) : [];
-  for (const m of modifiers) {
-    if (m.ingredientId) lines.push({ ingredientId: m.ingredientId, qty: m.amount * m.qty });
+  const usage = new Map<string, number>();
+  const recipeUsage = new Map<string, number>();
+  if (recipe) {
+    for (const line of recipe.lines) {
+      const qty = calculateRecipeYieldUsage(line.qty, recipe.yieldPct);
+      usage.set(line.ingredientId, (usage.get(line.ingredientId) ?? 0) + qty);
+      recipeUsage.set(line.ingredientId, (recipeUsage.get(line.ingredientId) ?? 0) + qty);
+    }
   }
-  return lines;
+  for (const m of modifiers) {
+    if (!m.ingredientId || m.stockEffect === "none") continue;
+    const baseUsage = recipeUsage.get(m.ingredientId) ?? 0;
+    const usageRate = Number(m.usagePercent ?? 100) / 100;
+    const adjustment = m.stockEffect === "scale"
+      ? baseUsage > 0
+        ? baseUsage * (usageRate - 1) * m.qty
+        : (m.fallbackAmount ?? 0) * usageRate * m.qty
+      : m.amount * m.qty * (m.stockEffect === "reduce" ? -1 : 1);
+    usage.set(m.ingredientId, (usage.get(m.ingredientId) ?? 0) + adjustment);
+  }
+  return Array.from(usage, ([ingredientId, qty]) => ({
+    ingredientId,
+    qty: roundQty(Math.max(0, qty)),
+  })).filter((line) => line.qty > 0);
 }
 
 export interface SaleDeductionCartItem {

@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { useMemo, useState } from "react";
 import { Check, SlidersHorizontal, TrendingUp } from "lucide-react";
 import {
@@ -228,7 +230,7 @@ export default function PricingPage() {
                 Belum ada penjualan 30 hari. Target bulanan:
               </span>
               <div className="flex items-center gap-1.5">
-                <input
+                <LocalizedNumberInput
                   inputMode="numeric"
                   value={fallbackVolume}
                   onChange={(e) =>
