@@ -558,12 +558,18 @@ create table if not exists racik_accounts (
   is_primary_owner boolean not null default false,
   password_reset_token_hash text,
   password_reset_expires_at timestamptz,
+  email_verified_at timestamptz default now(),
+  email_verification_code_hash text,
+  email_verification_expires_at timestamptz,
   created_at       timestamptz not null default now()
 );
 
 alter table racik_accounts
   add column if not exists password_reset_token_hash text,
-  add column if not exists password_reset_expires_at timestamptz;
+  add column if not exists password_reset_expires_at timestamptz,
+  add column if not exists email_verified_at timestamptz default now(),
+  add column if not exists email_verification_code_hash text,
+  add column if not exists email_verification_expires_at timestamptz;
 
 create index if not exists racik_accounts_workspace_idx
   on racik_accounts (workspace_key);

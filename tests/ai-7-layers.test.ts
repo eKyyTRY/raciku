@@ -241,14 +241,52 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
     );
     assert.equal(cashierFinOut.flagged, true);
 
-    // End-to-end Caching & Event Telemetry on POST /api/ai/chat
-    const ownerToken = encodeSession({
+    // Demo account is blocked from server-heavy AI endpoint (403 DEMO_RESTRICTED)
+    const demoToken = encodeSession({
       name: "Ayu Lestari",
       email: "ayu@racik.id",
       business: "Kedai Kopi Senja",
       plan: "Demo",
       role: "owner",
       workspaceKey: "ayu@racik.id",
+      permissions: OWNER_PERMISSIONS,
+    });
+    const demoReq = await POST(
+      new Request("http://localhost:3000/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `${SESSION_COOKIE}=${demoToken}`,
+        },
+        body: JSON.stringify({
+          question: "Menu apa yang paling menguntungkan bulan ini?",
+          snapshot,
+        }),
+      }),
+    );
+    assert.equal(demoReq.status, 403);
+    const demoErr = (await demoReq.json()) as { code?: string };
+    assert.equal(demoErr.code, "DEMO_RESTRICTED");
+
+    // End-to-end Caching & Event Telemetry on POST /api/ai/chat with a registered owner account
+    const { registerOwnerAccount } = await import(
+      "../src/lib/security/account-store"
+    );
+    const reg = registerOwnerAccount({
+      name: "Budi Owner",
+      email: "owner-ai7@toko.test",
+      password: "StrongPass#2026",
+      business: "Kedai Kopi Senja",
+    });
+    assert.equal(reg.ok, true);
+
+    const ownerToken = encodeSession({
+      name: "Budi Owner",
+      email: "owner-ai7@toko.test",
+      business: "Kedai Kopi Senja",
+      plan: "Gratis",
+      role: "owner",
+      workspaceKey: "owner-ai7@toko.test",
       permissions: OWNER_PERMISSIONS,
     });
 
@@ -301,7 +339,7 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
     );
     assert.equal(injReq.status, 400);
 
-    const events = getRecentAiSecurityEvents("ayu@racik.id");
+    const events = getRecentAiSecurityEvents("owner-ai7@toko.test");
     assert.ok(
       events.some((e) => e.event === "PROMPT_INJECTION_BLOCKED"),
       "Security event ring buffer must record PROMPT_INJECTION_BLOCKED",
@@ -309,6 +347,33 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
     assert.ok(
       events.some((e) => e.event === "CACHE_HIT"),
       "Security event ring buffer must record CACHE_HIT",
+    );
+
+    // Diagnostic "why is my finance negative" question returns specific root causes, not generic summary
+    const { localFallbackAnswer } = await import("../src/lib/ai/tools");
+    const minusSnap = {
+      ...snapshot,
+      ownerTransactions: [],
+      expenses: [
+        {
+          id: "exp-sewa-test",
+          category: "Sewa" as const,
+          amount: 5_000_000,
+          paymentType: "tunai" as const,
+          paidAmount: 5_000_000,
+          status: "lunas" as const,
+          occurredAt: snapshot.sales[0]?.occurredAt ?? new Date().toISOString(),
+          note: "Sewa ruko bulanan",
+        },
+      ],
+    };
+    const diag = localFallbackAnswer(
+      "keuangan saya mengalami minus, kenapa",
+      minusSnap,
+    );
+    assert.ok(
+      diag.answer.includes("Sewa") && !diag.answer.includes("Ringkasan operasional"),
+      `Expected specific root-cause diagnosis, got: ${diag.answer}`,
     );
   });
 });

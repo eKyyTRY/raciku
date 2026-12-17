@@ -426,3 +426,48 @@ export async function checkAuthRateLimitDistributed(
     retryAfterSec: 0,
   };
 }
+
+export async function claimAuthCooldownDistributed(
+  key: string,
+  cooldownMs: number,
+  now = Date.now(),
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const safeCooldownMs = Math.max(1_000, Math.floor(cooldownMs));
+  const cfg = getUpstashRedisConfig();
+  if (!cfg) {
+    const result = checkAuthRateLimit(
+      `cooldown:${key}`,
+      1,
+      safeCooldownMs,
+      now,
+    );
+    return { allowed: result.allowed, retryAfterSec: result.retryAfterSec };
+  }
+
+  const redisKey = `racik:rl:cooldown:${key}`;
+  const ttlSec = Math.max(1, Math.ceil(safeCooldownMs / 1000));
+  const claimed = await runRedisPipeline([
+    ["SET", redisKey, String(now), "NX", "EX", ttlSec],
+  ]);
+  if (!claimed || claimed[0]?.error) {
+    const result = checkAuthRateLimit(
+      `cooldown:${key}`,
+      1,
+      safeCooldownMs,
+      now,
+    );
+    return { allowed: result.allowed, retryAfterSec: result.retryAfterSec };
+  }
+  if (claimed[0]?.result === "OK") {
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  const ttl = await runRedisPipeline([["TTL", redisKey]]);
+  const remainingSec = Number(ttl?.[0]?.result ?? ttlSec);
+  return {
+    allowed: false,
+    retryAfterSec: Number.isFinite(remainingSec)
+      ? Math.max(1, remainingSec)
+      : ttlSec,
+  };
+}

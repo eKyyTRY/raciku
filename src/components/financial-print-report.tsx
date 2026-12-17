@@ -100,25 +100,25 @@ export function FinancialPrintReport({
             </tr>
             <tr className="fpr-subtotal-row">
               <td />
-              <td>Total Pendapatan Usaha (Penjualan Bersih)</td>
+              <td>Penjualan Bersih</td>
               <td />
               <td className="fpr-num">{formatAccountingRp(incomeStatement.revenueNet)}</td>
             </tr>
 
             <tr className="fpr-section-row">
               <td />
-              <td colSpan={3}>HARGA POKOK PENJUALAN (HPP)</td>
+              <td colSpan={3}>HARGA POKOK PENJUALAN</td>
             </tr>
             <tr>
               <td className="fpr-code">5-101</td>
-              <td className="fpr-indent">Harga Pokok Penjualan (Moving Average)</td>
+              <td className="fpr-indent">Harga Pokok Penjualan</td>
               <td className="fpr-num">{formatAccountingRp(incomeStatement.cogs)}</td>
               <td />
             </tr>
             {incomeStatement.cogsAdjustment !== 0 ? (
               <tr>
                 <td className="fpr-code">5-110</td>
-                <td className="fpr-indent">Penyesuaian &amp; Selisih Persediaan</td>
+                <td className="fpr-indent">Penyesuaian Persediaan</td>
                 <td className="fpr-num">
                   {formatAccountingRp(incomeStatement.cogsAdjustment)}
                 </td>
@@ -127,7 +127,7 @@ export function FinancialPrintReport({
             ) : null}
             <tr className="fpr-subtotal-row">
               <td />
-              <td>Total Harga Pokok Penjualan (HPP)</td>
+              <td>Total HPP</td>
               <td />
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(-Math.abs(totalCogs))}
@@ -142,7 +142,7 @@ export function FinancialPrintReport({
 
             <tr className="fpr-section-row">
               <td />
-              <td colSpan={3}>BEBAN USAHA (OPERASIONAL)</td>
+              <td colSpan={3}>BEBAN USAHA</td>
             </tr>
             {incomeStatement.opexBreakdown.length === 0 ? (
               <tr>
@@ -195,33 +195,33 @@ export function FinancialPrintReport({
           <tbody>
             <tr>
               <td className="fpr-code">1</td>
-              <td>Modal Awal Periode</td>
+              <td>Modal Awal</td>
               <td className="fpr-num">{formatAccountingRp(equityStatement.openingEquity)}</td>
             </tr>
             <tr>
               <td className="fpr-code">2</td>
-              <td>Tambahan Setoran Modal Pemilik</td>
+              <td>Setoran Modal</td>
               <td className="fpr-num">
                 {formatAccountingRp(equityStatement.ownerContributions)}
               </td>
             </tr>
             <tr>
               <td className="fpr-code">3</td>
-              <td>Laba / (Rugi) Bersih Periode Berjalan</td>
+              <td>Laba / (Rugi) Bersih</td>
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(equityStatement.netProfit)}
               </td>
             </tr>
             <tr>
               <td className="fpr-code">4</td>
-              <td>Prive / Penarikan Pemilik (Pengurang)</td>
+              <td>Prive / Penarikan</td>
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(-Math.abs(equityStatement.ownerWithdrawals))}
               </td>
             </tr>
             <tr className="fpr-grand-row">
               <td />
-              <td>MODAL AKHIR PERIODE</td>
+              <td>MODAL AKHIR</td>
               <td className="fpr-num fpr-doubleline">
                 {formatAccountingRp(equityStatement.closingEquity)}
               </td>
@@ -245,15 +245,15 @@ export function FinancialPrintReport({
                   <td colSpan={2}>Aset Lancar</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Kas di Tangan (1-101)</td>
+                  <td className="fpr-indent">Kas (1-101)</td>
                   <td className="fpr-num">{formatAccountingRp(balanceSheet.assets.cash)}</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Bank / Non-Tunai (1-102)</td>
+                  <td className="fpr-indent">Bank (1-102)</td>
                   <td className="fpr-num">{formatAccountingRp(balanceSheet.assets.bank)}</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Persediaan Bahan Baku (1-103)</td>
+                  <td className="fpr-indent">Persediaan (1-103)</td>
                   <td className="fpr-num">{formatAccountingRp(balanceSheet.assets.inventory)}</td>
                 </tr>
                 <tr className="fpr-subtotal-row">
@@ -264,7 +264,7 @@ export function FinancialPrintReport({
                   <td colSpan={2}>Aset Tetap</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Peralatan Usaha &amp; POS (1-201)</td>
+                  <td className="fpr-indent">Peralatan (1-201)</td>
                   <td className="fpr-num">{formatAccountingRp(balanceSheet.assets.equipment)}</td>
                 </tr>
                 <tr className="fpr-subtotal-row">
@@ -291,7 +291,7 @@ export function FinancialPrintReport({
                   <td colSpan={2}>Kewajiban Lancar</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Utang Usaha &amp; Supplier (2-101)</td>
+                  <td className="fpr-indent">Utang Usaha (2-101)</td>
                   <td className="fpr-num">
                     {formatAccountingRp(balanceSheet.liabilities.accountsPayable)}
                   </td>
@@ -306,19 +306,19 @@ export function FinancialPrintReport({
                   <td colSpan={2}>Ekuitas</td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Modal Disetor Pemilik (3-101)</td>
+                  <td className="fpr-indent">Modal Disetor (3-101)</td>
                   <td className="fpr-num">
                     {formatAccountingRp(balanceSheet.equity.ownerCapital)}
                   </td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Prive / Penarikan Pemilik (3-102)</td>
+                  <td className="fpr-indent">Prive (3-102)</td>
                   <td className="fpr-num">
                     {formatAccountingRp(-Math.abs(balanceSheet.equity.ownerPrive))}
                   </td>
                 </tr>
                 <tr>
-                  <td className="fpr-indent">Saldo Laba / (Rugi) Berjalan (3-103)</td>
+                  <td className="fpr-indent">Saldo Laba (3-103)</td>
                   <td className="fpr-num">
                     {formatAccountingRp(balanceSheet.equity.retainedAndCurrentEarnings)}
                   </td>
@@ -339,11 +339,11 @@ export function FinancialPrintReport({
             </table>
           </div>
           <div className="fpr-balance-note">
-            <span>Status Keseimbangan (Aktiva = Pasiva):</span>
+            <span>Status Neraca:</span>
             <strong>
               {balanceSheet.isBalanced
-                ? "BALANCE (SEIMBANG)"
-                : "TIDAK SEIMBANG — PERIKSA JURNAL"}
+                ? "SEIMBANG"
+                : "TIDAK SEIMBANG (PERIKSA JURNAL)"}
             </strong>
           </div>
         </>
@@ -367,7 +367,7 @@ export function FinancialPrintReport({
             </tr>
             <tr>
               <td className="fpr-code">Masuk</td>
-              <td className="fpr-indent">Penerimaan Kas dari Pelanggan (Penjualan)</td>
+              <td className="fpr-indent">Penerimaan dari Penjualan</td>
               <td className="fpr-num">
                 {formatAccountingRp(cashFlowStatement.operating.cashFromSales)}
               </td>
@@ -375,19 +375,19 @@ export function FinancialPrintReport({
             </tr>
             <tr>
               <td className="fpr-code">Keluar</td>
-              <td className="fpr-indent">Pembayaran ke Supplier (Pembelian Bahan Baku)</td>
+              <td className="fpr-indent">Pembelian Bahan Baku</td>
               <td className="fpr-num">{formatAccountingRp(cashFlowDetail.inventoryCash)}</td>
               <td />
             </tr>
             <tr>
               <td className="fpr-code">Keluar</td>
-              <td className="fpr-indent">Pembayaran Gaji Karyawan</td>
+              <td className="fpr-indent">Pembayaran Gaji</td>
               <td className="fpr-num">{formatAccountingRp(cashFlowDetail.wagesCash)}</td>
               <td />
             </tr>
             <tr>
               <td className="fpr-code">Keluar</td>
-              <td className="fpr-indent">Pembayaran Sewa, Listrik &amp; Operasional Lainnya</td>
+              <td className="fpr-indent">Sewa, Listrik &amp; Operasional</td>
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(cashFlowDetail.otherOpexCash)}
               </td>
@@ -395,7 +395,7 @@ export function FinancialPrintReport({
             </tr>
             <tr className="fpr-subtotal-row">
               <td />
-              <td>Arus Kas Bersih dari Aktivitas Operasional</td>
+              <td>Arus Kas Bersih Operasional</td>
               <td />
               <td className="fpr-num">
                 {formatAccountingRp(cashFlowStatement.operating.netOperating)}
@@ -404,11 +404,11 @@ export function FinancialPrintReport({
 
             <tr className="fpr-section-row">
               <td>B</td>
-              <td colSpan={3}>ARUS KAS DARI AKTIVITAS INVESTASI</td>
+              <td colSpan={3}>AKTIVITAS INVESTASI</td>
             </tr>
             <tr>
               <td className="fpr-code">Keluar</td>
-              <td className="fpr-indent">Pembelian Peralatan Usaha &amp; Perangkat POS</td>
+              <td className="fpr-indent">Pembelian Peralatan</td>
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(cashFlowStatement.investing.cashForEquipment)}
               </td>
@@ -416,7 +416,7 @@ export function FinancialPrintReport({
             </tr>
             <tr className="fpr-subtotal-row">
               <td />
-              <td>Arus Kas Bersih dari Aktivitas Investasi</td>
+              <td>Arus Kas Bersih Investasi</td>
               <td />
               <td className="fpr-num">
                 {formatAccountingRp(cashFlowStatement.investing.netInvesting)}
@@ -425,11 +425,11 @@ export function FinancialPrintReport({
 
             <tr className="fpr-section-row">
               <td>C</td>
-              <td colSpan={3}>ARUS KAS DARI AKTIVITAS PENDANAAN</td>
+              <td colSpan={3}>AKTIVITAS PENDANAAN</td>
             </tr>
             <tr>
               <td className="fpr-code">Masuk</td>
-              <td className="fpr-indent">Tambahan Setoran Modal Pemilik</td>
+              <td className="fpr-indent">Setoran Modal</td>
               <td className="fpr-num">
                 {formatAccountingRp(cashFlowStatement.financing.cashFromOwnerCapital)}
               </td>
@@ -437,7 +437,7 @@ export function FinancialPrintReport({
             </tr>
             <tr>
               <td className="fpr-code">Keluar</td>
-              <td className="fpr-indent">Penarikan Modal Pemilik (Prive)</td>
+              <td className="fpr-indent">Penarikan (Prive)</td>
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(cashFlowStatement.financing.cashToOwnerPrive)}
               </td>
@@ -445,7 +445,7 @@ export function FinancialPrintReport({
             </tr>
             <tr className="fpr-subtotal-row">
               <td />
-              <td>Arus Kas Bersih dari Aktivitas Pendanaan</td>
+              <td>Arus Kas Bersih Pendanaan</td>
               <td />
               <td className="fpr-num fpr-subline">
                 {formatAccountingRp(cashFlowStatement.financing.netFinancing)}
@@ -495,23 +495,21 @@ export function FinancialPrintReport({
                 <tr>
                   <td className="fpr-calk-label">Dasar Penyusunan</td>
                   <td>
-                    Disusun berdasarkan prinsip SAK EMKM dari catatan transaksi kasir, pembelian
-                    bahan baku, dan buku besar otomatis Raciku.
+                    Disusun sesuai SAK EMKM dari transaksi kasir dan pembukuan Raciku.
                   </td>
                 </tr>
                 <tr>
-                  <td className="fpr-calk-label">Pengakuan Pendapatan</td>
+                  <td className="fpr-calk-label">Pendapatan</td>
                   <td>
-                    Pendapatan diakui saat transaksi penjualan selesai di kasir (tunai maupun
-                    non-tunai QRIS/Kartu/Transfer).
+                    Diakui saat transaksi penjualan selesai di kasir.
                   </td>
                 </tr>
                 <tr>
-                  <td className="fpr-calk-label">Metode Persediaan</td>
+                  <td className="fpr-calk-label">Persediaan</td>
                   <td>
-                    Persediaan bahan baku dinilai menggunakan metode Moving Weighted Average.
+                    Dinilai berdasarkan rata-rata harga beli bahan.
                     {balanceSheet.hasNegativeInventory
-                      ? " Terdapat bahan dengan stok minus yang menunggu verifikasi nota/opname."
+                      ? " Terdapat bahan stok minus yang menunggu pengecekan."
                       : ""}
                   </td>
                 </tr>
@@ -585,8 +583,8 @@ export function FinancialPrintReport({
       ) : null}
 
       <footer className="fpr-footer">
-        <span>Dicetak melalui Raciku · Laporan Keuangan SAK EMKM</span>
-        <span>Tanggal cetak: {printedDateLabel}</span>
+        <span>Raciku · Laporan Keuangan</span>
+        <span>Cetak: {printedDateLabel}</span>
       </footer>
     </article>
   );

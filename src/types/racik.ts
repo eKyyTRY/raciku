@@ -137,6 +137,7 @@ export interface SaleRecord {
   voidedAt?: string;
   negativeStockTriggered?: boolean;
   idempotencyKey?: string;
+  sessionId?: string;
   createdByEmail?: string;
   voidedByEmail?: string;
 }
@@ -165,9 +166,69 @@ export interface AccountActivity {
   id: string;
   occurredAt: string;
   actorEmail: string;
-  action: "sale_created" | "sale_voided" | "purchase_recorded" | "stock_opname" | "stock_waste";
+  action:
+    | "sale_created"
+    | "sale_voided"
+    | "purchase_recorded"
+    | "stock_opname"
+    | "stock_waste"
+    | "store_opened"
+    | "store_closed";
   entityId: string;
   description: string;
+}
+
+export interface SessionOpeningStockItem {
+  ingredientId: string;
+  name: string;
+  usageUnit: string;
+  stockQty: number;
+  flagged?: boolean;
+  note?: string;
+}
+
+export interface SessionClosingStockItem {
+  ingredientId: string;
+  name: string;
+  usageUnit: string;
+  openingQty: number;
+  usedInSalesQty: number;
+  otherDeltaQty: number;
+  closingQty: number;
+  flagged?: boolean;
+}
+
+export interface StoreSessionSummary {
+  saleCount: number;
+  voidedCount: number;
+  unitsSold: number;
+  grossRevenue: number;
+  discountTotal: number;
+  netRevenue: number;
+  mdrTotal: number;
+  netCashIn: number;
+  byPayment: Record<string, number>;
+  byChannel: Record<string, number>;
+  cogsTotal: number;
+  grossProfit: number;
+}
+
+export interface StoreSession {
+  id: string;
+  dateKey: string;
+  shiftNumber: number;
+  status: "open" | "closed";
+  openedAt: string;
+  openedByEmail: string;
+  openedByName: string;
+  openingNote?: string;
+  closedAt?: string;
+  closedByEmail?: string;
+  closedByName?: string;
+  closingNote?: string;
+  openingStock: SessionOpeningStockItem[];
+  closingStock?: SessionClosingStockItem[];
+  summary?: StoreSessionSummary;
 }
 
 export interface Expense {
@@ -289,6 +350,11 @@ export interface BusinessSettings {
   notifStock: boolean;
   notifDaily: boolean;
   notifAi: boolean;
+  receiptLogoData?: string;
+  receiptAddress?: string;
+  receiptPhone?: string;
+  receiptMessage?: string;
+  receiptPaperWidth?: 58 | 80;
 }
 
 export interface StoreSnapshot {
@@ -304,6 +370,7 @@ export interface StoreSnapshot {
   journals: JournalEntry[];
   customAccounts?: CustomAccount[];
   verifications: VerificationItem[];
+  storeSessions?: StoreSession[];
   activityLog?: AccountActivity[];
   settings: BusinessSettings;
   businessContext?: BusinessContext | null;

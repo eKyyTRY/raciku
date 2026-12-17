@@ -51,6 +51,12 @@ import {
   sanitizeSettingsPatch,
 } from "@/lib/security/sanitize";
 import { onboardingSeedKey } from "@/lib/workspace";
+import { SEEDED_FREE_ACCOUNT_EMAIL } from "@/lib/sample-workspace";
+import {
+  createClosedStoreSession,
+  createOpenStoreSession,
+  getActiveStoreSession,
+} from "@/lib/store-sessions";
 import type {
   AccountCode,
   AccountActivity,
@@ -71,6 +77,7 @@ import type {
   SaleRecord,
   StaffPermissions,
   StockMovement,
+  StoreSession,
   StoreSnapshot,
   UserRole,
   VerificationItem,
@@ -332,11 +339,13 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
 function createInitialSnapshot(
   identity: { name: string; business: string },
   demo: boolean,
+  seededFreeSample = false,
 ): StoreSnapshot {
-  if (!demo) return makeEmptySnapshot(identity);
+  if (!demo && !seededFreeSample) return makeEmptySnapshot(identity);
   const demoSnap = buildDemoSnapshot();
   return {
     ...demoSnap,
+    demo,
     settings: {
       ...demoSnap.settings,
       name: identity.business || demoSnap.settings.name,
@@ -373,6 +382,8 @@ export type DataContextValue = {
   journals: JournalEntry[];
   customAccounts: CustomAccount[];
   verifications: VerificationItem[];
+  storeSessions: StoreSession[];
+  activeStoreSession: StoreSession | null;
   settings: BusinessSettings;
   businessContext: BusinessContext | null;
   role: UserRole;
@@ -383,6 +394,14 @@ export type DataContextValue = {
   hydrated: boolean;
   demo: boolean;
 
+  openStore: (input?: {
+    openingNote?: string;
+    flaggedIngredientIds?: string[];
+    ingredientNotes?: Record<string, string>;
+  }) => ActionResult<StoreSession>;
+  closeStore: (input?: {
+    closingNote?: string;
+  }) => ActionResult<StoreSession>;
   recordSale: (input: SaleInput, options?: { offline?: boolean }) => SaleResult;
   voidSale: (id: string) => SaleResult;
   recordPurchase: (
@@ -423,6 +442,7 @@ export type DataContextValue = {
   duplicateMenu: (id: string) => void;
   updateRecipe: (menuId: string, patch: Partial<Recipe>) => void;
   addIngredient: (input: AddIngredientInput) => Ingredient;
+  deleteIngredient: (id: string) => ActionResult<{ id: string; name: string }>;
   updateStockPrice: (id: string, price: number) => void;
   updateSettings: (patch: Partial<BusinessSettings>) => void;
   updateBusinessContext: (
@@ -445,6 +465,8 @@ export function DataProvider({
   children: ReactNode;
 }) {
   const demo = user.plan === "Demo";
+  const seededFreeSample =
+    !demo && user.email.trim().toLowerCase() === SEEDED_FREE_ACCOUNT_EMAIL;
   const storeKey = user.workspaceKey || user.email;
   const actorEmail = user.email.trim().toLowerCase();
   const sessionRole: UserRole = user.role === "cashier" ? "cashier" : "owner";
@@ -458,8 +480,8 @@ export function DataProvider({
   );
 
   const initialSnapshot = useMemo(
-    () => createInitialSnapshot(identity, demo),
-    [identity, demo],
+    () => createInitialSnapshot(identity, demo, seededFreeSample),
+    [identity, demo, seededFreeSample],
   );
 
   const [state, dispatch] = useReducer(reducer, {
@@ -497,7 +519,17 @@ export function DataProvider({
       }
 
       if (stored) {
-        const nextStored = stored.demo
+        const nextStored = seededFreeSample
+          ? {
+              ...stored,
+              demo: false,
+              settings: {
+                ...stored.settings,
+                name: identity.business || stored.settings.name,
+                owner: identity.name || stored.settings.owner,
+              },
+            }
+          : stored.demo
           ? stored
           : {
               ...stored,
@@ -506,11 +538,15 @@ export function DataProvider({
                 stored.movements,
               ),
             };
-        dispatch({ type: "hydrate", snapshot: nextStored, dirty: false });
+        dispatch({
+          type: "hydrate",
+          snapshot: nextStored,
+          dirty: seededFreeSample && stored.demo,
+        });
         return;
       }
 
-      if (!demo) {
+      if (!demo && !seededFreeSample) {
         const seed = loadOnboardingSeed(storeKey);
         if (seed) {
           dispatch({
@@ -522,13 +558,17 @@ export function DataProvider({
         }
       }
 
-      dispatch({ type: "hydrate", snapshot: initialSnapshot, dirty: false });
+      dispatch({
+        type: "hydrate",
+        snapshot: initialSnapshot,
+        dirty: seededFreeSample,
+      });
     })();
 
     return () => {
       active = false;
     };
-  }, [demo, storeKey, initialSnapshot]);
+  }, [demo, seededFreeSample, storeKey, initialSnapshot, identity]);
 
   useEffect(() => {
     if (!state.hydrated || !state.dirty) return;
@@ -551,6 +591,104 @@ export function DataProvider({
     [state.snapshot],
   );
 
+  const openStore = useCallback(
+    (input?: {
+      openingNote?: string;
+      flaggedIngredientIds?: string[];
+      ingredientNotes?: Record<string, string>;
+    }): ActionResult<StoreSession> => {
+      if (sessionRole !== "owner" && !permissions.posCheckout) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin membuka toko.",
+        };
+      }
+      const current = snapshotRef.current;
+      const res = createOpenStoreSession({
+        snapshot: current,
+        actorEmail,
+        actorName: user.name || actorEmail,
+        openingNote: input?.openingNote,
+        flaggedIngredientIds: input?.flaggedIngredientIds,
+        ingredientNotes: input?.ingredientNotes,
+      });
+      if (!res.ok) return res;
+
+      const activity = createAccountActivity(
+        actorEmail,
+        "store_opened",
+        res.session.id,
+        res.session.openedAt,
+        `Buka toko (Shift ${res.session.shiftNumber})`,
+      );
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          storeSessions: [res.session, ...(prev.storeSessions ?? [])],
+          activityLog: [activity, ...(prev.activityLog ?? [])].slice(0, 400),
+        }),
+      });
+      supabaseSyncAdapter.enqueue({
+        id: res.session.id,
+        userKey: storeKey,
+        kind: "store_opened",
+        occurredAt: res.session.openedAt,
+        payload: res.session,
+      });
+      return { ok: true, data: res.session };
+    },
+    [sessionRole, permissions.posCheckout, actorEmail, user.name, storeKey],
+  );
+
+  const closeStore = useCallback(
+    (input?: { closingNote?: string }): ActionResult<StoreSession> => {
+      if (sessionRole !== "owner" && !permissions.posCheckout) {
+        return {
+          ok: false,
+          error: "Akun ini tidak memiliki izin menutup toko.",
+        };
+      }
+      const current = snapshotRef.current;
+      const res = createClosedStoreSession({
+        snapshot: current,
+        actorEmail,
+        actorName: user.name || actorEmail,
+        closingNote: input?.closingNote,
+      });
+      if (!res.ok) return res;
+
+      const activity = createAccountActivity(
+        actorEmail,
+        "store_closed",
+        res.session.id,
+        res.session.closedAt ?? new Date().toISOString(),
+        `Tutup toko (Shift ${res.session.shiftNumber}) · ${res.session.summary?.saleCount ?? 0} transaksi`,
+      );
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          storeSessions: (prev.storeSessions ?? []).map((s) =>
+            s.id === res.session.id ? res.session : s,
+          ),
+          activityLog: [activity, ...(prev.activityLog ?? [])].slice(0, 400),
+        }),
+      });
+      supabaseSyncAdapter.enqueue({
+        id: `${res.session.id}-close`,
+        userKey: storeKey,
+        kind: "store_closed",
+        occurredAt: res.session.closedAt ?? new Date().toISOString(),
+        payload: res.session,
+      });
+      return { ok: true, data: res.session };
+    },
+    [sessionRole, permissions.posCheckout, actorEmail, user.name, storeKey],
+  );
+
   const recordSale = useCallback(
     (input: SaleInput, options?: { offline?: boolean }): SaleResult => {
       if (sessionRole !== "owner" && !permissions.posCheckout) {
@@ -560,6 +698,13 @@ export function DataProvider({
         };
       }
       const current = snapshotRef.current;
+      const activeSession = getActiveStoreSession(current.storeSessions);
+      if (!activeSession) {
+        return {
+          ok: false,
+          error: "Toko masih tutup. Buka toko dan konfirmasi stok dulu sebelum mencatat transaksi.",
+        };
+      }
       const cart = input.items.filter((item) => item.qty > 0);
       if (cart.length === 0) {
         return { ok: false, error: "Pesanan masih kosong." };
@@ -638,6 +783,7 @@ export function DataProvider({
         status: "completed",
         negativeStockTriggered: deduction.negativeStockTriggered,
         idempotencyKey,
+        sessionId: activeSession.id,
       };
 
       const activity = createAccountActivity(
@@ -1592,6 +1738,55 @@ export function DataProvider({
     return ingredient;
   }, [sessionRole]);
 
+  const deleteIngredient = useCallback(
+    (id: string): ActionResult<{ id: string; name: string }> => {
+      if (sessionRole !== "owner") {
+        return {
+          ok: false,
+          error: "Hanya Pemilik yang dapat menghapus bahan baku.",
+        };
+      }
+      const current = snapshotRef.current;
+      const target = current.ingredients.find((ing) => ing.id === id);
+      if (!target) {
+        return { ok: false, error: "Bahan tidak ditemukan." };
+      }
+
+      const usedByMenus = current.menus
+        .filter((menu) =>
+          (current.recipes[menu.id]?.lines ?? []).some(
+            (line) => line.ingredientId === id,
+          ),
+        )
+        .map((menu) => menu.name);
+      if (usedByMenus.length > 0) {
+        const preview = usedByMenus.slice(0, 2).join(", ");
+        const extra = usedByMenus.length > 2 ? ", dll." : "";
+        return {
+          ok: false,
+          error: `Bahan "${target.name}" masih dipakai di resep ${preview}${extra}. Hapus dari resep dulu sebelum menghapus bahan.`,
+        };
+      }
+
+      if (target.currentStock !== 0 || target.inventoryValue !== 0) {
+        return {
+          ok: false,
+          error: `Stok "${target.name}" masih ${target.currentStock.toLocaleString("id-ID")} ${target.usageUnit}. Nolkan stok lewat Opname atau catat bahan rusak dulu agar pembukuan tetap seimbang.`,
+        };
+      }
+
+      dispatch({
+        type: "updateSnapshot",
+        updater: (prev) => ({
+          ...prev,
+          ingredients: prev.ingredients.filter((ing) => ing.id !== id),
+        }),
+      });
+      return { ok: true, data: { id: target.id, name: target.name } };
+    },
+    [sessionRole],
+  );
+
   const updateStockPrice = useCallback(
     (id: string, price: number) => {
       if (sessionRole !== "owner") return;
@@ -1736,6 +1931,8 @@ export function DataProvider({
       journals: state.snapshot.journals,
       customAccounts: state.snapshot.customAccounts ?? [],
       verifications: state.snapshot.verifications,
+      storeSessions: state.snapshot.storeSessions ?? [],
+      activeStoreSession: getActiveStoreSession(state.snapshot.storeSessions),
       settings: effectiveSettings,
       businessContext: state.snapshot.businessContext ?? null,
       role: sessionRole,
@@ -1745,6 +1942,8 @@ export function DataProvider({
       lastSyncedAt: state.snapshot.lastSyncedAt,
       hydrated: state.hydrated,
       demo,
+      openStore,
+      closeStore,
       recordSale,
       voidSale,
       recordPurchase,
@@ -1763,6 +1962,7 @@ export function DataProvider({
       duplicateMenu,
       updateRecipe,
       addIngredient,
+      deleteIngredient,
       updateStockPrice,
       updateSettings,
       updateBusinessContext,
@@ -1780,6 +1980,8 @@ export function DataProvider({
       forecast14,
       state.hydrated,
       demo,
+      openStore,
+      closeStore,
       recordSale,
       voidSale,
       recordPurchase,
@@ -1798,6 +2000,7 @@ export function DataProvider({
       duplicateMenu,
       updateRecipe,
       addIngredient,
+      deleteIngredient,
       updateStockPrice,
       updateSettings,
       updateBusinessContext,

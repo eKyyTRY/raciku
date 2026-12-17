@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   History,
+  Lock,
   Minus,
   Plus,
   Printer,
@@ -17,10 +18,17 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
+  Store,
   Trash,
   WifiOff,
   X,
 } from "lucide-react";
+import {
+  CloseStoreModal,
+  OpenStoreModal,
+  SessionSummaryModal,
+} from "@/components/store-session-modals";
+import { nextShiftNumberForDate } from "@/lib/store-sessions";
 import { marginPercent } from "@/lib/calc";
 import { calculateRecipeYieldUsage } from "@/lib/engines";
 import { useData } from "@/lib/store";
@@ -28,11 +36,17 @@ import { printSaleReceipt } from "@/lib/receipt";
 import { MenuImage } from "@/components/menu-image";
 import {
   cn,
+  jakartaDateKey,
   jakartaDateLabel,
   jakartaTimeLabel,
   rupiah,
 } from "@/lib/utils";
-import type { MenuItem, PaymentMethod, SaleRecord } from "@/types/racik";
+import type {
+  MenuItem,
+  PaymentMethod,
+  SaleRecord,
+  StoreSession,
+} from "@/types/racik";
 
 type CartItem = { menuId: string; qty: number; note: string };
 
@@ -106,14 +120,37 @@ export default function KasirPage() {
     ingredients,
     recipes,
     sales,
+    stockMovements,
     settings,
     role,
     permissions,
+    storeSessions,
+    activeStoreSession,
+    openStore,
+    closeStore,
     recordSale,
     voidSale,
     offlineQueue,
     syncQueue,
   } = useData();
+
+  const [openStoreModalOpen, setOpenStoreModalOpen] = useState(false);
+  const [closeStoreModalOpen, setCloseStoreModalOpen] = useState(false);
+  const [summarySession, setSummarySession] = useState<StoreSession | null>(null);
+  const canOperateShift = role === "owner" || permissions.posCheckout;
+  const activeSessionSaleCount = useMemo(() => {
+    if (!activeStoreSession) return 0;
+    return sales.filter(
+      (s) =>
+        s.sessionId === activeStoreSession.id &&
+        s.status !== "voided" &&
+        !s.voidedAt,
+    ).length;
+  }, [sales, activeStoreSession]);
+  const nextShiftNum = useMemo(
+    () => nextShiftNumberForDate(storeSessions, jakartaDateKey(new Date())),
+    [storeSessions],
+  );
 
   const confirm = useConfirm();
   const [query, setQuery] = useState("");
@@ -406,7 +443,7 @@ export default function KasirPage() {
   }
 
   function handlePrintReceipt(sale: SaleRecord) {
-    if (!printSaleReceipt(sale, settings.name)) {
+    if (!printSaleReceipt(sale, settings)) {
       setError("Jendela cetak diblokir browser. Izinkan pop-up untuk mencetak struk.");
     }
   }
@@ -419,15 +456,11 @@ export default function KasirPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
-            {settings.openHours}–{settings.closeHours} · Akun:{" "}
-            {role === "owner" ? "Admin / Pemilik" : "Kasir"}
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Kasir
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Checkout tetap jalan meski stok di sistem minus; bahan otomatis ditandai untuk verifikasi.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            Transaksi tetap berjalan meski stok tercatat habis; selisihnya otomatis ditandai untuk dicek nanti.
           </p>
         </div>
 
@@ -451,11 +484,93 @@ export default function KasirPage() {
         </div>
       </div>
 
+      {/* Store Open/Close Status Bar */}
+      {activeStoreSession ? (
+        <section
+          data-store-session-bar
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-700 text-white">
+              <Store size={16} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[13px] font-bold text-emerald-950">
+                Toko Buka · Shift {activeStoreSession.shiftNumber}
+              </p>
+              <p className="text-[12px] text-emerald-900/80">
+                Dibuka {jakartaTimeLabel(activeStoreSession.openedAt)} oleh{" "}
+                {activeStoreSession.openedByName} ·{" "}
+                <span className="tabular font-semibold">
+                  {activeSessionSaleCount} transaksi
+                </span>{" "}
+                di sesi ini
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/laporan#riwayat-sesi"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-emerald-300 bg-white px-3.5 text-[12px] font-semibold text-emerald-900 transition hover:bg-emerald-50"
+            >
+              Riwayat Sesi
+            </Link>
+            {canOperateShift ? (
+              <button
+                type="button"
+                onClick={() => setCloseStoreModalOpen(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
+              >
+                <Lock size={13} aria-hidden="true" />
+                Tutup Toko
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : (
+        <section
+          data-store-session-bar
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-800 text-white">
+              <Lock size={17} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[13.5px] font-extrabold text-amber-950">
+                Toko sedang tutup
+              </p>
+              <p className="text-[12px] text-amber-900/85">
+                Buka toko dan konfirmasi stok awal dulu agar kasir siap menerima transaksi.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/laporan#riwayat-sesi"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-amber-300 bg-white px-4 text-[12px] font-semibold text-amber-950 transition hover:bg-amber-100/70"
+            >
+              Riwayat Sesi
+            </Link>
+            {canOperateShift ? (
+              <button
+                type="button"
+                onClick={() => setOpenStoreModalOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-5 text-[12.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+              >
+                <Store size={15} aria-hidden="true" />
+                Buka Toko
+              </button>
+            ) : null}
+          </div>
+        </section>
+      )}
+
       {!online || offlineQueue.length > 0 ? (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] font-semibold text-amber-800">
           <WifiOff size={14} />
           {!online
-            ? "Mode offline — transaksi disimpan di antrean perangkat ini."
+            ? "Mode offline. Transaksi disimpan di antrean perangkat ini."
             : `${offlineQueue.length} transaksi menunggu sinkronisasi…`}
           {online && offlineQueue.length > 0 ? (
             <button
@@ -764,8 +879,8 @@ export default function KasirPage() {
 
               <div className="mt-4 space-y-3">
                 <label className="block">
-                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
-                    Channel
+                  <span className="text-[12.5px] font-semibold text-ink">
+                    Saluran jualan
                   </span>
                   <div className="relative mt-1">
                     <select
@@ -790,7 +905,7 @@ export default function KasirPage() {
                 </label>
 
                 <div>
-                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                  <span className="text-[12.5px] font-semibold text-ink">
                     Metode bayar
                   </span>
                   <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -817,11 +932,11 @@ export default function KasirPage() {
 
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
-                      Komisi Channel / MDR (%)
+                    <span className="text-[12.5px] font-semibold text-ink">
+                      Potongan aplikasi / MDR (%)
                     </span>
                     <span className="text-[12px] text-muted">
-                      Opsional (default {suggestedMdrPct}%)
+                      Opsional (bawaan {suggestedMdrPct}%)
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -854,7 +969,7 @@ export default function KasirPage() {
                 </div>
 
                 <div>
-                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                  <span className="text-[12.5px] font-semibold text-ink">
                     Diskon
                   </span>
                   <div className="mt-1 flex gap-1.5">
@@ -914,21 +1029,88 @@ export default function KasirPage() {
                 ) : null}
               </div>
 
-              <button
-                type="button"
-                onClick={checkout}
-                disabled={cart.length === 0}
-                className="mt-4 h-12 w-full rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Bayar {total > 0 ? rupiah(total) : ""}
-              </button>
+              {activeStoreSession ? (
+                <button
+                  type="button"
+                  onClick={checkout}
+                  disabled={cart.length === 0}
+                  className="mt-4 h-12 w-full rounded-full bg-brand-deep text-[12.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Bayar {total > 0 ? rupiah(total) : ""}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => canOperateShift && setOpenStoreModalOpen(true)}
+                  disabled={!canOperateShift}
+                  className="mt-4 inline-flex h-12 w-full items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 text-[12.5px] font-bold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Lock size={14} aria-hidden="true" />
+                  Buka toko dulu untuk membayar
+                </button>
+              )}
               <p className="mt-2 text-center text-[12px] text-muted">
-                Pemotongan stok menggunakan Moving Weighted Average &amp; yield resep.
+                Stok bahan otomatis berkurang sesuai takaran resep.
               </p>
             </>
           )}
         </aside>
       </div>
+
+      {/* Open Store Modal (Quick Stock Confirmation) */}
+      {openStoreModalOpen ? (
+        <OpenStoreModal
+          ingredients={ingredients}
+          nextShiftNumber={nextShiftNum}
+          onClose={() => setOpenStoreModalOpen(false)}
+          onConfirm={({ openingNote, flaggedIngredientIds }) => {
+            const res = openStore({ openingNote, flaggedIngredientIds });
+            if (!res.ok) {
+              setError(res.error);
+              return;
+            }
+            setOpenStoreModalOpen(false);
+            setError("");
+            setNotice(
+              `Toko dibuka (Shift ${res.data.shiftNumber}). Stok awal tersimpan di catatan sesi.`,
+            );
+          }}
+        />
+      ) : null}
+
+      {/* Close Store Confirmation Modal */}
+      {closeStoreModalOpen && activeStoreSession ? (
+        <CloseStoreModal
+          session={activeStoreSession}
+          sales={sales}
+          ingredients={ingredients}
+          movements={stockMovements}
+          onClose={() => setCloseStoreModalOpen(false)}
+          onConfirm={(closingNote) => {
+            const res = closeStore({ closingNote });
+            if (!res.ok) {
+              setError(res.error);
+              return;
+            }
+            setCloseStoreModalOpen(false);
+            setSummarySession(res.data);
+            setError("");
+            setNotice(`Toko ditutup (Shift ${res.data.shiftNumber}). Ringkasan sesi tersimpan.`);
+          }}
+        />
+      ) : null}
+
+      {/* Session Summary Modal (shown right after closing) */}
+      {summarySession ? (
+        <SessionSummaryModal
+          session={summarySession}
+          sales={sales}
+          ingredients={ingredients}
+          movements={stockMovements}
+          isOwner={role === "owner"}
+          onClose={() => setSummarySession(null)}
+        />
+      ) : null}
 
       {/* Transaksi Terbaru Drawer */}
       {recentOpen ? (

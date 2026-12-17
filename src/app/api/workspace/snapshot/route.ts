@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { migrateToStoreSnapshot } from "@/lib/repository";
 import {
   getAccountByEmail,
+  isDemoSessionUser,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
 import { MAX_CHAT_BODY_BYTES } from "@/lib/security/ai-guard";
@@ -59,6 +60,19 @@ async function authenticateRequest(request: Request): Promise<
           "AUTH_REQUIRED",
         ),
         { status: 401, headers: securityJsonHeaders() },
+      ),
+    };
+  }
+
+  if (isDemoSessionUser(sessionCheck.user)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        safeErrorPayload(
+          "Sinkronisasi data server hanya tersedia untuk akun terdaftar. Masuk atau daftar terlebih dahulu.",
+          "DEMO_RESTRICTED",
+        ),
+        { status: 403, headers: securityJsonHeaders() },
       ),
     };
   }
@@ -129,6 +143,9 @@ function enforceCashierWriteScope(
     sales: permissions.posCheckout || permissions.posVoidRecent
       ? incoming.sales
       : existing.sales,
+    storeSessions: permissions.posCheckout
+      ? incoming.storeSessions ?? existing.storeSessions
+      : existing.storeSessions,
     ingredients:
       permissions.posCheckout ||
       permissions.posVoidRecent ||

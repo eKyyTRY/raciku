@@ -54,7 +54,7 @@ export function DashboardKpis({
   period,
 }: {
   snapshot: StoreSnapshot;
-  period: "7d" | "30d";
+  period: "today" | "7d" | "30d";
 }) {
   const {
     curInc,
@@ -68,7 +68,7 @@ export function DashboardKpis({
     activeMenus,
   } = useMemo(() => {
     const anchorDate = resolveSnapshotAnchorDate(snapshot);
-    const daysBack = period === "7d" ? 6 : 29;
+    const daysBack = period === "today" ? 0 : period === "7d" ? 6 : 29;
     const curStart = addJakartaDays(anchorDate, -daysBack);
     const prevEnd = addJakartaDays(curStart, -1);
     const prevStart = addJakartaDays(prevEnd, -daysBack);
@@ -101,13 +101,18 @@ export function DashboardKpis({
     };
   }, [snapshot, period]);
 
-  const periodTag = period === "7d" ? "vs 7 hari lalu" : "30 hari terakhir";
+  const periodTag =
+    period === "today"
+      ? "vs kemarin"
+      : period === "7d"
+        ? "vs 7 hari lalu"
+        : "30 hari terakhir";
 
   const kpis: KpiItem[] = [
     {
       label: "Pendapatan",
       value: compactRupiah(curInc.revenueNet),
-      note: hasPrevData ? periodTag : `${curTxCount} transaksi non-void`,
+      note: hasPrevData ? periodTag : `${curTxCount} transaksi`,
       delta: hasPrevData
         ? percentDelta(curInc.revenueNet, prevInc.revenueNet)
         : null,
@@ -147,7 +152,7 @@ export function DashboardKpis({
       icon: Coffee,
     },
     {
-      label: "Food cost aktual",
+      label: "Biaya bahan",
       value: `${curInc.foodCostPct.toFixed(1).replace(".", ",")}%`,
       note:
         openVerifications > 0
@@ -345,7 +350,7 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
         </span>
         <div>
           <p className="text-[12px] font-bold text-white">
-            Ringkasan Konsultan AI
+            Ringkasan Konsultan
           </p>
           <p className="text-[12px] text-white/70">{periodLabel}</p>
         </div>
@@ -362,17 +367,17 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
           <p className="mt-2 text-[12px] leading-relaxed text-white/80">
             {forecast14.cashCrunchWarning.hasRisk &&
               forecast14.cashCrunchWarning.firstCrunchDate
-              ? `Opsi kas 14 hari: anggaran restock aman maksimal ${rupiah(forecast14.safeRestockBudget)} agar kas di atas buffer ${rupiah(forecast14.safetyBuffer)} pada ${jakartaDateLabel(forecast14.cashCrunchWarning.firstCrunchDate)}.`
+              ? `Catatan kas 14 hari: anggaran belanja bahan aman maksimal ${rupiah(forecast14.safeRestockBudget)} agar kas tetap di atas cadangan ${rupiah(forecast14.safetyBuffer)} pada ${jakartaDateLabel(forecast14.cashCrunchWarning.firstCrunchDate)}.`
               : lowest && lowest.margin < snapshot.settings.minMargin
-                ? `Opsi harga: ${lowest.menu.name} bermargin ${lowest.margin.toFixed(1).replace(".", ",")}% (di bawah ${snapshot.settings.minMargin}%). Simulasikan kenaikan bertahap atau bundling di Smart Pricing.`
-                : `Proyeksi kas 14 hari aman (saldo minimum ${compactRupiah(forecast14.minProjectedCash)}). Batas aman penarikan Prive saat ini ${rupiah(forecast14.safePriveLimit)}.`}
+                ? `Catatan harga: ${lowest.menu.name} marginnya ${lowest.margin.toFixed(1).replace(".", ",")}% (di bawah ${snapshot.settings.minMargin}%). Coba simulasi penyesuaian harga atau paket hemat di Smart Pricing.`
+                : `Perkiraan kas 14 hari aman (saldo terendah ${compactRupiah(forecast14.minProjectedCash)}). Batas aman tarik dana pemilik saat ini ${rupiah(forecast14.safePriveLimit)}.`}
           </p>
         </>
       ) : (
         <p className="mt-4 text-[12px] leading-relaxed text-white/85">
           {snapshot.menus.length === 0
-            ? "Belum ada menu. Tambahkan satu menu dan isi resepnya — perhitungan HPP dan analisis konsultan aktif setelah data tersedia."
-            : "Menu dan resep sudah siap. Catat transaksi pertama di kasir agar kontribusi laba dan prediksi arus kas bisa dihitung."}
+            ? "Belum ada menu. Tambahkan satu menu beserta resepnya agar modal dan ringkasan konsultan mulai tampil."
+            : "Menu dan resep sudah siap. Catat transaksi pertama di kasir agar untung dan perkiraan kas mulai dihitung."}
         </p>
       )}
 
@@ -381,7 +386,7 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
           href="/ai"
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 text-[12px] font-bold text-brand-deep transition hover:bg-brand-tint active:scale-[0.98]"
         >
-          Tanya AI Konsultan
+          Tanya Konsultan
           <ArrowUpRight size={13} />
         </Link>
         <Link
@@ -393,7 +398,7 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
       </div>
 
       <p className="mt-3 text-[12px] text-white/65">
-        Dihitung deterministik dari transaksi kasir, buku besar SAK EMKM &amp; prediksi kas 14 hari.
+        Dihitung langsung dari catatan kasir, keuangan, dan perkiraan kas 14 hari.
       </p>
     </section>
   );

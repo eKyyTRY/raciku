@@ -19,6 +19,7 @@ function assertServerContext(): void {
 export function isHostedProduction(): boolean {
   assertServerContext();
   return (
+    process.env.NODE_ENV === "production" ||
     process.env.RACIK_REQUIRE_PROD_SECRETS === "true" ||
     process.env.VERCEL === "1" ||
     Boolean(process.env.RAILWAY_ENVIRONMENT?.trim()) ||
@@ -35,7 +36,7 @@ export function getGeminiApiKey(): string | undefined {
 
 export function getSupabaseConfig(): {
   url: string;
-  serviceRoleKey: string;
+  serverKey: string;
 } | null {
   assertServerContext();
   const url = (
@@ -43,9 +44,12 @@ export function getSupabaseConfig(): {
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
     ""
   ).replace(/\/+$/, "");
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
-  if (!url || !serviceRoleKey) return null;
-  return { url, serviceRoleKey };
+  const serverKey =
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
+  if (!url || !serverKey) return null;
+  return { url, serverKey };
 }
 
 export function getUpstashRedisConfig(): {
@@ -62,27 +66,78 @@ export function getUpstashRedisConfig(): {
   return { url, token };
 }
 
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  from: string;
+}
+
+export function getSmtpConfig(): SmtpConfig | null {
+  assertServerContext();
+  const host = process.env.SMTP_HOST?.trim() ?? "";
+  const port = Number(process.env.SMTP_PORT ?? 587);
+  const user = process.env.SMTP_USER?.trim() ?? "";
+  const configuredPassword = process.env.SMTP_PASSWORD?.trim() ?? "";
+  const password =
+    host.toLowerCase() === "smtp.gmail.com"
+      ? configuredPassword.replace(/\s+/g, "")
+      : configuredPassword;
+  const from = process.env.SMTP_FROM?.trim() ?? "";
+  if (
+    !host ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65_535 ||
+    !user ||
+    !password ||
+    !from
+  ) {
+    return null;
+  }
+  return {
+    host,
+    port,
+    secure: process.env.SMTP_SECURE?.trim().toLowerCase() === "true" || port === 465,
+    user,
+    password,
+    from,
+  };
+}
+
+export function isTurnstileConfigured(): boolean {
+  assertServerContext();
+  return Boolean(
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() &&
+      process.env.TURNSTILE_SECRET_KEY?.trim(),
+  );
+}
+
 export function getSessionSecret(): string {
   assertServerContext();
-  const explicit =
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    "";
+  const sessionSecret = process.env.SESSION_SECRET?.trim() ?? "";
 
   if (isHostedProduction()) {
-    if (!explicit) {
+    if (!sessionSecret) {
       throw new Error(
         "SESSION_SECRET wajib diset pada deployment produksi (minimal 32 karakter acak).",
       );
     }
-    if (explicit.length < MIN_PROD_SESSION_SECRET_LEN) {
+    if (sessionSecret.length < MIN_PROD_SESSION_SECRET_LEN) {
       throw new Error(
         `SESSION_SECRET terlalu pendek untuk produksi (minimal ${MIN_PROD_SESSION_SECRET_LEN} karakter).`,
       );
     }
-    return explicit;
+    return sessionSecret;
   }
 
+  const explicit =
+    sessionSecret ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
   if (explicit.length >= MIN_DEV_SESSION_SECRET_LEN) {
     return explicit;
   }
@@ -107,6 +162,9 @@ export function assertNoPublicSecrets(): string[] {
       "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY terdeteksi di environment publik.",
     );
   }
+  if (process.env.NEXT_PUBLIC_SUPABASE_SECRET_KEY?.trim()) {
+    warnings.push("NEXT_PUBLIC_SUPABASE_SECRET_KEY terdeteksi di environment publik.");
+  }
   return warnings;
 }
 
@@ -115,6 +173,8 @@ export interface ProductionReadinessStatus {
   strictProduction: boolean;
   sessionSecretConfigured: boolean;
   supabaseConfigured: boolean;
+  smtpConfigured: boolean;
+  turnstileConfigured: boolean;
   redisConfigured: boolean;
   geminiConfigured: boolean;
   publicSecretWarnings: string[];
@@ -129,26 +189,32 @@ export interface ProductionReadinessStatus {
 export function getProductionReadinessStatus(): ProductionReadinessStatus {
   assertServerContext();
   const strictProduction = isHostedProduction();
-  const explicitSecret =
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    "";
   const sessionSecretConfigured =
-    explicitSecret.length >= MIN_PROD_SESSION_SECRET_LEN;
+    (process.env.SESSION_SECRET?.trim().length ?? 0) >=
+    MIN_PROD_SESSION_SECRET_LEN;
   const supabaseConfigured = getSupabaseConfig() !== null;
+  const smtpConfigured = getSmtpConfig() !== null;
+  const turnstileConfigured = isTurnstileConfigured();
   const redisConfigured = getUpstashRedisConfig() !== null;
   const geminiConfigured = getGeminiApiKey() !== undefined;
   const publicSecretWarnings = assertNoPublicSecrets();
 
   const ready =
     publicSecretWarnings.length === 0 &&
-    (!strictProduction || sessionSecretConfigured);
+    (!strictProduction ||
+      (sessionSecretConfigured &&
+        supabaseConfigured &&
+        smtpConfigured &&
+        turnstileConfigured &&
+        redisConfigured));
 
   return {
     ready,
     strictProduction,
     sessionSecretConfigured,
     supabaseConfigured,
+    smtpConfigured,
+    turnstileConfigured,
     redisConfigured,
     geminiConfigured,
     publicSecretWarnings,

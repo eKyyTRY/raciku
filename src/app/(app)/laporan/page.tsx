@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreSessionLog } from "@/components/store-session-log";
 import { SegmentedControl, periodOptions } from "@/components/segmented-control";
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -41,7 +42,7 @@ import {
   rupiah,
 } from "@/lib/utils";
 
-type PeriodRange = "7d" | "30d" | "all";
+type PeriodRange = "today" | "7d" | "30d" | "all";
 
 const DAY_NAMES = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const CHANNEL_COLORS = ["#ea580c", "#f97316", "#f59e0b", "#9a3412", "#fdba74"];
@@ -75,7 +76,15 @@ function menuEngineeringLabel(
 }
 
 export default function LaporanPage() {
-  const { snapshot, menus, settings } = useData();
+  const {
+    snapshot,
+    menus,
+    ingredients,
+    stockMovements,
+    storeSessions,
+    settings,
+    role,
+  } = useData();
   const [range, setRange] = useState<PeriodRange>("30d");
 
   const anchorDate = useMemo(
@@ -92,6 +101,14 @@ export default function LaporanPage() {
   );
 
   const { startDate, endDate, periodLabel, periodDays } = useMemo(() => {
+    if (range === "today") {
+      return {
+        startDate: anchorDate,
+        endDate: anchorDate,
+        periodLabel: `Hari ini (${jakartaDateLabel(anchorDate)})`,
+        periodDays: 1,
+      };
+    }
     if (range === "7d") {
       const start = addJakartaDays(anchorDate, -6);
       return {
@@ -355,15 +372,11 @@ export default function LaporanPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {periodLabel} · {settings.name}
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Laporan Penjualan
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Tren aktual, profitabilitas channel setelah MDR, jam ramai, dan
-            matriks menu dari transaksi non-void.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            {periodLabel} · Tren penjualan, untung per saluran jualan, jam ramai, dan performa menu.
           </p>
         </div>
 
@@ -833,6 +846,15 @@ export default function LaporanPage() {
           </table>
         </div>
       </section>
+
+      <StoreSessionLog
+        sessions={storeSessions}
+        sales={snapshot.sales}
+        ingredients={ingredients}
+        movements={stockMovements}
+        anchorDate={anchorDate}
+        isOwner={role === "owner"}
+      />
     </>
   );
 }

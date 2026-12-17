@@ -1,6 +1,7 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomInt, randomBytes } from "node:crypto";
+import nodemailer from "nodemailer";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -14,16 +15,22 @@ import {
   persistAccountToSupabase,
   registerOwnerAccount,
   resetPasswordWithToken,
+  setEmailVerificationCode,
+  verifyAccountEmail,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
-import { checkAuthRateLimitDistributed } from "@/lib/security/rate-limit";
+import { checkAuthRateLimitDistributed, claimAuthCooldownDistributed } from "@/lib/security/rate-limit";
 import {
   DEFAULT_CASHIER_PERMISSIONS,
   defaultLandingRoute,
   OWNER_PERMISSIONS,
 } from "@/lib/security/rbac";
 import { cleanSingleLineText } from "@/lib/security/sanitize";
-import { getSupabaseConfig } from "@/lib/security/server-env";
+import { getSmtpConfig, getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
+import {
+  turnstileErrorMessage,
+  verifyTurnstileToken,
+} from "@/lib/security/turnstile";
 import {
   SESSION_COOKIE,
   encodeSession,
@@ -40,7 +47,41 @@ export type PasswordChangeResult =
 export type PasswordRecoveryResult = {
   ok: boolean;
   message: string;
+  retryAfterSec?: number;
 };
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+}
+
+function emailFrame(title: string, greeting: string, content: string, buttonLabel: string, buttonUrl: string): string {
+  const safeTitle = escapeHtml(title);
+  const safeGreeting = greeting ? `Halo ${escapeHtml(greeting)},` : "Halo,";
+  const safeUrl = escapeHtml(buttonUrl);
+  let logo = "";
+  try {
+    const appUrl = process.env.RACIK_PUBLIC_URL?.trim();
+    if (!appUrl) throw new Error("Public URL is not configured");
+    const logoUrl = new URL("/racik-mark-brand.png", appUrl);
+    if (logoUrl.protocol === "https:") {
+      logo = `<img src="${escapeHtml(logoUrl.toString())}" width="48" height="48" alt="" style="display:block;margin:0 auto 8px">`;
+    }
+  } catch {
+    // Keep the wordmark when public URL is not available.
+  }
+  return `<!doctype html><html><body style="margin:0;background:#f5f1ee;font-family:Arial,Helvetica,sans-serif;color:#29221e"><div style="padding:32px 12px"><div style="max-width:560px;margin:auto;background:#fff;border:1px solid #eadfd8;border-radius:16px;overflow:hidden"><div style="padding:24px;text-align:center;border-bottom:1px solid #f1e8e2">${logo}<div style="font-size:24px;font-weight:700;color:#ea580c">Raciku</div></div><div style="padding:32px 28px;text-align:center"><h1 style="font-size:22px;margin:0 0 12px">${safeTitle}</h1><p style="font-size:15px;line-height:1.6;margin:0 0 22px">${safeGreeting}</p>${content}<p style="margin:26px 0"><a href="${safeUrl}" style="display:inline-block;padding:13px 24px;border-radius:8px;background:#ea580c;color:#fff;text-decoration:none;font-weight:700">${escapeHtml(buttonLabel)}</a></p><p style="font-size:13px;line-height:1.6;color:#776a62">Jika Anda tidak meminta ini, abaikan email ini.</p></div><div style="padding:18px;text-align:center;background:#fdfaf8;color:#887a72;font-size:12px">RACIKU · WORKSPACE USAHA</div></div></div></body></html>`;
+}
+
+async function sendAuthEmail(to: string, subject: string, html: string, text: string): Promise<void> {
+  const smtp = getSmtpConfig();
+  if (!smtp) throw new Error("SMTP is not configured");
+  const transporter = nodemailer.createTransport({ host: smtp.host, port: smtp.port, secure: smtp.secure, requireTLS: !smtp.secure, auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000 });
+  await transporter.sendMail({ from: smtp.from, to, subject, html, text });
+}
+
+function emailRateKey(email: string): string {
+  return createHash("sha256").update(email).digest("hex");
+}
 
 async function resolveClientIp(): Promise<string> {
   try {
@@ -86,6 +127,9 @@ export async function loginAction(
     };
   }
 
+  const captcha = await verifyTurnstileToken(formData.get("turnstileToken"));
+  if (!captcha.ok) return { error: turnstileErrorMessage(captcha.reason) };
+
   await syncAccountStoreWithSupabase();
   const result = authenticateAccount(email, password);
   if (!result.ok) {
@@ -126,6 +170,9 @@ export async function registerAction(
     };
   }
 
+  const captcha = await verifyTurnstileToken(formData.get("turnstileToken"));
+  if (!captcha.ok) return { error: turnstileErrorMessage(captcha.reason) };
+
   if (password !== confirm) {
     return { error: "Konfirmasi kata sandi belum sama." };
   }
@@ -136,12 +183,49 @@ export async function registerAction(
     };
   }
 
+  const smtp = isHostedProduction() ? getSmtpConfig() : null;
+  const publicUrl = process.env.RACIK_PUBLIC_URL?.trim();
+  if (isHostedProduction() && (!smtp || !publicUrl)) {
+    return { error: "Pendaftaran email belum siap. Coba lagi nanti." };
+  }
+
   await syncAccountStoreWithSupabase(true);
-  const reg = registerOwnerAccount({ name, business, email, password });
+  const reg = registerOwnerAccount({
+    name,
+    business,
+    email,
+    password,
+    requireEmailVerification: isHostedProduction(),
+  });
   if (!reg.ok) {
     return { error: reg.error };
   }
-  await persistAccountToSupabase(reg.account.email);
+  const accountSaved = await persistAccountToSupabase(reg.account.email);
+  if (isHostedProduction() && getSupabaseConfig() && !accountSaved) {
+    return { error: "Akun belum tersimpan. Silakan coba daftar kembali." };
+  }
+
+  if (isHostedProduction()) {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    setEmailVerificationCode(email, code, new Date(Date.now() + 10 * 60_000).toISOString());
+    const codeSaved = await persistAccountToSupabase(email);
+    if (getSupabaseConfig() && !codeSaved) {
+      return { error: "Kode verifikasi belum dapat disiapkan. Coba lagi nanti." };
+    }
+    const verifyUrl = new URL("/verifikasi-email", publicUrl!);
+    verifyUrl.hash = new URLSearchParams({ email, code }).toString();
+    const initialCooldown = await claimAuthCooldownDistributed(`verify:${emailRateKey(email)}`, 60_000);
+    const initialDailyQuota = await checkAuthRateLimitDistributed(`verify:day:${emailRateKey(email)}`, 5, 86_400_000);
+    if (initialCooldown.allowed && initialDailyQuota.allowed) {
+      try {
+        await sendAuthEmail(email, "Verifikasi email Raciku", emailFrame("Verifikasi email Anda", name, `<p style="font-size:14px;line-height:1.6">Masukkan kode berikut untuk mengaktifkan akun Raciku:</p><div style="display:inline-block;margin:8px 0 12px;padding:14px 24px;border:1px solid #eadfd8;border-radius:10px;color:#9a3412;font-size:30px;font-weight:700;letter-spacing:8px">${code}</div><p style="font-size:13px;color:#776a62">Kode berlaku selama 10 menit.</p>`, "Buka verifikasi", verifyUrl.toString()), `Kode verifikasi Raciku: ${code}. Kode berlaku 10 menit.`);
+      } catch (error) {
+        const smtpError = error as { code?: unknown; command?: unknown; responseCode?: unknown };
+        console.error("[Racik Auth] Verification email delivery failed", { code: typeof smtpError.code === "string" ? smtpError.code : "unknown", command: typeof smtpError.command === "string" ? smtpError.command : "unknown", responseCode: typeof smtpError.responseCode === "number" ? smtpError.responseCode : undefined });
+      }
+    }
+    redirect(`/verifikasi-email#${new URLSearchParams({ email }).toString()}`);
+  }
 
   const acc = reg.account;
   await startSession({
@@ -153,6 +237,61 @@ export async function registerAction(
     workspaceKey: acc.workspaceKey,
     permissions: acc.permissions,
   });
+  redirect("/onboarding");
+}
+
+export async function resendEmailVerificationAction(emailInput: string, captchaToken: string): Promise<PasswordRecoveryResult> {
+  const email = cleanSingleLineText(emailInput, 120).toLowerCase();
+  const ip = await resolveClientIp();
+  const hashed = emailRateKey(email || "anon");
+  const captcha = await verifyTurnstileToken(captchaToken);
+  if (!captcha.ok) return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+  const cooldown = await claimAuthCooldownDistributed(`verify:${hashed}`, 60_000);
+  const daily = await checkAuthRateLimitDistributed(`verify:day:${hashed}`, 5, 86_400_000);
+  const ipLimit = await checkAuthRateLimitDistributed(`verify:ip:${ip}`, 10, 3_600_000);
+  if (!cooldown.allowed || !daily.allowed || !ipLimit.allowed) {
+    const retryAfterSec = Math.max(cooldown.allowed ? 0 : cooldown.retryAfterSec, daily.allowed ? 0 : daily.retryAfterSec, ipLimit.allowed ? 0 : ipLimit.retryAfterSec);
+    return { ok: false, message: "Tunggu sebelum meminta kode lagi.", retryAfterSec };
+  }
+  await syncAccountStoreWithSupabase(true);
+  const account = getAccountByEmail(email);
+  if (account && !account.emailVerifiedAt) {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    setEmailVerificationCode(email, code, new Date(Date.now() + 10 * 60_000).toISOString());
+    const codeSaved = await persistAccountToSupabase(email);
+    if (getSupabaseConfig() && !codeSaved) {
+      return { ok: false, message: "Kode belum dapat dikirim. Coba lagi sebentar." };
+    }
+    try {
+      const baseUrl = process.env.RACIK_PUBLIC_URL?.trim() || "http://localhost:3000";
+      const verifyUrl = new URL("/verifikasi-email", baseUrl);
+      verifyUrl.hash = new URLSearchParams({ email, code }).toString();
+      await sendAuthEmail(email, "Kode verifikasi Raciku", emailFrame("Kode verifikasi email", account.name, `<p style="font-size:14px">Masukkan kode verifikasi berikut:</p><div style="display:inline-block;padding:14px 24px;border:1px solid #eadfd8;border-radius:10px;color:#9a3412;font-size:30px;font-weight:700;letter-spacing:8px">${code}</div><p style="font-size:13px;color:#776a62">Kode berlaku 10 menit.</p>`, "Buka verifikasi", verifyUrl.toString()), `Kode verifikasi Raciku: ${code}. Kode berlaku 10 menit.`);
+    } catch (error) { console.error("[Racik Auth] Verification email delivery failed", { code: (error as { code?: string }).code ?? "unknown" }); }
+  }
+  return { ok: true, message: "Jika akun tersebut menunggu verifikasi, kode akan dikirim ke emailnya." };
+}
+
+export async function verifyEmailAction(emailInput: string, codeInput: string, captchaToken: string): Promise<PasswordRecoveryResult> {
+  const email = cleanSingleLineText(emailInput, 120).toLowerCase();
+  const code = String(codeInput).replace(/\D/g, "").slice(0, 6);
+  const ip = await resolveClientIp();
+  const hashed = emailRateKey(email || "anon");
+  const captcha = await verifyTurnstileToken(captchaToken);
+  if (!captcha.ok) return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+  const emailLimit = await checkAuthRateLimitDistributed(`verify-attempt:email:${hashed}`, 5, 10 * 60_000);
+  const ipLimit = await checkAuthRateLimitDistributed(`verify-attempt:ip:${ip}`, 20, 10 * 60_000);
+  if (!emailLimit.allowed || !ipLimit.allowed) return { ok: false, message: "Terlalu banyak percobaan. Coba lagi beberapa menit." };
+  await syncAccountStoreWithSupabase(true);
+  const result = verifyAccountEmail(email, code);
+  if (!result.ok) return { ok: false, message: result.error ?? "Kode tidak valid atau sudah kedaluwarsa." };
+  const verifiedSaved = await persistAccountToSupabase(email);
+  if (getSupabaseConfig() && !verifiedSaved) {
+    return { ok: false, message: "Verifikasi belum tersimpan. Coba masukkan kode kembali." };
+  }
+  const acc = getAccountByEmail(email);
+  if (!acc) return { ok: false, message: "Akun tidak ditemukan. Silakan daftar kembali." };
+  await startSession({ name: acc.name, email: acc.email, business: acc.business, plan: acc.plan, role: acc.role, workspaceKey: acc.workspaceKey, permissions: acc.permissions });
   redirect("/onboarding");
 }
 
@@ -200,23 +339,41 @@ export async function changeOwnPasswordAction(input: {
 
 export async function requestPasswordResetAction(
   rawEmail: string,
+  rawCaptchaToken: string,
 ): Promise<PasswordRecoveryResult> {
   const email = cleanSingleLineText(rawEmail, 120).toLowerCase();
   const ip = await resolveClientIp();
+  const hashedEmail = emailRateKey(email || "anon");
   const rlEmail = await checkAuthRateLimitDistributed(
-    `password-reset:email:${email || "anon"}`,
+    `password-reset:email:${hashedEmail}`,
     3,
   );
   const rlIp = await checkAuthRateLimitDistributed(`password-reset:ip:${ip}`, 10);
   if (!rlEmail.allowed || !rlIp.allowed) {
+    const retryAfterSec = Math.max(
+      rlEmail.allowed ? 0 : rlEmail.retryAfterSec,
+      rlIp.allowed ? 0 : rlIp.retryAfterSec,
+    );
     return {
       ok: false,
       message: "Terlalu banyak permintaan. Coba lagi sekitar 1 menit.",
+      retryAfterSec,
     };
   }
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RACIK_EMAIL_FROM?.trim();
+  const captcha = await verifyTurnstileToken(rawCaptchaToken);
+  if (!captcha.ok) {
+    return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+  }
+
+  const cooldown = await claimAuthCooldownDistributed(`password-reset:${hashedEmail}`, 60_000);
+  const daily = await checkAuthRateLimitDistributed(`password-reset:day:${hashedEmail}`, 5, 86_400_000);
+  if (!cooldown.allowed || !daily.allowed) {
+    const retryAfterSec = Math.max(cooldown.allowed ? 0 : cooldown.retryAfterSec, daily.allowed ? 0 : daily.retryAfterSec);
+    return { ok: false, message: "Tunggu sebelum meminta tautan reset lagi.", retryAfterSec };
+  }
+
+  const smtp = getSmtpConfig();
   const appUrl = process.env.RACIK_PUBLIC_URL?.trim();
   let baseUrl: URL;
   try {
@@ -231,7 +388,7 @@ export async function requestPasswordResetAction(
         "Pemulihan sandi belum dikonfigurasi. Hubungi administrator toko.",
     };
   }
-  if (!apiKey || !from) {
+  if (!smtp) {
     return {
       ok: false,
       message:
@@ -255,26 +412,24 @@ export async function requestPasswordResetAction(
       const resetUrl = new URL("/reset-password", baseUrl);
       resetUrl.hash = new URLSearchParams({ email, token }).toString();
       try {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from,
-            to: [email],
-            subject: "Reset kata sandi Raciku",
-            html: `<p>Kami menerima permintaan reset kata sandi akun Raciku Anda.</p><p><a href="${resetUrl.toString()}">Buat kata sandi baru</a></p><p>Tautan berlaku selama 30 menit. Jika Anda tidak meminta reset, abaikan email ini.</p>`,
-            text: `Buat kata sandi baru melalui tautan ini: ${resetUrl.toString()} (berlaku 30 menit). Jika bukan Anda, abaikan email ini.`,
-          }),
-          signal: AbortSignal.timeout(8_000),
+        await sendAuthEmail(email, "Reset kata sandi Raciku", emailFrame("Atur ulang kata sandi", "", "<p style=\"font-size:14px;line-height:1.6\">Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda. Tautan ini berlaku selama 30 menit.</p>", "Buat kata sandi baru", resetUrl.toString()), `Buat kata sandi baru melalui tautan ini: ${resetUrl.toString()} (berlaku 30 menit). Jika bukan Anda, abaikan email ini.`);
+      } catch (error) {
+        const smtpError = error as {
+          code?: unknown;
+          command?: unknown;
+          responseCode?: unknown;
+        };
+        console.error("[Racik Auth] Password-reset email delivery failed", {
+          code: typeof smtpError.code === "string" ? smtpError.code : "unknown",
+          command:
+            typeof smtpError.command === "string"
+              ? smtpError.command
+              : "unknown",
+          responseCode:
+            typeof smtpError.responseCode === "number"
+              ? smtpError.responseCode
+              : undefined,
         });
-        if (!response.ok) {
-          clearPasswordResetToken(email);
-          await persistAccountToSupabase(email);
-        }
-      } catch {
         clearPasswordResetToken(email);
         await persistAccountToSupabase(email);
       }
@@ -291,6 +446,7 @@ export async function requestPasswordResetAction(
 export async function resetPasswordAction(input: {
   email: string;
   token: string;
+  captchaToken: string;
   newPassword: string;
   confirmPassword: string;
 }): Promise<PasswordRecoveryResult> {
@@ -305,6 +461,10 @@ export async function resetPasswordAction(input: {
       ok: false,
       message: "Terlalu banyak percobaan. Coba lagi sekitar 1 menit.",
     };
+  }
+  const captcha = await verifyTurnstileToken(input.captchaToken);
+  if (!captcha.ok) {
+    return { ok: false, message: turnstileErrorMessage(captcha.reason) };
   }
   if (input.newPassword !== input.confirmPassword) {
     return { ok: false, message: "Konfirmasi kata sandi belum sama." };

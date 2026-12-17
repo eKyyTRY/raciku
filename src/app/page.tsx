@@ -22,68 +22,68 @@ import {
 } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Raciku — Manajemen Kasir, Stok, dan Keuangan SAK EMKM untuk UMKM Kuliner",
+  title: "Raciku | Catatan Kasir, Stok Bahan, dan Keuangan untuk Usaha Kuliner",
   description:
-    "Hitung HPP Moving Weighted Average dari resep, jaga stok kasir tetap jalan, susun 3 laporan SAK EMKM otomatis, dan prediksi arus kas 7–30 hari.",
+    "Hitung modal resep otomatis, jaga kasir dan stok tetap jalan, susun laporan keuangan harian, dan pantau perkiraan arus kas.",
 };
 
 const PILLARS = [
   {
     num: "01",
-    title: "Resep & HPP Moving Average",
-    body: "Takaran resep otomatis terhubung ke harga beli rata-rata bergerak dan konversi satuan standar, sehingga margin tiap menu selalu akurat.",
+    title: "Resep & modal per porsi",
+    body: "Takaran resep langsung terhubung ke harga beli bahan dan satuan pakai, sehingga untung tiap menu selalu terpantau.",
   },
   {
     num: "02",
-    title: "Kasir POS & Stok Tanpa Henti",
-    body: "Kasir tetap bisa melayani pembeli meski stok sistem minus; selisih otomatis masuk antrean verifikasi saat nota belanja atau opname fisik dicatat.",
+    title: "Kasir & stok tetap jalan",
+    body: "Kasir tetap bisa melayani pembeli meski stok tercatat habis. Selisihnya otomatis ditandai untuk disesuaikan saat nota belanja masuk.",
   },
   {
     num: "03",
-    title: "Laporan SAK EMKM & Akun Terpisah",
-    body: "Laba Rugi, Arus Kas 3 Aktivitas, dan Neraca Ringkas tersusun otomatis dari transaksi harian. Admin dan Kasir memakai akun login berbeda.",
+    title: "Laporan keuangan & akun terpisah",
+    body: "Laba rugi, arus kas, dan neraca tersusun otomatis dari catatan harian. Pemilik dan kasir memakai akun masuk yang berbeda.",
   },
   {
     num: "04",
-    title: "Prediksi Kas & Konsultan AI",
-    body: "Pantau proyeksi saldo kas 7–30 hari, batas aman restock dan prive, serta tanya konsultan AI yang hanya membaca data riil tokomu.",
+    title: "Perkiraan kas & konsultan usaha",
+    body: "Lihat perkiraan saldo kas 7 sampai 30 hari, batas aman belanja bahan dan tarik dana, serta tanya konsultan dari catatan tokomu sendiri.",
   },
 ];
 
 const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Deskripsikan konteks usaha",
-    body: "Ceritakan jenis kuliner, kota, dan saluran jualanmu. Raciku menyimpannya sebagai konteks rekomendasi resep—tanpa mengisi stok atau data fiktif.",
+    title: "Ceritakan jenis usahamu",
+    body: "Tulis jenis kuliner, kota, dan cara jualanmu. Raciku menyimpannya sebagai panduan resep, tanpa mengisi stok atau angka contoh.",
   },
   {
     step: "02",
-    title: "Susun resep & catat kasir harian",
-    body: "Gunakan rekomendasi bahan dengan stok awal 0, lalu catat belanja dan transaksi kasir. Pemakaian harian dan ROP dihitung dari data nyata.",
+    title: "Susun resep & catat transaksi",
+    body: "Gunakan saran bahan dengan stok awal 0, lalu catat belanja dan penjualan harian. Pemakaian bahan dan batas beli ulang dihitung dari data nyata.",
   },
   {
     step: "03",
-    title: "Ambil keputusan berbasis angka",
-    body: "Evaluasi menu paling menguntungkan, pantau peringatan arus kas, dan atur hak akses staf langsung dari satu workspace.",
+    title: "Pantau untung & arus kas",
+    body: "Cek menu yang paling menguntungkan, pantau peringatan kas, dan atur hak akses staf dari satu tempat.",
   },
 ];
 
 const FAQS = [
   {
     q: "Apakah saya harus paham akuntansi debit-kredit?",
-    a: "Tidak. Kamu cukup mencatat aktivitas harian seperti Kasir, Belanja Stok, Biaya Operasional, Opname, dan Tarik/Setor Pemilik. Jurnal ganda SAK EMKM berjalan otomatis di balik layar.",
+    a: "Tidak. Kamu cukup mencatat aktivitas harian seperti kasir, belanja bahan, biaya rutin, hitung stok, dan tarik atau setor dana. Pembukuan berjalan otomatis di balik layar.",
   },
   {
-    q: "Bagaimana jika stok di sistem habis saat jam ramai?",
-    a: "Transaksi kasir tetap berjalan menggunakan estimasi biaya rata-rata terakhir yang valid, lalu bahan tersebut ditandai agar direkonsiliasi saat nota beli atau opname fisik masuk.",
+    q: "Bagaimana jika stok di catatan habis saat jam ramai?",
+    a: "Transaksi kasir tetap berjalan memakai harga bahan terakhir, lalu bahan tersebut ditandai agar disesuaikan saat nota belanja atau hitung stok masuk.",
   },
   {
-    q: "Apakah Admin dan Kasir memakai akun yang berbeda?",
-    a: "Ya. Pemilik/Admin dapat membuat akun login terpisah untuk setiap kasir dan menentukan secara rinci halaman serta tindakan apa saja yang boleh dilakukan.",
+    q: "Apakah pemilik dan kasir memakai akun yang berbeda?",
+    a: "Ya. Pemilik dapat membuat akun masuk terpisah untuk setiap kasir dan menentukan halaman serta tindakan apa saja yang boleh diakses.",
   },
   {
     q: "Bisa dipakai saat koneksi internet sedang tidak stabil?",
-    a: "Bisa. Data operasional berjalan local-first di perangkat dan AI Konsultan memiliki fallback deterministik lokal agar operasional tidak terhenti.",
+    a: "Bisa. Catatan harian tetap tersimpan di perangkat saat internet putus, dan konsultan tetap bisa menghitung angka toko secara lokal.",
   },
 ];
 
@@ -172,9 +172,9 @@ export default function LandingPage() {
             </h1>
 
             <p className="mt-5 max-w-[500px] text-pretty text-[15px] leading-[1.65] text-[#6b5a50] sm:text-[16px]">
-              Workspace harian untuk kedai kopi, bakery, warung makan, dan
-              katering. Dari takaran resep, kasir POS, stok Moving Average,
-              hingga laporan SAK EMKM dan prediksi arus kas.
+              Aplikasi harian untuk kedai kopi, bakery, warung makan, dan
+              katering. Mencatat resep, kasir, stok bahan, laporan keuangan,
+              hingga perkiraan kas.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -196,12 +196,12 @@ export default function LandingPage() {
             </div>
 
             <p className="mt-5 text-[12.5px] text-[#6b5a50]">
-              Sudah memiliki akun?{" "}
+              Sudah punya akun?{" "}
               <Link
                 href="/login"
                 className="font-semibold text-brand-deep underline-offset-4 hover:underline"
               >
-                Masuk ke workspace
+                Masuk di sini
               </Link>
             </p>
           </div>
@@ -277,7 +277,7 @@ export default function LandingPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between rounded-xl bg-[#fdfaf8] px-3 py-2">
-                <span className="text-[#6b5a50]">Batas aman restock</span>
+                <span className="text-[#6b5a50]">Batas aman belanja</span>
                 <span className="tabular font-bold text-ink">
                   {rupiah(forecast14.safeRestockBudget)}
                 </span>
@@ -331,8 +331,8 @@ export default function LandingPage() {
                 Mulai dari data riil tokomu.
               </h2>
               <p className="mt-3 text-[14.5px] leading-relaxed text-[#6b5a50]">
-                Tanpa angka stok buatan. Setup awal menjaga pembukuan bersih
-                sejak hari pertama operasional.
+                Tanpa angka stok buatan. Catatan awal menjaga pembukuan bersih
+                sejak hari pertama.
               </p>
             </div>
 

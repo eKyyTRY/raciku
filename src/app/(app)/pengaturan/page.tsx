@@ -16,6 +16,7 @@ import {
   Database,
   Download,
   RotateCcw,
+  ReceiptText,
   Save,
   Shield,
   ShieldAlert,
@@ -25,9 +26,9 @@ import {
   Upload,
   UserCheck,
 } from "lucide-react";
-import { resolvePeriodRange } from "@/lib/ai/tools";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { LocationPicker } from "@/components/location-picker";
+import { MenuImageInput } from "@/components/menu-image";
 import { localStorageRepository } from "@/lib/repository";
 import { useData } from "@/lib/store";
 import { cn, jakartaDateKey, rupiah } from "@/lib/utils";
@@ -38,6 +39,7 @@ import type {
 
 const SECTIONS = [
   { id: "profil", label: "Profil & Konteks", icon: Store },
+  { id: "struk", label: "Struk", icon: ReceiptText },
   { id: "hitung", label: "Hitung & Komisi MDR", icon: SlidersHorizontal },
   { id: "rutin", label: "Biaya Rutin", icon: CalendarClock },
   { id: "notif", label: "Notifikasi", icon: Bell },
@@ -122,6 +124,21 @@ function PengaturanInner({
   const [contextStory, setContextStory] = useState(
     businessContext?.story ?? "",
   );
+  const [receiptLogoData, setReceiptLogoData] = useState(
+    settings.receiptLogoData,
+  );
+  const [receiptAddress, setReceiptAddress] = useState(
+    settings.receiptAddress ?? "",
+  );
+  const [receiptPhone, setReceiptPhone] = useState(
+    settings.receiptPhone ?? "",
+  );
+  const [receiptMessage, setReceiptMessage] = useState(
+    settings.receiptMessage ?? "Simpan struk ini sebagai bukti transaksi.",
+  );
+  const [receiptPaperWidth, setReceiptPaperWidth] = useState<58 | 80>(
+    settings.receiptPaperWidth ?? 80,
+  );
 
   const [targetMargin, setTargetMargin] = useState(settings.targetMargin);
   const [minMargin, setMinMargin] = useState(settings.minMargin);
@@ -150,7 +167,6 @@ function PengaturanInner({
   const [recDayStr, setRecDayStr] = useState("1");
 
   const isCashier = role === "cashier";
-  const { periodLabel } = resolvePeriodRange(snapshot, "30d");
   const activeSalesCount = snapshot.sales.filter(
     (s) => s.status !== "voided" && !s.voidedAt,
   ).length;
@@ -209,6 +225,11 @@ function PengaturanInner({
       notifStock,
       notifDaily,
       notifAi,
+      receiptLogoData: receiptLogoData ?? "",
+      receiptAddress,
+      receiptPhone,
+      receiptMessage,
+      receiptPaperWidth,
     };
 
     setError("");
@@ -228,7 +249,22 @@ function PengaturanInner({
       });
     }
     setSaved(true);
-    showNotice("Pengaturan usaha, konteks rekomendasi resep, dan aturan hitung berhasil disimpan.");
+    showNotice("Pengaturan usaha dan struk berhasil disimpan.");
+    window.setTimeout(() => setSaved(false), 2200);
+  }
+
+  function saveReceiptSettings() {
+    if (isCashier) return;
+    updateSettings({
+      receiptLogoData: receiptLogoData ?? "",
+      receiptAddress,
+      receiptPhone,
+      receiptMessage,
+      receiptPaperWidth,
+    });
+    setError("");
+    setSaved(true);
+    showNotice("Pengaturan struk disimpan.");
     window.setTimeout(() => setSaved(false), 2200);
   }
 
@@ -282,7 +318,7 @@ function PengaturanInner({
       const parsed = JSON.parse(text) as unknown;
       if (!await confirm({
         title: "Pulihkan data dari backup?",
-        description: `Data workspace saat ini akan diganti dengan isi ${file.name}. Simpan backup terbaru sebelum melanjutkan.`,
+        description: `Data toko saat ini akan diganti dengan isi ${file.name}. Simpan backup terbaru sebelum melanjutkan.`,
         action: "Ganti data",
         tone: "danger",
       })) return;
@@ -293,7 +329,7 @@ function PengaturanInner({
       }
       setError("");
       onResetOrImport();
-      showNotice("Backup JSON berhasil dipulihkan ke workspace.");
+      showNotice("Backup berhasil dipulihkan.");
     } catch {
       setError("File JSON tidak dapat dibaca atau formatnya rusak.");
     }
@@ -310,26 +346,22 @@ function PengaturanInner({
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {settings.name} · {periodLabel}
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Pengaturan
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Profil usaha, peran aktif, komisi MDR channel, jadwal biaya rutin,
-            dan backup data.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            Profil usaha, potongan aplikasi, jadwal biaya rutin, dan cadangan data.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={saveSettings}
+          onClick={tab === "struk" ? saveReceiptSettings : saveSettings}
           disabled={isCashier}
           className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {saved ? <Check size={15} /> : <Save size={15} />}
-          {saved ? "Tersimpan" : "Simpan Perubahan"}
+          {saved ? "Tersimpan" : tab === "struk" ? "Simpan Struk" : "Simpan Perubahan"}
         </button>
       </div>
 
@@ -599,31 +631,31 @@ function PengaturanInner({
 
               <div className="card p-5">
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
-                  Ringkasan Workspace Lokal
+                  Ringkasan Data Toko
                 </h2>
                 <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
                   {[
                     {
-                      label: "Mode Data",
-                      value: demo ? "Demo Terisi" : "Workspace Aktif",
-                      note: "Tersimpan offline-first",
+                      label: "Mode data",
+                      value: demo ? "Data contoh" : "Data toko aktif",
+                      note: "Tersimpan di perangkat",
                     },
                     {
-                      label: "Katalog & Bahan",
+                      label: "Menu & bahan",
                       value: `${menus.length} menu`,
                       note: `${ingredients.length} bahan baku`,
                     },
                     {
-                      label: "Transaksi Aktif",
+                      label: "Transaksi tercatat",
                       value: activeSalesCount.toLocaleString("id-ID"),
-                      note: `${snapshot.journals.length} entri jurnal`,
+                      note: `${snapshot.journals.length} catatan pembukuan`,
                     },
                   ].map((s) => (
                     <div
                       key={s.label}
                       className="rounded-[16px] border border-line bg-brand-tint/50 px-4 py-3"
                     >
-                      <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                      <p className="text-[12px] font-semibold text-[#6b5a50]">
                         {s.label}
                       </p>
                       <p className="tabular mt-1 text-[16px] font-extrabold text-ink">
@@ -637,6 +669,99 @@ function PengaturanInner({
                 </div>
               </div>
             </>
+          ) : null}
+
+          {tab === "struk" ? (
+            <div className="card p-5">
+              <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
+                Tampilan struk
+              </h2>
+              <p className="mt-1 text-[12px] font-medium text-muted">
+                Informasi ini tampil saat kasir mencetak struk transaksi.
+              </p>
+
+              <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+                <div className="space-y-4">
+                  <MenuImageInput
+                    imageData={receiptLogoData}
+                    onChange={setReceiptLogoData}
+                    disabled={isCashier}
+                    title="Logo usaha"
+                    description="JPG, PNG, atau WebP · maksimal 8 MB. Gambar diperkecil sebelum disimpan."
+                    previewAlt="Pratinjau logo usaha"
+                    inputLabel="Pilih logo usaha"
+                  />
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Alamat pada struk">
+                      <input
+                        disabled={isCashier}
+                        maxLength={120}
+                        value={receiptAddress}
+                        onChange={(event) => setReceiptAddress(event.target.value)}
+                        placeholder="Contoh: Jl. Merdeka No. 12, Bandung"
+                        className="field disabled:opacity-60"
+                      />
+                    </Field>
+                    <Field label="Nomor telepon">
+                      <input
+                        disabled={isCashier}
+                        maxLength={32}
+                        value={receiptPhone}
+                        onChange={(event) => setReceiptPhone(event.target.value)}
+                        placeholder="Contoh: 0812 3456 7890"
+                        className="field disabled:opacity-60"
+                      />
+                    </Field>
+                  </div>
+
+                  <Field label="Pesan penutup">
+                    <input
+                      disabled={isCashier}
+                      maxLength={100}
+                      value={receiptMessage}
+                      onChange={(event) => setReceiptMessage(event.target.value)}
+                      placeholder="Terima kasih atas kunjungan Anda"
+                      className="field disabled:opacity-60"
+                    />
+                  </Field>
+
+                  <Field label="Lebar kertas">
+                    <select
+                      disabled={isCashier}
+                      value={receiptPaperWidth}
+                      onChange={(event) =>
+                        setReceiptPaperWidth(Number(event.target.value) as 58 | 80)
+                      }
+                      className="field max-w-[240px] disabled:opacity-60"
+                    >
+                      <option value={58}>58 mm</option>
+                      <option value={80}>80 mm</option>
+                    </select>
+                  </Field>
+                </div>
+
+                <div className="h-max rounded-xl border border-dashed border-line bg-[#fdfaf8] p-4 text-center font-mono text-[11px] text-[#51463f]">
+                  {receiptLogoData ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={receiptLogoData}
+                      alt=""
+                      className="mx-auto mb-2 max-h-14 max-w-28 object-contain"
+                    />
+                  ) : null}
+                  <p className="font-bold text-ink">{settings.name}</p>
+                  {receiptAddress ? <p className="mt-1">{receiptAddress}</p> : null}
+                  {receiptPhone ? <p>{receiptPhone}</p> : null}
+                  <div className="my-3 border-t border-dashed border-[#b9aaa0]" />
+                  <p>Nama menu</p>
+                  <p className="mt-1 text-right">Total&nbsp;&nbsp; Rp 25.000</p>
+                  <div className="my-3 border-t border-dashed border-[#b9aaa0]" />
+                  <p>{receiptMessage || "Simpan struk ini sebagai bukti transaksi."}</p>
+                  <p className="mt-2 text-[10px] text-muted">Pratinjau · {receiptPaperWidth} mm</p>
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {tab === "hitung" ? (
@@ -1060,28 +1185,28 @@ function PengaturanInner({
               {!isCashier ? (
                 <div className="card border-[#fde8e8] p-5">
                   <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#dc2626]">
-                    {demo ? "Reset ke Data Demo Awal" : "Reset Workspace"}
+                    {demo ? "Reset ke Data Contoh Awal" : "Reset Data Toko"}
                   </h2>
                   <p className="mt-1 max-w-lg text-[12px] font-medium text-muted">
                     {demo
-                      ? "Mengembalikan seluruh stok, transaksi, jurnal, dan menu ke kondisi demo awal (Kedai Kopi Senja)."
-                      : "Menghapus seluruh transaksi, stok, dan menu di workspace lokal ini untuk mulai dari nol."}
+                      ? "Mengembalikan seluruh stok, transaksi, pembukuan, dan menu ke kondisi awal (Kedai Kopi Senja)."
+                      : "Menghapus seluruh transaksi, stok, dan menu di perangkat ini untuk mulai dari nol."}
                   </p>
 
                   <button
                     type="button"
                     onClick={async () => {
                       if (!await confirm({
-                        title: "Reset data workspace?",
+                        title: "Reset data toko?",
                         description: demo
-                          ? "Semua perubahan akan hilang dan data demo awal akan dipulihkan."
+                          ? "Semua perubahan akan hilang dan data contoh awal akan dipulihkan."
                           : "Seluruh transaksi, stok, dan menu akan dihapus. Simpan backup sebelum melanjutkan.",
                         action: "Reset data",
                         tone: "danger",
                       })) return;
                       resetDemo();
                       onResetOrImport();
-                      showNotice("Data workspace berhasil direset.");
+                      showNotice("Data toko berhasil direset.");
                     }}
                     className="mt-3 flex h-11 items-center gap-1.5 rounded-full border border-[#fbd5d5] px-4 text-[12px] font-bold text-[#dc2626] transition hover:bg-[#fef5f5]"
                   >
@@ -1091,7 +1216,7 @@ function PengaturanInner({
                 </div>
               ) : (
                 <div className="card border-amber-200 bg-amber-50/60 p-4 text-[12px] font-semibold text-amber-900">
-                  Reset data workspace hanya dapat dilakukan oleh Pemilik.
+                  Reset data toko hanya dapat dilakukan oleh Pemilik.
                 </div>
               )}
             </div>
@@ -1111,7 +1236,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+      <span className="mb-1.5 block text-[12.5px] font-semibold text-ink">
         {label}
       </span>
       {children}
