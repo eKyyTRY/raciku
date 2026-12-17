@@ -1,5 +1,8 @@
 "use client";
 
+import { MenuAssignments } from "@/components/menu-modifiers";
+import type { Assignments } from "@/lib/modifiers";
+
 import { SegmentedControl } from "@/components/segmented-control";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -144,6 +147,7 @@ function MenuForm({
   );
 
   const [name, setName] = useState(initialDraft?.name ?? "");
+  const [changes, setChanges] = useState<Assignments>({});
   const [category, setCategory] = useState(
     initialDraft?.category ?? baseOptions[0] ?? "Makanan",
   );
@@ -414,6 +418,7 @@ function MenuForm({
         tint: style.tint,
       },
       recipe,
+      changes,
     );
     const detailUrl = `/menu?id=${encodeURIComponent(menuId)}`;
     const destination = returnTo === "/dashboard" ? returnTo : detailUrl;
@@ -584,6 +589,7 @@ function MenuForm({
               onChange={setImageData}
               onProcessingChange={setImageProcessing}
             />
+            <MenuAssignments category={addingCategory ? customCategoryInput.trim() : category} changes={changes} setChanges={setChanges} />
 
           </section>
           <section className="card space-y-4 p-4 sm:p-6">

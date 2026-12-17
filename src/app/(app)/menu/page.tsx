@@ -1,5 +1,8 @@
 "use client";
 
+import { MenuAssignments, MenuHeader, MenuFilters } from "@/components/menu-modifiers";
+import type { Assignments } from "@/lib/modifiers";
+
 import { KpiGrid } from "@/components/kpi-card";
 import { useMenuConfirmation } from "@/components/use-confirmed-actions";
 
@@ -12,7 +15,6 @@ import {
   Pencil,
   Plus,
   Power,
-  Search,
   BookMarked,
   Trash2,
   UtensilsCrossed,
@@ -96,7 +98,7 @@ function RecipeDetail({
   readOnly: boolean;
   initialEditing: boolean;
   onSaveRecipe: (patch: Partial<Recipe>) => void;
-  onUpdateMenu: (patch: Partial<MenuItem>) => void;
+  onUpdateMenu: (patch: Partial<MenuItem>, changes: Assignments) => void;
   onToggleStatus: () => void;
   onAddIngredient: (input: {
     name: string;
@@ -113,6 +115,7 @@ function RecipeDetail({
   const ask = useMenuConfirmation();
   const [yieldPct, setYieldPct] = useState(recipe?.yieldPct ?? 100);
   const [wastePct, setWastePct] = useState(recipe?.wastePct ?? defaultWastePct);
+  const [changes, setChanges] = useState<Assignments>({});
   const [price, setPrice] = useState(menu.price);
   const [imageData, setImageData] = useState<string | undefined>(menu.imageData);
   const [imageProcessing, setImageProcessing] = useState(false);
@@ -219,6 +222,7 @@ function RecipeDetail({
   }
 
   function cancelEdit() {
+    setChanges({});
     setLines(recipe?.lines ?? []);
     setYieldPct(recipe?.yieldPct ?? 100);
     setWastePct(recipe?.wastePct ?? defaultWastePct);
@@ -343,8 +347,9 @@ function RecipeDetail({
       return;
     }
     onSaveRecipe({ lines, yieldPct, wastePct });
-    if (price !== menu.price || imageData !== menu.imageData) {
-      onUpdateMenu({ price, imageData: imageData ?? "" });
+    if (price !== menu.price || imageData !== menu.imageData || Object.keys(changes).length) {
+      onUpdateMenu({ price, imageData: imageData ?? "" }, changes);
+      setChanges({});
     }
     setEditing(false);
     setShowNewIng(false);
@@ -484,6 +489,8 @@ function RecipeDetail({
           tetap bisa dijual di kasir, tetapi ditandai untuk evaluasi harga.
         </p>
       ) : null}
+
+      {editing && !readOnly && <MenuAssignments menuId={menu.id} category={menu.category} changes={changes} setChanges={setChanges} />}
 
       {!hasRecipe && !editing ? (
         <div className="mt-4 grid min-h-[220px] place-items-center rounded-2xl bg-brand-tint/60 p-8 text-center">
@@ -956,35 +963,11 @@ function MenuPageInner() {
   const selected =
     menus.find((menu) => menu.id === activeMenuId) ?? menus[0] ?? null;
 
+  if (!hydrated) return <p role="status" className="py-8 text-sm text-muted">Memuat data menu…</p>;
+
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
-            Resep → HPP Moving Average → Harga
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
-            Menu &amp; Resep
-          </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Kelola bahan, takaran, yield, waste, dan HPP per porsi.
-          </p>
-        </div>
-
-        {isOwner ? (
-          <Link
-            href="/menu/tambah"
-            className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white shadow-[0_16px_30px_-18px_rgba(154,52,18,0.85)] transition hover:bg-[#7c2d12]"
-          >
-            <Plus size={16} strokeWidth={2.4} />
-            Tambah Menu
-          </Link>
-        ) : (
-          <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50]">
-            Akses Kasir · Baca Saja
-          </span>
-        )}
-      </div>
+      <MenuHeader />
 
       {isOwner && menus.length === 0 ? (
         <section className="card mt-5 p-5">
@@ -1046,37 +1029,7 @@ function MenuPageInner() {
 
       <div className="mt-5 grid items-start gap-4 xl:grid-cols-[0.85fr_1.35fr]">
         <section className="card min-w-0 p-4">
-          <div className="relative">
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9b897d]"
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari menu..."
-              aria-label="Cari menu"
-              className="h-10 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60"
-            />
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {["Semua", ...categoryOptions].map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setCategory(item)}
-                className={cn(
-                  "min-h-[44px] rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
-                  category === item
-                    ? "bg-brand-deep text-white"
-                    : "bg-brand-tint text-[#6b5a50] hover:bg-brand-soft",
-                )}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
+          <MenuFilters query={query} setQuery={setQuery} placeholder="Cari menu..." options={categoryOptions} filter={category} setFilter={setCategory} />
 
           {menus.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-dashed border-line px-4 py-10 text-center">
@@ -1163,7 +1116,7 @@ function MenuPageInner() {
         <section className="card min-w-0 p-5">
           {selected ? (
             <RecipeDetail
-              key={`${selected.id}-${hydrated ? "ready" : "loading"}-${autoEditMenuId === selected.id ? "edit" : "view"}-${isOwner ? "owner" : "cashier"}`}
+              key={`${selected.id}-${autoEditMenuId === selected.id ? "edit" : "view"}-${isOwner ? "owner" : "cashier"}`}
               menu={selected}
               recipe={recipes[selected.id]}
               ingredients={ingredients}
@@ -1173,7 +1126,7 @@ function MenuPageInner() {
               readOnly={!isOwner}
               initialEditing={autoEditMenuId === selected.id}
               onSaveRecipe={(patch) => updateRecipe(selected.id, patch)}
-              onUpdateMenu={(patch) => updateMenu(selected.id, patch)}
+              onUpdateMenu={(patch, changes) => updateMenu(selected.id, patch, changes)}
               onToggleStatus={() => toggleMenuStatus(selected.id)}
               onAddIngredient={addIngredient}
               onDuplicate={() => duplicateMenu(selected.id)}
