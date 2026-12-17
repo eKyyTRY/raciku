@@ -41,7 +41,7 @@ function LabaTooltip({ active, payload, label }: TooltipProps) {
   if (!active || value === undefined) return null;
   return (
     <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-[0_12px_30px_-16px_rgba(28,20,16,0.45)]">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
         Margin {label}%
       </p>
       <p className="tabular mt-0.5 text-[12px] font-extrabold text-ink">
@@ -172,17 +172,17 @@ export default function PricingPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
             Harga berbasis Moving Weighted Average HPP
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Smart Pricing
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Simulasikan harga jual berdasarkan HPP aktual, volume penjualan 30 hari, margin vs markup, dan komisi channel.
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-line bg-white/85 px-3.5 py-2 text-[10.5px] font-semibold text-[#6b5a50]">
+        <div className="flex items-center gap-2 rounded-full border border-line bg-white/85 px-3.5 py-2 text-[12px] font-semibold text-[#6b5a50]">
           <SlidersHorizontal size={13} className="text-brand" />
           <span className="tabular font-bold text-ink">
             {volume.toLocaleString("id-ID")}
@@ -196,7 +196,7 @@ export default function PricingPage() {
         <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8a7a6e]">
+              <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#8a7a6e]">
                 Menu yang disimulasikan
               </p>
               <select
@@ -216,7 +216,7 @@ export default function PricingPage() {
               </select>
             </div>
             <div className="text-right">
-              <p className="text-[9.5px] font-semibold text-muted">
+              <p className="text-[12px] font-semibold text-muted">
                 HPP Average / porsi
               </p>
               <p className="tabular text-[16px] font-extrabold text-ink">
@@ -226,7 +226,7 @@ export default function PricingPage() {
           </div>
 
           {usingFallbackVolume ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10.5px] text-amber-800">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
               <span>
                 Menu ini belum memiliki penjualan 30 hari. Gunakan target volume simulasi:
               </span>
@@ -238,7 +238,7 @@ export default function PricingPage() {
                     setFallbackVolume(e.target.value.replace(/[^\d]/g, ""))
                   }
                   aria-label="Target volume bulanan"
-                  className="tabular h-8 w-20 rounded-lg border border-amber-300 bg-white px-2 text-right text-[11px] font-bold text-ink outline-none"
+                  className="tabular h-8 w-[88px] rounded-lg border border-amber-300 bg-white px-2 text-right text-[12px] font-bold text-ink outline-none"
                 />
                 <span className="font-semibold">porsi/bln</span>
               </div>
@@ -248,10 +248,10 @@ export default function PricingPage() {
           <div className="mt-5 rounded-2xl bg-brand-tint/60 p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-bold text-[#6b5a50]">
+                <p className="text-[12px] font-bold text-[#6b5a50]">
                   Target Margin Kotor
                 </p>
-                <p className="text-[9.5px] text-muted">
+                <p className="text-[12px] text-muted">
                   Margin = (Harga − HPP) ÷ Harga · setara markup{" "}
                   <b className="tabular text-ink">
                     {selectedMarkup.toFixed(0)}%
@@ -276,7 +276,7 @@ export default function PricingPage() {
               aria-label="Target margin kotor"
               className="mt-3 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#f0d6c2] accent-[#ea580c]"
             />
-            <div className="mt-1.5 flex justify-between text-[9.5px] font-semibold text-[#8a7a6e]">
+            <div className="mt-1.5 flex justify-between text-[12px] font-semibold text-[#8a7a6e]">
               <span>40% (min)</span>
               <span>60%</span>
               <span>75%</span>
@@ -308,12 +308,12 @@ export default function PricingPage() {
                   )}
                 >
                   <div className="flex items-center justify-between">
-                    <p className="text-[10.5px] font-bold text-ink">
+                    <p className="text-[12px] font-bold text-ink">
                       {scenario.label}
                     </p>
                     <span
                       className={cn(
-                        "tabular rounded-full px-1.5 py-0.5 text-[9px] font-bold",
+                        "tabular rounded-full px-1.5 py-0.5 text-[12px] font-bold",
                         active
                           ? "bg-brand text-white"
                           : "bg-brand-tint text-[#6b5a50]",
@@ -325,10 +325,10 @@ export default function PricingPage() {
                   <p className="tabular mt-2 text-[15px] font-extrabold text-ink">
                     {rupiah(price)}
                   </p>
-                  <p className="tabular mt-0.5 text-[9.5px] text-muted">
+                  <p className="tabular mt-0.5 text-[12px] text-muted">
                     Laba {rupiah(profit)}/porsi
                   </p>
-                  <p className="tabular mt-1.5 text-[9.5px] font-semibold text-brand">
+                  <p className="tabular mt-1.5 text-[12px] font-semibold text-brand">
                     {rupiah(profit * volume)}/bln
                   </p>
                 </button>
@@ -338,24 +338,24 @@ export default function PricingPage() {
 
           <div className="mt-4 grid gap-2.5 rounded-2xl border border-line bg-brand-tint/25 p-3.5 sm:grid-cols-2">
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
+              <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                 Margin vs Markup (Simulasi)
               </p>
-              <p className="tabular mt-1 text-[11.5px] font-bold text-ink">
+              <p className="tabular mt-1 text-[12px] font-bold text-ink">
                 Margin {selectedActualMargin.toFixed(1).replace(".", ",")}% · Markup{" "}
                 {selectedMarkup.toFixed(1).replace(".", ",")}%
               </p>
-              <p className="mt-0.5 text-[10px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Saat ini: {rupiah(menu.price)} (margin{" "}
                 {currentMenuMargin.toFixed(1).replace(".", ",")}% · markup{" "}
                 {currentMenuMarkup.toFixed(0)}%)
               </p>
             </div>
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
+              <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                 Simulasi Jika Lewat Ojol (MDR {ojolMdr}%)
               </p>
-              <p className="tabular mt-1 text-[11.5px] font-bold text-ink">
+              <p className="tabular mt-1 text-[12px] font-bold text-ink">
                 Netto {rupiah(selectedOjolNetPrice)} · laba{" "}
                 <span
                   className={
@@ -365,7 +365,7 @@ export default function PricingPage() {
                   {rupiah(selectedOjolProfit)}/porsi
                 </span>
               </p>
-              <p className="mt-0.5 text-[10px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Sesuaikan harga khusus Ojol jika laba bersih terlalu tipis.
               </p>
             </div>
@@ -373,7 +373,7 @@ export default function PricingPage() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3.5">
             <div>
-              <p className="text-[9.5px] text-muted">
+              <p className="text-[12px] text-muted">
                 Harga dipilih (dibulatkan {rupiah(rounding)})
               </p>
               <p className="tabular text-[19px] font-extrabold text-ink">
@@ -381,7 +381,7 @@ export default function PricingPage() {
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[9.5px] text-muted">Proyeksi laba kotor / bln</p>
+              <p className="text-[12px] text-muted">Proyeksi laba kotor / bln</p>
               <p className="tabular text-[14px] font-bold text-brand">
                 {rupiah(selectedProfit * volume)}
               </p>
@@ -390,7 +390,7 @@ export default function PricingPage() {
               type="button"
               onClick={applyPrice}
               className={cn(
-                "flex h-11 items-center gap-2 rounded-full px-5 text-[11px] font-bold transition",
+                "flex h-11 items-center gap-2 rounded-full px-5 text-[12px] font-bold transition",
                 applied
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-brand-deep text-white hover:bg-[#7c2d12]",
@@ -408,7 +408,7 @@ export default function PricingPage() {
               <h2 className="text-[15px] font-bold text-ink">
                 Simulasi laba bulanan
               </h2>
-              <span className="tabular flex items-center gap-1 text-[10px] font-semibold text-brand">
+              <span className="tabular flex items-center gap-1 text-[12px] font-semibold text-brand">
                 <TrendingUp size={12} />
                 {compactRupiah(selectedProfit * volume)}
               </span>
@@ -435,7 +435,7 @@ export default function PricingPage() {
                     axisLine={false}
                     tickLine={false}
                     dy={6}
-                    tick={{ fill: "#8a7a6e", fontSize: 10 }}
+                    tick={{ fill: "#8a7a6e", fontSize: 12 }}
                     tickFormatter={(value: number) => `${value}%`}
                   />
                   <YAxis
@@ -443,7 +443,7 @@ export default function PricingPage() {
                     tickLine={false}
                     width={46}
                     domain={[0, "auto"]}
-                    tick={{ fill: "#8a7a6e", fontSize: 10 }}
+                    tick={{ fill: "#8a7a6e", fontSize: 12 }}
                     tickFormatter={(value: number) =>
                       value === 0
                         ? "0"
@@ -477,13 +477,13 @@ export default function PricingPage() {
               <h2 className="text-[14px] font-bold text-ink">
                 Sensitivitas &amp; Harga Pasar Eksternal
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[9.5px] font-bold text-amber-800">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[12px] font-bold text-amber-800">
                 <ExternalLink size={10} />
                 Referensi Eksternal
               </span>
             </div>
 
-            <div className="mt-3 space-y-2.5 text-[11px] leading-relaxed text-[#6b5a50]">
+            <div className="mt-3 space-y-2.5 text-[12px] leading-relaxed text-[#6b5a50]">
               <p>
                 Jika harga premium (70%) dipakai dan volume turun 15%, laba
                 bulanan menjadi{" "}
@@ -497,10 +497,10 @@ export default function PricingPage() {
 
               {marketBenchmark?.primary ? (
                 <div className="rounded-xl border border-line bg-brand-tint/45 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-brand-deep">
+                  <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-brand-deep">
                     {marketBenchmark.sourceLabel}
                   </p>
-                  <p className="mt-1 text-[11px] text-ink">
+                  <p className="mt-1 text-[12px] text-ink">
                     Kisaran pasar{" "}
                     <b>{marketBenchmark.primary.label}</b>:{" "}
                     <b className="tabular">
@@ -509,10 +509,10 @@ export default function PricingPage() {
                     </b>{" "}
                     / {marketBenchmark.primary.unit}
                   </p>
-                  <p className="mt-1 text-[10px] text-muted">
+                  <p className="mt-1 text-[12px] text-muted">
                     {marketBenchmark.cityNote}. {marketBenchmark.primary.note}
                   </p>
-                  <p className="mt-1.5 text-[10px] font-semibold text-ink">
+                  <p className="mt-1.5 text-[12px] font-semibold text-ink">
                     Timbangan internal: HPP Average toko{" "}
                     <span className="tabular">{rupiah(currentHpp)}</span>, food
                     cost saat ini{" "}
@@ -531,7 +531,7 @@ export default function PricingPage() {
                 </div>
               ) : null}
 
-              <p className="rounded-xl bg-brand-tint px-3 py-2 text-[10.5px]">
+              <p className="rounded-xl bg-brand-tint px-3 py-2 text-[12px]">
                 Harga pasar hanya pembanding posisi segmen — keputusan harga akhir tetap harus menutup HPP Average ({rupiah(currentHpp)}), MDR channel, dan biaya rutin usaha.
               </p>
             </div>

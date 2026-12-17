@@ -120,8 +120,8 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#fdfaf8] text-ink overflow-x-clip">
       <header className="sticky top-0 z-50 border-b border-line bg-[#fdfaf8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-2 px-3.5 sm:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-1 px-2 min-[360px]:gap-2 min-[360px]:px-3.5 sm:px-8">
+          <Link href="/" className="flex items-center gap-1 min-[360px]:gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-deep text-white">
               <RacikLogo tone="white" size={22} priority />
             </span>
@@ -145,16 +145,16 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1 min-[360px]:gap-2.5">
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-3 text-[11.5px] font-bold text-ink transition hover:bg-brand-tint sm:px-4 sm:text-[12.5px]"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-2 min-[360px]:px-3 text-[12px] font-bold text-ink transition hover:bg-brand-tint sm:px-4 sm:text-[12.5px]"
             >
               Masuk
             </Link>
             <Link
               href="/register"
-              className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-full bg-brand-deep px-2.5 text-[9.5px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98] sm:gap-1.5 sm:px-5 sm:text-[12.5px]"
+              className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-full bg-brand-deep px-2.5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98] sm:gap-1.5 sm:px-5 sm:text-[12.5px]"
             >
               Daftar Sekarang
               <ArrowRight size={14} />
@@ -167,7 +167,7 @@ export default function LandingPage() {
         {/* Hero */}
         <section className="mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-[1160px] content-center items-center gap-10 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
           <div>
-            <h1 className="text-balance text-[36px] font-extrabold leading-[1.08] tracking-[-0.035em] text-ink sm:text-[48px] lg:text-[54px]">
+            <h1 className="text-balance text-[40px] font-extrabold leading-[1.08] tracking-[-0.035em] text-ink sm:text-[52px] lg:text-[60px]">
               Resep terukur, stok terjaga, pembukuan rapi otomatis.
             </h1>
 
@@ -213,11 +213,11 @@ export default function LandingPage() {
                 <p className="text-[13px] font-bold text-ink">
                   {demoSnap.settings.name}
                 </p>
-                <p className="text-[11px] text-[#6b5a50]">
+                <p className="text-[12px] text-[#6b5a50]">
                   {demoSnap.settings.city} · Data contoh 30 hari
                 </p>
               </div>
-              <span className="tabular rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 inline-flex items-center gap-1">
+              <span className="tabular rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-bold text-emerald-700 inline-flex items-center gap-1">
                 <TrendingUp size={12} />
                 Margin {inc.marginPct.toFixed(1).replace(".", ",")}%
               </span>
@@ -225,19 +225,19 @@ export default function LandingPage() {
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-[#fdfaf8] p-3">
-                <p className="text-[11px] text-[#6b5a50]">Laba bersih</p>
+                <p className="text-[12px] text-[#6b5a50]">Laba bersih</p>
                 <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
                   {compactRupiah(inc.netProfit)}
                 </p>
               </div>
               <div className="rounded-xl bg-[#fdfaf8] p-3">
-                <p className="text-[11px] text-[#6b5a50]">Omzet bersih</p>
+                <p className="text-[12px] text-[#6b5a50]">Omzet bersih</p>
                 <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
                   {compactRupiah(inc.revenueNet)}
                 </p>
               </div>
               <div className="col-span-2 rounded-xl bg-[#fdfaf8] p-3 sm:col-span-1">
-                <p className="text-[11px] text-[#6b5a50]">Food cost</p>
+                <p className="text-[12px] text-[#6b5a50]">Food cost</p>
                 <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
                   {inc.foodCostPct.toFixed(1).replace(".", ",")}%
                 </p>
@@ -245,7 +245,7 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-5">
-              <div className="flex items-center justify-between text-[11px] text-[#6b5a50]">
+              <div className="flex items-center justify-between text-[12px] text-[#6b5a50]">
                 <span>Tren penjualan 12 hari terakhir</span>
                 <span className="tabular font-semibold text-ink">
                   {demoSnap.sales.length} transaksi · {activeMenus.length} menu
@@ -269,7 +269,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid gap-2 border-t border-line pt-3.5 text-[11.5px] sm:grid-cols-2">
+            <div className="mt-4 grid gap-2 border-t border-line pt-3.5 text-[12px] sm:grid-cols-2">
               <div className="flex items-center justify-between rounded-xl bg-[#fff8f2] px-3 py-2">
                 <span className="text-[#6b5a50]">Susu UHT</span>
                 <span className="tabular font-bold text-brand-deep">
@@ -293,7 +293,7 @@ export default function LandingPage() {
         >
           <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
             <div className="max-w-[540px]">
-              <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[34px]">
+              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[38px]">
                 Satu sistem kerja dari dapur sampai laporan keuangan.
               </h2>
               <p className="mt-3 text-[14.5px] leading-relaxed text-[#6b5a50]">
@@ -327,7 +327,7 @@ export default function LandingPage() {
         <section id="alur" className="border-t border-line py-16 sm:py-20">
           <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
             <div className="max-w-[520px]">
-              <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[34px]">
+              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[38px]">
                 Mulai dari data riil tokomu.
               </h2>
               <p className="mt-3 text-[14.5px] leading-relaxed text-[#6b5a50]">
@@ -364,7 +364,7 @@ export default function LandingPage() {
         >
           <div className="mx-auto grid w-full max-w-[1160px] gap-10 px-5 sm:px-8 lg:grid-cols-[0.75fr_1.25fr]">
             <div>
-              <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[32px]">
+              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[36px]">
                 Pertanyaan yang sering ditanyakan
               </h2>
               <p className="mt-3 text-[14px] leading-relaxed text-[#6b5a50]">
@@ -397,7 +397,7 @@ export default function LandingPage() {
           <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
             <div className="flex flex-col items-start justify-between gap-6 rounded-[24px] bg-brand-deep px-7 py-10 text-white sm:px-10 lg:flex-row lg:items-center">
               <div className="max-w-[540px]">
-                <h2 className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em] sm:text-[32px]">
+                <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em] sm:text-[36px]">
                   Siap rapikan resep, stok, dan arus kas tokomu?
                 </h2>
                 <p className="mt-2.5 text-[14px] leading-relaxed text-white/80">
