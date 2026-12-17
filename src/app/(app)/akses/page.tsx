@@ -1,5 +1,8 @@
 "use client";
 
+import { SegmentedControl } from "@/components/segmented-control";
+import { useConfirm } from "@/components/confirmation-modal";
+
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import {
@@ -59,7 +62,7 @@ function AccessGuideView({
               <UserCheck size={22} />
             </span>
             <div>
-              <span className="inline-flex items-center rounded-full bg-brand-tint px-2.5 py-0.5 text-[10px] font-bold text-brand-deep">
+              <span className="inline-flex items-center rounded-full bg-brand-tint px-2.5 py-0.5 text-[12px] font-bold text-brand-deep">
                 {isPreview ? "Pratinjau Tampilan Staf" : `Peran Aktif: ${roleLabel}`}
               </span>
               <h2 className="mt-1.5 text-[20px] font-extrabold tracking-[-0.03em] text-ink">
@@ -96,7 +99,7 @@ function AccessGuideView({
                     </p>
                     <span
                       className={cn(
-                        "shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                        "shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold",
                         allowed
                           ? "bg-emerald-50 text-emerald-700"
                           : "bg-stone-200/75 text-[#6b5a50]",
@@ -105,25 +108,25 @@ function AccessGuideView({
                       {allowed ? "Diizinkan" : "Dikunci"}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#6b5a50]">
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-[#6b5a50]">
                     {item.description}
                   </p>
                 </div>
 
                 <div className="mt-3.5 flex items-center justify-between border-t border-line/70 pt-3">
-                  <span className="text-[10.5px] font-semibold text-[#6b5a50]">
+                  <span className="text-[12px] font-semibold text-[#6b5a50]">
                     Rute: <code className="font-bold text-ink">{item.href}</code>
                   </span>
                   {allowed ? (
                     <Link
                       href={item.href}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                     >
                       {item.actionLabel}
                       <ArrowRight size={13} />
                     </Link>
                   ) : (
-                    <span className="inline-flex min-h-[44px] items-center gap-1 text-[10.5px] font-semibold text-[#6b5a50]">
+                    <span className="inline-flex min-h-[44px] items-center gap-1 text-[12px] font-semibold text-[#6b5a50]">
                       <Lock size={12} />
                       Perlu izin Admin
                     </span>
@@ -142,7 +145,7 @@ function AccessGuideView({
             Kewenangan Khusus Akun Admin / Pemilik
           </h3>
         </div>
-        <p className="mt-1 text-[11.5px] text-[#6b5a50]">
+        <p className="mt-1 text-[12px] text-[#6b5a50]">
           Modul di bawah ini hanya dapat diakses menggunakan akun login Admin / Pemilik demi menjaga kerahasiaan keuangan dan integritas HPP:
         </p>
         <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
@@ -152,7 +155,7 @@ function AccessGuideView({
               className="rounded-2xl border border-line bg-[#fdfaf8] p-3.5"
             >
               <p className="text-[12px] font-bold text-ink">{cap.label}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#6b5a50]">
+              <p className="mt-1 text-[12px] leading-relaxed text-[#6b5a50]">
                 {cap.description}
               </p>
             </div>
@@ -172,6 +175,7 @@ export default function AksesPage() {
   );
   const [accounts, setAccounts] = useState<PublicAccount[]>([]);
   const [loading, setLoading] = useState(isOwner);
+  const confirm = useConfirm();
   const [isPending, startTransition] = useTransition();
 
   const [newName, setNewName] = useState("");
@@ -242,7 +246,7 @@ export default function AksesPage() {
     });
   }
 
-  function handleTogglePermission(
+  async function handleTogglePermission(
     acc: PublicAccount,
     permKey: keyof StaffPermissions,
   ) {
@@ -251,6 +255,13 @@ export default function AksesPage() {
       ...acc.permissions,
       [permKey]: !acc.permissions[permKey],
     };
+
+    if (!await confirm({
+      title: "Ubah izin kasir?",
+      description: acc.email + "\n" + PERMISSION_CATALOG.find((entry) => entry.key === permKey)?.label,
+      action: acc.permissions[permKey] ? "Cabut izin" : "Berikan izin",
+      tone: "warning",
+    })) return;
 
     startTransition(async () => {
       const res = await updateStaffAction({
@@ -266,7 +277,14 @@ export default function AksesPage() {
     });
   }
 
-  function handleToggleActive(acc: PublicAccount) {
+  async function handleToggleActive(acc: PublicAccount) {
+    if (!await confirm({
+      title: acc.active ? "Nonaktifkan akun?" : "Aktifkan akun?",
+      description: acc.email + (acc.active ? " akan kehilangan akses ke toko." : " akan mendapat akses kembali ke toko."),
+      action: acc.active ? "Nonaktifkan" : "Aktifkan",
+      tone: "warning",
+    })) return;
+
     startTransition(async () => {
       const res = await updateStaffAction({
         targetEmail: acc.email,
@@ -283,7 +301,14 @@ export default function AksesPage() {
     });
   }
 
-  function handleRoleChange(acc: PublicAccount, targetRole: UserRole) {
+  async function handleRoleChange(acc: PublicAccount, targetRole: UserRole) {
+    if (!await confirm({
+      title: "Ubah peran akun?",
+      description: acc.email + (targetRole === "owner" ? " akan mendapat akses penuh sebagai Pemilik." : " akan memakai izin bawaan Kasir."),
+      action: "Ubah peran",
+      tone: "warning",
+    })) return;
+
     startTransition(async () => {
       const res = await updateStaffAction({
         targetEmail: acc.email,
@@ -304,13 +329,20 @@ export default function AksesPage() {
     });
   }
 
-  function handleResetPassword(acc: PublicAccount) {
+  async function handleResetPassword(acc: PublicAccount) {
     const pwd = resetPasswords[acc.email] ?? "";
     const pwdCheck = validatePasswordStrength(pwd);
     if (!pwdCheck.ok) {
       setError(pwdCheck.error);
       return;
     }
+
+    if (!await confirm({
+      title: "Ganti kata sandi staf?",
+      description: "Kata sandi lama untuk " + acc.email + " tidak dapat digunakan lagi.",
+      action: "Ganti kata sandi",
+      tone: "warning",
+    })) return;
 
     startTransition(async () => {
       const res = await updateStaffAction({
@@ -328,14 +360,13 @@ export default function AksesPage() {
     });
   }
 
-  function handleDeleteAccount(acc: PublicAccount) {
-    if (
-      !window.confirm(
-        `Hapus akun ${acc.name} (${acc.email}) secara permanen dari toko ini?`,
-      )
-    ) {
-      return;
-    }
+  async function handleDeleteAccount(acc: PublicAccount) {
+    if (!await confirm({
+      title: "Hapus akun staf?",
+      description: acc.name + " (" + acc.email + ") akan dihapus permanen dari toko ini.",
+      action: "Hapus akun",
+      tone: "danger",
+    })) return;
 
     startTransition(async () => {
       const res = await deleteStaffAction(acc.email);
@@ -352,13 +383,13 @@ export default function AksesPage() {
     return (
       <>
         <div className="mt-6">
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {settings.name} · Kontrol Akses Berbasis Peran (RBAC)
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Hak Akses Saya
           </h1>
-          <p className="mt-2 text-[11.5px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Daftar halaman dan tindakan operasional yang diizinkan untuk akun Kasir Anda.
           </p>
         </div>
@@ -380,55 +411,32 @@ export default function AksesPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {settings.name} · Akun Terpisah &amp; RBAC
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Tim &amp; Hak Akses
           </h1>
-          <p className="mt-2 text-[11.5px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Buat akun login terpisah untuk Kasir maupun Admin dan atur secara rinci halaman serta tindakan yang boleh dilakukan tiap pengguna.
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Mode tampilan hak akses"
-          className="flex min-h-[44px] items-center rounded-full border border-line bg-white p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={adminViewTab === "manage"}
-            onClick={() => setAdminViewTab("manage")}
-            className={cn(
-              "min-h-[36px] rounded-full px-4 text-[11px] font-bold transition",
-              adminViewTab === "manage"
-                ? "bg-brand-deep text-white"
-                : "text-[#6b5a50] hover:text-ink",
-            )}
-          >
-            Kelola Akun Tim ({accounts.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={adminViewTab === "preview"}
-            onClick={() => setAdminViewTab("preview")}
-            className={cn(
-              "min-h-[36px] rounded-full px-4 text-[11px] font-bold transition",
-              adminViewTab === "preview"
-                ? "bg-brand-deep text-white"
-                : "text-[#6b5a50] hover:text-ink",
-            )}
-          >
-            Pratinjau Laman User Baru
-          </button>
-        </div>
+        <SegmentedControl
+          label="Mode tampilan hak akses"
+          value={adminViewTab}
+          onChange={setAdminViewTab}
+          tabs
+          compact
+          options={[
+            ["manage", "Kelola Akun Tim (" + accounts.length + ")"],
+            ["preview", "Pratinjau Laman User Baru"],
+          ]}
+        />
       </div>
 
       {notice ? (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11.5px] font-semibold text-emerald-800">
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800">
           {notice}
         </div>
       ) : null}
@@ -436,7 +444,7 @@ export default function AksesPage() {
       {error ? (
         <div
           role="alert"
-          className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[11.5px] font-semibold text-rose-700"
+          className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] font-semibold text-rose-700"
         >
           {error}
         </div>
@@ -465,7 +473,7 @@ export default function AksesPage() {
                 <h2 className="text-[16px] font-extrabold text-ink">
                   Buat Akun Pengguna Baru
                 </h2>
-                <p className="text-[11px] text-muted">
+                <p className="text-[12px] text-muted">
                   Email &amp; kata sandi tersendiri untuk staf toko ini.
                 </p>
               </div>
@@ -473,7 +481,7 @@ export default function AksesPage() {
 
             <form onSubmit={handleCreateAccount} className="mt-4 space-y-3.5">
               <label className="block">
-                <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
+                <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
                   Nama Lengkap Staf
                 </span>
                 <input
@@ -487,7 +495,7 @@ export default function AksesPage() {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
+                  <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
                     Email Login Baru
                   </span>
                   <input
@@ -501,7 +509,7 @@ export default function AksesPage() {
                 </label>
 
                 <label className="block">
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
+                  <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
                     Kata Sandi Awal
                   </span>
                   <input
@@ -518,7 +526,7 @@ export default function AksesPage() {
               <PasswordRequirements password={newPassword} compact />
 
               <div>
-                <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
+                <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
                   Peran Akun
                 </span>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -526,7 +534,7 @@ export default function AksesPage() {
                     type="button"
                     onClick={() => setNewRole("cashier")}
                     className={cn(
-                      "min-h-[44px] rounded-xl border px-3 text-left text-[11.5px] font-bold transition",
+                      "min-h-[44px] rounded-xl border px-3 text-left text-[12px] font-bold transition",
                       newRole === "cashier"
                         ? "border-brand bg-brand-tint text-brand-deep"
                         : "border-line bg-white text-[#6b5a50] hover:bg-[#fdfaf8]",
@@ -538,7 +546,7 @@ export default function AksesPage() {
                     type="button"
                     onClick={() => setNewRole("owner")}
                     className={cn(
-                      "min-h-[44px] rounded-xl border px-3 text-left text-[11.5px] font-bold transition",
+                      "min-h-[44px] rounded-xl border px-3 text-left text-[12px] font-bold transition",
                       newRole === "owner"
                         ? "border-brand bg-brand-tint text-brand-deep"
                         : "border-line bg-white text-[#6b5a50] hover:bg-[#fdfaf8]",
@@ -551,7 +559,7 @@ export default function AksesPage() {
 
               {newRole === "cashier" ? (
                 <div className="rounded-2xl border border-line bg-[#fdfaf8] p-3.5">
-                  <p className="text-[11px] font-extrabold text-ink">
+                  <p className="text-[12px] font-extrabold text-ink">
                     Atur Apa Saja yang Bisa Diakses User Baru Ini:
                   </p>
                   <div className="mt-2.5 space-y-2">
@@ -574,10 +582,10 @@ export default function AksesPage() {
                             className="mt-0.5 h-4 w-4 accent-[#9a3412]"
                           />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[11.5px] font-bold text-ink">
+                            <span className="block text-[12px] font-bold text-ink">
                               {item.label}
                             </span>
-                            <span className="block text-[10px] leading-snug text-[#6b5a50]">
+                            <span className="block text-[12px] leading-snug text-[#6b5a50]">
                               {item.description}
                             </span>
                           </span>
@@ -587,7 +595,7 @@ export default function AksesPage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-[#f2dccb] bg-[#fff8f2] p-3 text-[11px] leading-relaxed text-[#6b5a50]">
+                <div className="rounded-2xl border border-[#f2dccb] bg-[#fff8f2] p-3 text-[12px] leading-relaxed text-[#6b5a50]">
                   Akun <strong className="font-bold text-ink">Admin / Pemilik</strong> mendapatkan akses penuh ke Dashboard Laba, Resep &amp; HPP, Keuangan SAK EMKM, Pengaturan, serta manajemen akun staf.
                 </div>
               )}
@@ -614,18 +622,18 @@ export default function AksesPage() {
                   <h2 className="text-[16px] font-extrabold text-ink">
                     Daftar Akun di Toko Ini
                   </h2>
-                  <p className="text-[11px] text-muted">
+                  <p className="text-[12px] text-muted">
                     Perubahan izin langsung berlaku pada sesi pengguna terkait.
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-brand-tint px-3 py-1 text-[10.5px] font-bold text-brand-deep">
+              <span className="rounded-full bg-brand-tint px-3 py-1 text-[12px] font-bold text-brand-deep">
                 {accounts.length} akun terdaftar
               </span>
             </div>
 
             {loading ? (
-              <p className="py-10 text-center text-[11.5px] text-muted">
+              <p className="py-10 text-center text-[12px] text-muted">
                 Memuat daftar akun pengguna...
               </p>
             ) : (
@@ -653,7 +661,7 @@ export default function AksesPage() {
                             </p>
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold",
                                 acc.role === "owner"
                                   ? "bg-[#fff2e6] text-brand-deep"
                                   : "bg-sky-50 text-sky-800",
@@ -668,7 +676,7 @@ export default function AksesPage() {
                             </span>
                             <span
                               className={cn(
-                                "rounded-full px-2 py-0.5 text-[9.5px] font-bold",
+                                "rounded-full px-2 py-0.5 text-[12px] font-bold",
                                 acc.active
                                   ? "bg-emerald-50 text-emerald-700"
                                   : "bg-rose-50 text-rose-700",
@@ -677,7 +685,7 @@ export default function AksesPage() {
                               {acc.active ? "Aktif" : "Nonaktif"}
                             </span>
                           </div>
-                          <p className="mt-1 text-[11.5px] font-semibold text-[#6b5a50]">
+                          <p className="mt-1 text-[12px] font-semibold text-[#6b5a50]">
                             Login: <code className="text-ink">{acc.email}</code> · Dibuat{" "}
                             {jakartaDateLabel(acc.createdAt)}
                           </p>
@@ -694,7 +702,7 @@ export default function AksesPage() {
                                   acc.role === "owner" ? "cashier" : "owner",
                                 )
                               }
-                              className="min-h-[44px] rounded-full border border-line bg-white px-3 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                              className="min-h-[44px] rounded-full border border-line bg-white px-3 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
                             >
                               Jadikan {acc.role === "owner" ? "Kasir" : "Admin"}
                             </button>
@@ -708,7 +716,7 @@ export default function AksesPage() {
                               }
                               aria-label={`Reset sandi ${acc.email}`}
                               title="Reset kata sandi"
-                              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line bg-white px-3 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line bg-white px-3 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
                             >
                               <KeyRound size={13} />
                               Sandi
@@ -756,13 +764,13 @@ export default function AksesPage() {
                                 }))
                               }
                               placeholder="Contoh: KasirBaru#26"
-                              className="h-11 min-w-[180px] flex-1 rounded-xl border border-line bg-white px-3 text-[11.5px] font-medium text-ink outline-none focus:border-brand"
+                              className="h-11 min-w-[180px] flex-1 rounded-xl border border-line bg-white px-3 text-[12px] font-medium text-ink outline-none focus:border-brand"
                             />
                             <button
                               type="button"
                               disabled={isPending}
                               onClick={() => handleResetPassword(acc)}
-                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white"
                             >
                               <Check size={13} />
                               Simpan Sandi
@@ -777,7 +785,7 @@ export default function AksesPage() {
 
                       {acc.role === "cashier" ? (
                         <div className="mt-3 border-t border-line/80 pt-3">
-                          <p className="text-[10.5px] font-bold text-[#6b5a50]">
+                          <p className="text-[12px] font-bold text-[#6b5a50]">
                             Izin Operasional Aktif ({activePermsCount}/
                             {PERMISSION_CATALOG.length}) — klik untuk ubah:
                           </p>
@@ -794,7 +802,7 @@ export default function AksesPage() {
                                   }
                                   aria-pressed={enabled}
                                   className={cn(
-                                    "min-h-[44px] rounded-full border px-3 text-[10.5px] font-bold transition",
+                                    "min-h-[44px] rounded-full border px-3 text-[12px] font-bold transition",
                                     enabled
                                       ? "border-brand bg-brand-tint text-brand-deep"
                                       : "border-line bg-[#fdfaf8] text-[#6b5a50] hover:bg-white",
@@ -808,7 +816,7 @@ export default function AksesPage() {
                           </div>
                         </div>
                       ) : (
-                        <p className="mt-2.5 text-[10.5px] text-[#6b5a50]">
+                        <p className="mt-2.5 text-[12px] text-[#6b5a50]">
                           Akses penuh ke seluruh modul operasional, laporan SAK EMKM, pengaturan, dan manajemen tim.
                         </p>
                       )}
