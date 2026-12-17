@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           <ArrowLeft size={14} />
           Kembali ke Pendaftaran
         </Link>
-        <h1 className="mt-4 text-[26px] font-extrabold tracking-[-0.03em] text-brand">
+        <h1 className="mt-4 text-[28px] font-extrabold tracking-[-0.03em] text-brand">
           Kebijakan Privasi
         </h1>
         <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[#6b5a50]">
