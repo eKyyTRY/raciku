@@ -1,3 +1,4 @@
+import { limitBusinessStory, STORY_MAX_CHARS } from "@/lib/business-story";
 import type {
   AccountCode,
   BusinessContext,
@@ -663,7 +664,8 @@ export function sanitizeJournalEntry(raw: unknown): JournalEntry | null {
 
 export function sanitizeBusinessContext(raw: unknown): BusinessContext | null {
   if (!isPlainObject(raw) || hasOwnForbiddenKey(raw)) return null;
-  const story = cleanSingleLineText(raw.story, 600);
+  const input = typeof raw.story === "string" ? raw.story.slice(0, STORY_MAX_CHARS) : "";
+  const story = limitBusinessStory(cleanSingleLineText(input, STORY_MAX_CHARS)).text;
   const presetKey = cleanSingleLineText(raw.presetKey, 32, "warung");
   const detectedCategory = cleanSingleLineText(
     raw.detectedCategory,
