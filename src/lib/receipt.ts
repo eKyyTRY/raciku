@@ -48,17 +48,17 @@ export function printSaleReceipt(
           header { padding: 4mm 0; text-align: center; border-bottom: 1px dashed #777; }
           h1 { margin: 0; font: 700 17px/1.2 system-ui, sans-serif; overflow-wrap: anywhere; }
           header p { margin: 5px 0 0; color: #51463f; }
-          .meta { padding: 3mm 0; border-bottom: 1px dashed #777; font-size: 10px; }
+          .meta { padding: 3mm 0; border-bottom: 1px dashed #777; font-size: 12px; }
           .meta div { display: flex; justify-content: space-between; gap: 8px; }
           .item { padding: 2.5mm 0; border-bottom: 1px dotted #aaa; }
           .item-name { font-weight: 700; overflow-wrap: anywhere; }
           .item-total { display: flex; justify-content: space-between; gap: 6px; margin-top: 1mm; }
-          .note { margin-top: 1mm; color: #51463f; font-size: 10px; }
+          .note { margin-top: 1mm; color: #51463f; font-size: 12px; }
           .totals { padding-top: 3mm; }
           .line { display: flex; justify-content: space-between; gap: 8px; margin: 1mm 0; }
           .grand { margin-top: 2mm; padding-top: 2mm; border-top: 1px solid #1c1410; font-size: 15px; font-weight: 800; }
           .status { margin-top: 4mm; padding: 2mm; border: 1px solid #777; text-align: center; font-weight: 800; }
-          footer { padding: 4mm 0 1mm; border-top: 1px dashed #777; text-align: center; font-size: 10px; }
+          footer { padding: 4mm 0 1mm; border-top: 1px dashed #777; text-align: center; font-size: 12px; }
         </style>
       </head>
       <body>
