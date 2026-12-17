@@ -12,6 +12,7 @@ import {
   demoSettings,
   mulberry32,
 } from "@/lib/data";
+import { buildDemoStoreSessions } from "@/lib/store-sessions";
 import type { WorkspaceSeed } from "@/lib/onboarding";
 import { addJakartaDays, jakartaWeekday } from "@/lib/utils";
 import type {
@@ -421,11 +422,14 @@ export function buildDemoSnapshot(): StoreSnapshot {
     };
   });
 
+  const { sessions: demoStoreSessions, salesWithSessions } =
+    buildDemoStoreSessions(sales, workingIngredients, movements, DEMO_ANCHOR_DATE);
+
   return {
     menus,
     ingredients: workingIngredients,
     recipes: { ...demoRecipes },
-    sales,
+    sales: salesWithSessions,
     purchases,
     expenses,
     recurringExpenses: [...demoRecurringExpenses],
@@ -433,10 +437,11 @@ export function buildDemoSnapshot(): StoreSnapshot {
     movements,
     journals,
     verifications,
+    storeSessions: demoStoreSessions,
     settings: { ...demoSettings },
     businessContext: {
       story:
-        "Kedai kopi di Bandung buka 08.00–22.00 dengan 4 karyawan melayani dine in, take away, dan ojol.",
+        "Kedai kopi di Bandung buka 08.00–22.00 dengan 3 karyawan melayani dine in, take away, dan ojol.",
       presetKey: "kopi",
       detectedCategory: demoSettings.category,
       city: demoSettings.city,

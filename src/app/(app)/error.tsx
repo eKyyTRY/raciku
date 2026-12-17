@@ -27,8 +27,8 @@ export default function AppSegmentError({
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
-              Pemulihan Tampilan · Kode {refCode}
+            <p className="text-[12px] font-semibold text-[#6b5a50]">
+              Pemulihan tampilan · Kode {refCode}
             </p>
             <h1
               id="app-error-title"
@@ -37,8 +37,8 @@ export default function AppSegmentError({
               Halaman ini terkendala saat memuat tampilan
             </h1>
             <p className="mt-2 text-[13px] leading-relaxed text-[#6b5a50]">
-              Catatan transaksi kasir, stok Moving Average, dan jurnal akuntansi
-              lokal di perangkat Anda tetap tersimpan aman dan tidak terhapus.
+              Catatan transaksi kasir, stok bahan, dan pembukuan
+              di perangkat Anda tetap tersimpan aman dan tidak terhapus.
             </p>
           </div>
         </div>

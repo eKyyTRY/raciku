@@ -7,29 +7,44 @@ import {
   resetPasswordAction,
 } from "@/app/actions/auth";
 import { PasswordRequirements } from "@/components/password-requirements";
+import { CaptchaWidget } from "@/components/captcha-widget";
+import { useLocationHash } from "@/hooks/use-location-hash";
 
 export function RequestPasswordResetForm() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [widgetVersion, setWidgetVersion] = useState(0);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const captchaToken = String(formData.get("captchaToken") ?? "");
     setMessage("");
     setError("");
     setPending(true);
     try {
-      const result = await requestPasswordResetAction(email);
+      const result = await requestPasswordResetAction(email, captchaToken);
       if (!result.ok) {
         setError(result.message);
+        if (result.retryAfterSec) setCooldown(result.retryAfterSec);
       } else {
         setMessage(result.message);
+        setCooldown(60);
       }
     } catch {
       setError("Permintaan belum berhasil. Coba lagi sebentar.");
     } finally {
       setPending(false);
+      setWidgetVersion((version) => version + 1);
     }
   }
 
@@ -52,6 +67,7 @@ export function RequestPasswordResetForm() {
           className="field mt-1.5 normal-case tracking-normal"
         />
       </label>
+      <CaptchaWidget key={widgetVersion} />
       {error ? (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">
           {error}
@@ -64,10 +80,10 @@ export function RequestPasswordResetForm() {
       ) : null}
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || cooldown > 0}
         className="min-h-11 w-full rounded-lg bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-deep disabled:cursor-wait disabled:opacity-60"
       >
-        {pending ? "Mengirim permintaan…" : "Kirim tautan reset"}
+        {pending ? "Mengirim permintaan…" : cooldown > 0 ? `Kirim ulang dalam ${cooldown} detik` : "Kirim tautan reset"}
       </button>
       <p className="text-center text-[12px] text-muted">
         <Link href="/login" className="font-semibold text-brand-deep hover:underline">
@@ -79,24 +95,22 @@ export function RequestPasswordResetForm() {
 }
 
 export function ResetPasswordForm() {
-  const [email, setEmail] = useState("");
-  const [token, setToken] = useState("");
-  const [ready, setReady] = useState(false);
+  const [tokenOverride, setTokenOverride] = useState<string | null>(null);
+  const hash = useLocationHash();
+  const params = new URLSearchParams(hash.slice(1));
+  const email = params.get("email") ?? "";
+  const token = tokenOverride ?? params.get("token") ?? "";
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.hash.slice(1));
-    setEmail(params.get("email") ?? "");
-    setToken(params.get("token") ?? "");
-    setReady(true);
-  }, []);
+  const [widgetVersion, setWidgetVersion] = useState(0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const captchaToken = String(formData.get("captchaToken") ?? "");
     setMessage("");
     setError("");
     setPending(true);
@@ -104,6 +118,7 @@ export function ResetPasswordForm() {
       const result = await resetPasswordAction({
         email,
         token,
+        captchaToken,
         newPassword,
         confirmPassword,
       });
@@ -112,7 +127,7 @@ export function ResetPasswordForm() {
         return;
       }
       setMessage(result.message);
-      setToken("");
+      setTokenOverride("");
       setNewPassword("");
       setConfirmPassword("");
       window.history.replaceState(null, "", window.location.pathname);
@@ -120,10 +135,9 @@ export function ResetPasswordForm() {
       setError("Reset kata sandi gagal. Minta tautan baru lalu coba lagi.");
     } finally {
       setPending(false);
+      setWidgetVersion((version) => version + 1);
     }
   }
-
-  if (!ready) return null;
 
   if (!token && message) {
     return (
@@ -156,6 +170,7 @@ export function ResetPasswordForm() {
         />
       </label>
       <PasswordRequirements password={newPassword} compact />
+      <CaptchaWidget key={widgetVersion} />
       <label
         htmlFor="reset-confirm-password"
         className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"

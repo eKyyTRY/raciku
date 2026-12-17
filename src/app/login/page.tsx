@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { loginAction, type AuthState } from "@/app/actions/auth";
 import { AuthFoldShell } from "@/components/auth-fold-shell";
+import { CaptchaWidget } from "@/components/captcha-widget";
 
 const initialState: AuthState = {};
 
@@ -66,7 +67,7 @@ export default function LoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Masukkan kata sandi (peka huruf besar/kecil)"
+              placeholder="Masukkan kata sandi"
               className="h-11 w-full rounded-lg border border-[#d9c8bc] bg-white pl-10 pr-11 text-[12.5px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
             />
             <button
@@ -89,16 +90,20 @@ export default function LoginPage() {
         </div>
 
         <p className="text-[12px] text-[#6b5a50]">
-          Kata sandi peka huruf besar/kecil · diverifikasi dengan Argon2id.
+          Kata sandi membedakan huruf besar dan kecil.
         </p>
 
+        <CaptchaWidget key={pending ? "pending" : "ready"} />
+
         {state.error ? (
-          <p
-            role="alert"
-            className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"
-          >
-            {state.error}
-          </p>
+          <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
+            <p>{state.error}</p>
+            {state.error.startsWith("Akun belum aktif") ? (
+              <Link href={`/verifikasi-email#email=${encodeURIComponent(email)}`} className="mt-1 inline-block text-brand-deep underline">
+                Masukkan kode verifikasi
+              </Link>
+            ) : null}
+          </div>
         ) : null}
 
         <button
@@ -107,7 +112,7 @@ export default function LoginPage() {
           className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-brand text-[13px] font-bold text-white transition hover:bg-brand-deep active:scale-[0.99] disabled:opacity-60"
         >
           {pending ? <Loader2 size={16} className="animate-spin" /> : null}
-          {pending ? "Memeriksa kredensial..." : "Masuk"}
+          {pending ? "Masuk..." : "Masuk"}
         </button>
       </form>
 

@@ -1,0 +1,69 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import { resendEmailVerificationAction, verifyEmailAction } from "@/app/actions/auth";
+import { CaptchaWidget } from "@/components/captcha-widget";
+import { useLocationHash } from "@/hooks/use-location-hash";
+
+export function EmailVerificationForm() {
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [widgetVersion, setWidgetVersion] = useState(0);
+  const hash = useLocationHash();
+  const hashParams = new URLSearchParams(hash.slice(1));
+  const hashEmail = hashParams.get("email") ?? "";
+  const hashCode = hashParams.get("code") ?? "";
+  const activeEmail = email || hashEmail;
+  const activeCode = code || hashCode;
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const captchaToken = String(new FormData(event.currentTarget).get("captchaToken") ?? "");
+    setPending(true); setError(""); setMessage("");
+    try {
+      const result = await verifyEmailAction(activeEmail, activeCode, captchaToken);
+      if (!result.ok) setError(result.message);
+    } catch {
+      setError("Verifikasi belum berhasil. Periksa kode lalu coba lagi.");
+    } finally { setPending(false); setWidgetVersion((version) => version + 1); }
+  }
+
+  async function resend() {
+    const form = document.querySelector<HTMLFormElement>("#email-verification-form");
+    const captchaToken = String(new FormData(form ?? undefined).get("captchaToken") ?? "");
+    setPending(true); setError(""); setMessage("");
+    try {
+      const result = await resendEmailVerificationAction(activeEmail, captchaToken);
+      if (result.ok) { setMessage(result.message); setCooldown(60); }
+      else { setError(result.message); setCooldown(result.retryAfterSec ?? 60); }
+    } catch { setError("Kode belum dapat dikirim. Coba lagi sebentar."); }
+    finally { setPending(false); setWidgetVersion((version) => version + 1); }
+  }
+
+  return <form id="email-verification-form" onSubmit={submit} className="space-y-3.5">
+    <p className="text-[13px] leading-relaxed text-muted">Masukkan kode enam digit yang kami kirim ke email pendaftaran. Kode berlaku 10 menit.</p>
+    <label htmlFor="verify-email" className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">Email akun
+      <input id="verify-email" type="email" autoComplete="email" required maxLength={120} value={activeEmail} onChange={(event) => setEmail(event.target.value)} className="field mt-1.5 normal-case tracking-normal" />
+    </label>
+    <label htmlFor="verify-code" className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">Kode verifikasi
+      <input id="verify-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={activeCode} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" className="field mt-1.5 text-center font-mono text-xl tracking-[0.45em]" />
+    </label>
+    <CaptchaWidget key={widgetVersion} />
+    {error ? <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">{error}</p> : null}
+    {message ? <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">{message}</p> : null}
+    <button type="submit" disabled={pending || activeCode.length !== 6} className="min-h-11 w-full rounded-lg bg-brand px-4 text-[12px] font-bold text-white disabled:opacity-60">{pending ? "Memeriksa…" : "Verifikasi email"}</button>
+    <button type="button" onClick={resend} disabled={pending || cooldown > 0 || !activeEmail} className="min-h-10 w-full rounded-lg border border-line px-4 text-[12px] font-bold text-brand-deep disabled:opacity-50">{cooldown > 0 ? `Kirim ulang dalam ${cooldown} detik` : "Kirim ulang kode"}</button>
+    <p className="text-center text-[12px] text-muted"><Link href="/login" className="font-semibold text-brand-deep hover:underline">Kembali ke Masuk</Link></p>
+  </form>;
+}

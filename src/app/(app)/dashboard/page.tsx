@@ -33,7 +33,7 @@ export default function DashboardPage() {
     duplicateMenu,
     deleteMenu,
   } = useData();
-  const [period, setPeriod] = useState<"7d" | "30d">("30d");
+  const [period, setPeriod] = useState<"today" | "7d" | "30d">("30d");
 
   const categoryOptions = useMemo(() => {
     const unique = [...new Set(menus.map((menu) => menu.category))];
@@ -99,17 +99,17 @@ export default function DashboardPage() {
         <section className="card mt-4 border-[#f2dccb] bg-[#fff8f2] p-5" data-tour="dashboard-setup">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[680px]">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12px] font-bold text-brand-deep">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-brand-deep">
                 <BookOpenCheck size={13} />
-                Konteks Usaha Aktif · Stok &amp; Menu Mulai dari 0
+                Usaha baru · stok &amp; menu mulai dari 0
               </span>
               <h2 className="mt-2 text-[17px] font-extrabold text-ink">
-                Workspace bersih siap diisi data riil tokomu
+                Siap diisi catatan tokomu
               </h2>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#6b5a50]">
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[#6b5a50]">
                 {businessContext?.story
-                  ? `Konteks tersimpan: “${businessContext.story}”. Gunakan rekomendasi bahan & takaran berbasis konteks saat menyusun resep pertama, lalu buat akun Kasir terpisah untuk operasional harian.`
-                  : "Mulai tambahkan resep menu dan stok bahan riil agar perhitungan HPP Moving Average dan laporan SAK EMKM akurat sejak hari pertama."}
+                  ? `Profil usaha tersimpan: "${businessContext.story}". Gunakan saran bahan saat menyusun resep pertama, lalu buat akun kasir bila perlu.`
+                  : "Mulai tambahkan resep menu dan stok bahan agar perhitungan modal dan laporan keuangan akurat sejak hari pertama."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -163,8 +163,8 @@ export default function DashboardPage() {
 
       <p className="mt-5 text-center text-[12px] font-medium text-[#9b897d]">
         {demo
-          ? "Data contoh Kedai Kopi Senja · seluruh KPI, grafik, dan alert dihitung dari transaksi & jurnal SAK EMKM"
-          : "Semua angka dihitung deterministik dari resep, transaksi kasir, dan kartu stok Moving Weighted Average"}
+          ? "Data contoh Kedai Kopi Senja · angka dihitung langsung dari transaksi dan catatan toko"
+          : "Semua angka dihitung langsung dari resep, transaksi kasir, dan catatan stok tokomu"}
       </p>
     </>
   );

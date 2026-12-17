@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const periodOptions = [
+  ["today", "Hari Ini"],
   ["7d", "7 Hari"],
   ["30d", "30 Hari"],
 ] as const;

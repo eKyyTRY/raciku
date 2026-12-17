@@ -235,8 +235,8 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             </span>
           </div>
 
-          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/75">
-            Konteks Awal Usaha
+          <p className="text-[12px] font-medium text-white/80">
+            Profil singkat usaha
           </p>
         </aside>
 
@@ -267,11 +267,11 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             {step === 1 ? (
               <div>
                 <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[32px]">
-                  Deskripsikan usahamu
+                  Ceritakan usahamu
                 </h1>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
-                  Tulis jenis kuliner dan jam buka. Pilih lokasi dari daftar
-                  pada langkah berikutnya. Stok dan menu tetap mulai dari 0.
+                  Tulis jenis kuliner dan jam buka. Lokasi dipilih di langkah
+                  berikutnya. Stok dan menu tetap mulai dari 0.
                 </p>
 
                 <BusinessStoryInput
@@ -315,7 +315,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             {step === 2 && result ? (
               <div>
                 <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
-                  Konfirmasi konteks
+                  Cek profil usaha
                 </h1>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-[#6b5a50]">
                   Sesuaikan profil singkat di bawah bila perlu.

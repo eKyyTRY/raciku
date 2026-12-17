@@ -181,6 +181,17 @@ export const MENU_PATCH_FIELDS = [
 const MAX_MENU_IMAGE_DATA_LENGTH = 140_000;
 const JPEG_DATA_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 
+export function sanitizeReceiptLogoData(value: unknown): string | undefined {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_MENU_IMAGE_DATA_LENGTH ||
+    !JPEG_DATA_URL.test(value)
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
 function sanitizeMenuImageData(value: unknown): string | undefined {
   if (
     typeof value !== "string" ||
@@ -356,6 +367,11 @@ export const SETTINGS_PATCH_FIELDS = [
   "notifStock",
   "notifDaily",
   "notifAi",
+  "receiptLogoData",
+  "receiptAddress",
+  "receiptPhone",
+  "receiptMessage",
+  "receiptPaperWidth",
 ] as const;
 
 export function sanitizeChannelMdr(raw: unknown): Record<string, number> | undefined {
@@ -381,6 +397,24 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<BusinessSettings>
   }
   if (typeof raw.owner === "string") {
     out.owner = cleanSingleLineText(raw.owner, 80);
+  }
+  if (raw.receiptLogoData === "" || raw.receiptLogoData === null) {
+    out.receiptLogoData = "";
+  } else if (raw.receiptLogoData !== undefined) {
+    const logo = sanitizeReceiptLogoData(raw.receiptLogoData);
+    if (logo) out.receiptLogoData = logo;
+  }
+  if (typeof raw.receiptAddress === "string") {
+    out.receiptAddress = cleanSingleLineText(raw.receiptAddress, 120);
+  }
+  if (typeof raw.receiptPhone === "string") {
+    out.receiptPhone = cleanSingleLineText(raw.receiptPhone, 32);
+  }
+  if (typeof raw.receiptMessage === "string") {
+    out.receiptMessage = cleanSingleLineText(raw.receiptMessage, 100);
+  }
+  if (raw.receiptPaperWidth === 58 || raw.receiptPaperWidth === 80) {
+    out.receiptPaperWidth = raw.receiptPaperWidth;
   }
   if (typeof raw.category === "string") {
     const clean = cleanSingleLineText(raw.category, 60);

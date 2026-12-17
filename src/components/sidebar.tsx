@@ -94,7 +94,7 @@ function NavItem({
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="sidebar-section px-3.5 pb-1 pt-3.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#9b897d]">
+    <p className="sidebar-section px-3.5 pb-1 pt-3.5 text-[11px] font-semibold text-[#9b897d]">
       {children}
     </p>
   );

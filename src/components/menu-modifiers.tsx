@@ -16,16 +16,13 @@ export function MenuHeader({ modifiers = false }: { modifiers?: boolean }) {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
-            {modifiers ? "Pilihan & harga tambahan" : "Resep → HPP Moving Average → Harga"}
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Menu &amp; Resep
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
             {modifiers
               ? "Atur pilihan seperti tingkat gula dan topping untuk satu atau beberapa menu."
-              : "Kelola bahan, takaran, yield, waste, dan HPP per porsi."}
+              : "Atur bahan, takaran resep, perkiraan susut, dan modal per porsi."}
           </p>
         </div>
 

@@ -68,12 +68,12 @@ function AccessGuideView({
               <h2 className="mt-1.5 text-[20px] font-extrabold tracking-[-0.03em] text-ink">
                 Apa Saja yang Dapat Diakses &amp; Dilakukan Akun Ini
               </h2>
-              <p className="mt-1 max-w-[640px] text-[12px] leading-relaxed text-[#6b5a50]">
-                Akun ini terhubung ke workspace <strong className="font-bold text-ink">{businessName}</strong> dengan{" "}
+              <p className="mt-1 max-w-[640px] text-[12.5px] leading-relaxed text-[#6b5a50]">
+                Akun ini terhubung ke toko <strong className="font-bold text-ink">{businessName}</strong> dengan{" "}
                 <strong className="font-bold text-ink">
-                  {allowedCount} dari {PERMISSION_CATALOG.length} kewenangan operasional
+                  {allowedCount} dari {PERMISSION_CATALOG.length} izin
                 </strong>{" "}
-                aktif. Semua transaksi yang Anda catat langsung tersinkron ke stok Moving Average dan pembukuan toko.
+                aktif. Semua transaksi yang dicatat langsung masuk ke stok dan pembukuan toko.
               </p>
             </div>
           </div>
@@ -167,7 +167,7 @@ function AccessGuideView({
 }
 
 export default function AksesPage() {
-  const { settings, role, permissions } = useData();
+  const { settings, role, permissions, demo } = useData();
   const isOwner = role === "owner";
 
   const [adminViewTab, setAdminViewTab] = useState<"manage" | "preview">(
@@ -383,14 +383,11 @@ export default function AksesPage() {
     return (
       <>
         <div className="mt-6">
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {settings.name} · Kontrol Akses Berbasis Peran (RBAC)
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Hak Akses Saya
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Daftar halaman dan tindakan operasional yang diizinkan untuk akun Kasir Anda.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            Daftar halaman dan tindakan yang diizinkan untuk akun Kasir Anda di {settings.name}.
           </p>
         </div>
 
@@ -411,14 +408,11 @@ export default function AksesPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {settings.name} · Akun Terpisah &amp; RBAC
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Tim &amp; Hak Akses
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Buat akun login terpisah untuk Kasir maupun Admin dan atur secara rinci halaman serta tindakan yang boleh dilakukan tiap pengguna.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            Buat akun masuk terpisah untuk Kasir atau Admin dan atur halaman serta tindakan yang boleh diakses.
           </p>
         </div>
 
@@ -434,6 +428,33 @@ export default function AksesPage() {
           ]}
         />
       </div>
+
+      {demo ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5">
+          <div>
+            <p className="text-[13px] font-bold text-amber-950">
+              Mode demo: kelola akun tim dibatasi
+            </p>
+            <p className="mt-0.5 text-[12px] text-amber-900/85">
+              Pembuatan dan perubahan akun kasir di server hanya aktif untuk akun terdaftar.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex min-h-[40px] items-center rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              Masuk
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-amber-300 bg-white px-4 text-[12px] font-bold text-amber-950 transition hover:bg-amber-100/70"
+            >
+              Daftar
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       {notice ? (
         <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800">
@@ -481,8 +502,8 @@ export default function AksesPage() {
 
             <form onSubmit={handleCreateAccount} className="mt-4 space-y-3.5">
               <label className="block">
-                <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
-                  Nama Lengkap Staf
+                <span className="text-[12.5px] font-semibold text-ink">
+                  Nama lengkap staf
                 </span>
                 <input
                   required
@@ -495,8 +516,8 @@ export default function AksesPage() {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
-                    Email Login Baru
+                  <span className="text-[12.5px] font-semibold text-ink">
+                    Email masuk baru
                   </span>
                   <input
                     required
@@ -509,8 +530,8 @@ export default function AksesPage() {
                 </label>
 
                 <label className="block">
-                  <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
-                    Kata Sandi Awal
+                  <span className="text-[12.5px] font-semibold text-ink">
+                    Kata sandi awal
                   </span>
                   <input
                     required
@@ -526,8 +547,8 @@ export default function AksesPage() {
               <PasswordRequirements password={newPassword} compact />
 
               <div>
-                <span className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#6b5a50]">
-                  Peran Akun
+                <span className="text-[12.5px] font-semibold text-ink">
+                  Peran akun
                 </span>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   <button

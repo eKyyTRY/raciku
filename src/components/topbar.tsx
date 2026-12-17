@@ -61,6 +61,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
     role,
     permissions,
     forecast14,
+    activeStoreSession,
   } = useData();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,7 +75,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
     if (loggingOut) return;
     if (await confirm({
       title: "Keluar dari akun?",
-      description: `Sesi ${user.name} di ${user.business} akan berakhir. Anda perlu masuk lagi untuk membuka workspace.`,
+      description: `Sesi ${user.name} di ${user.business} akan berakhir. Anda perlu masuk lagi untuk membuka toko.`,
       action: "Keluar",
       icon: LogOut,
     })) startLogout(logoutAction);
@@ -314,6 +315,35 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        {/* Store open/closed live status pill linking to /kasir */}
+        <Link
+          href="/kasir"
+          aria-label={
+            activeStoreSession
+              ? `Toko sedang buka (Shift ${activeStoreSession.shiftNumber}). Klik untuk buka Kasir.`
+              : "Toko sedang tutup. Klik untuk membuka toko di Kasir."
+          }
+          className={cn(
+            "hidden h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition md:inline-flex",
+            activeStoreSession
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "h-2 w-2 rounded-full",
+              activeStoreSession ? "bg-emerald-600" : "bg-[#9b897d]",
+            )}
+          />
+          <span>
+            {activeStoreSession
+              ? `Buka · Shift ${activeStoreSession.shiftNumber}`
+              : "Toko Tutup"}
+          </span>
+        </Link>
+
         {/* Read-only authenticated role badge linking to /akses */}
         <Link
           href="/akses"
