@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useMemo,
@@ -14,6 +15,8 @@ import {
   Database,
   Globe2,
   Loader2,
+  Lock,
+  LogIn,
   Package,
   RotateCcw,
   Scale,
@@ -116,6 +119,7 @@ export default function AiPage() {
     verifications,
     settings,
     role,
+    demo,
   } = useData();
   const isOwner = role === "owner";
   const online = useSyncExternalStore(
@@ -265,6 +269,39 @@ export default function AiPage() {
   const prompts = isOwner ? OWNER_PROMPTS : CASHIER_PROMPTS;
   const activeMenuCount = menus.filter((m) => m.status !== "Nonaktif").length;
 
+  if (demo) {
+    return (
+      <div className="mx-auto my-8 max-w-[560px]">
+        <section className="card p-6 text-center sm:p-8">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-tint text-brand-deep">
+            <Lock size={22} aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-[22px] font-extrabold tracking-[-0.03em] text-ink sm:text-[26px]">
+            Konsultan AI khusus akun terdaftar
+          </h1>
+          <p className="mx-auto mt-2 max-w-[440px] text-[13px] leading-relaxed text-[#6b5a50]">
+            Akun demo berjalan lokal di perangkat tanpa memanggil server AI. Masuk atau daftar akun gratis untuk tanya jawab langsung berdasarkan catatan tokomu.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              href="/login"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand-deep px-6 text-[13px] font-bold text-white transition hover:bg-[#7c2d12]"
+            >
+              <LogIn size={15} aria-hidden="true" />
+              Masuk Sekarang
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-6 text-[13px] font-bold text-ink transition hover:bg-brand-tint"
+            >
+              Daftar Gratis
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-168px)] w-full max-w-[840px] flex-col lg:min-h-[calc(100dvh-116px)]">
       {/* Sticky Minimal Workspace Header (anchored cleanly under sticky Topbar at any zoom) */}
@@ -376,9 +413,8 @@ export default function AiPage() {
             ))}
           </div>
           <p className="mt-3 text-[12px] leading-relaxed text-muted">
-            Semua angka internal diambil dari kalkulasi Moving Average, buku besar
-            SAK EMKM, dan prediktor kas. Referensi harga pasar eksternal selalu
-            ditandai terpisah.
+            Semua angka dihitung langsung dari catatan stok, kasir, dan keuangan
+            toko Anda. Referensi harga pasar selalu ditandai terpisah.
           </p>
         </section>
       ) : null}

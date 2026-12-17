@@ -3,6 +3,7 @@
 import {
   createWorkspaceStaffAccount,
   deleteWorkspaceStaffAccount,
+  isDemoSessionUser,
   listWorkspaceAccounts,
   persistAccountToSupabase,
   removeAccountFromSupabase,
@@ -48,6 +49,12 @@ export async function createStaffAction(input: {
       error: "Hanya akun Admin / Pemilik yang dapat menambahkan pengguna baru.",
     };
   }
+  if (isDemoSessionUser(session)) {
+    return {
+      ok: false,
+      error: "Pembuatan akun tim dinonaktifkan pada akun demo. Masuk atau daftar terlebih dahulu.",
+    };
+  }
 
   const rl = await checkAuthRateLimitDistributed(`staff-create:${session.email}`, 20);
   if (!rl.allowed) {
@@ -80,6 +87,12 @@ export async function updateStaffAction(input: {
     return {
       ok: false,
       error: "Hanya akun Admin / Pemilik yang dapat memperbarui izin akses.",
+    };
+  }
+  if (isDemoSessionUser(session)) {
+    return {
+      ok: false,
+      error: "Perubahan akun tim dinonaktifkan pada akun demo. Masuk atau daftar terlebih dahulu.",
     };
   }
 
@@ -115,6 +128,12 @@ export async function deleteStaffAction(
     return {
       ok: false,
       error: "Hanya akun Admin / Pemilik yang dapat menghapus akun pengguna.",
+    };
+  }
+  if (isDemoSessionUser(session)) {
+    return {
+      ok: false,
+      error: "Penghapusan akun tim dinonaktifkan pada akun demo. Masuk atau daftar terlebih dahulu.",
     };
   }
 

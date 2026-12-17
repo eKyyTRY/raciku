@@ -2174,6 +2174,185 @@ function computeLocalFallbackAnswer(
     };
   }
 
+  // 7b. Root-cause diagnosis: why profit/cash is negative, expenses, losses, cash drain
+  if (
+    /(minus|rugi|tekor|defisit|boncos|pengeluaran|biaya terbesar|biaya usaha|beban|boros|kemana|ke mana|penyebab|kenapa.*(keuangan|kas|saldo|laba|untung|kecil|sedikit)|keuangan.*(kenapa|mengapa|gimana|bagaimana|masalah|aneh))/.test(
+      lower,
+    )
+  ) {
+    const stmtRes = call("get_financial_statements", { range: "30d" });
+    const menuRes = call("get_menu_margins", { range: "30d" });
+    const d = stmtRes.data as Record<string, unknown>;
+    const is = d.incomeStatement as {
+      revenueNet: number;
+      cogs: number;
+      cogsAdjustment: number;
+      grossProfit: number;
+      totalOpex: number;
+      netProfit: number;
+      marginPct: number;
+      foodCostPct: number;
+      unitsSold: number;
+      bepUnits: number | null;
+      bepPerDay: number | null;
+    };
+    const cf = d.cashFlowStatement as {
+      openingCash: number;
+      operating: { netOperating: number };
+      investing: { netInvesting: number };
+      financing: { netFinancing: number };
+      closingCash: number;
+    };
+    const bs = d.balanceSheet as {
+      assets: { cash: number; bank: number; inventory: number; equipment: number };
+      liabilities: { accountsPayable: number };
+    };
+
+    // Breakdown actual expenses by category in the 30-day window
+    const { startDate, endDate } = resolvePeriodRange(snapshot, "30d");
+    const expenseByCat = new Map<string, number>();
+    let totalExpensesPaid = 0;
+    for (const exp of snapshot.expenses) {
+      const key = jakartaDateKey(exp.occurredAt);
+      if (key < startDate || key > endDate) continue;
+      expenseByCat.set(exp.category, (expenseByCat.get(exp.category) ?? 0) + exp.amount);
+      totalExpensesPaid += exp.paidAmount;
+    }
+    const topExpenses = [...expenseByCat.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+
+    let totalPurchasesPaid = 0;
+    for (const pur of snapshot.purchases) {
+      const key = jakartaDateKey(pur.occurredAt);
+      if (key < startDate || key > endDate) continue;
+      totalPurchasesPaid += pur.paidAmount;
+    }
+
+    let totalCapitalIn = 0;
+    let totalPriveOut = 0;
+    let totalAssetOut = 0;
+    for (const tx of snapshot.ownerTransactions) {
+      if (tx.type === "setor_modal") totalCapitalIn += tx.amount;
+      if (tx.type === "prive") totalPriveOut += tx.amount;
+      if (tx.type === "beli_aset") totalAssetOut += tx.amount;
+    }
+
+    const menuRows = ((menuRes.data as Record<string, unknown>).menus as Array<{
+      name: string;
+      marginPct: number;
+      unitsSold: number;
+    }>) ?? [];
+    const weakMenus = menuRows
+      .filter((m) => m.unitsSold > 0 && m.marginPct < snapshot.settings.minMargin)
+      .sort((a, b) => a.marginPct - b.marginPct)
+      .slice(0, 2);
+
+    const causes: string[] = [];
+    const actions: string[] = [];
+
+    if (is.totalOpex > is.grossProfit) {
+      const gap = is.totalOpex - is.grossProfit;
+      const topExpText =
+        topExpenses.length > 0
+          ? ` Pos terbesar: ${topExpenses.map(([cat, amt]) => `${cat} ${rupiah(amt)}`).join(", ")}.`
+          : "";
+      causes.push(
+        `Biaya usaha (${rupiah(is.totalOpex)}) lebih besar dari laba kotor (${rupiah(is.grossProfit)}), selisih ${rupiah(gap)}.${topExpText}`,
+      );
+      if (is.bepPerDay) {
+        actions.push(
+          `Kejar minimal ${is.bepPerDay} porsi/hari (titik impas) atau pangkas pos biaya terbesar agar laba kotor menutup biaya tetap.`,
+        );
+      } else {
+        actions.push(
+          `Tinjau ulang pos biaya terbesar${topExpenses[0] ? ` (${topExpenses[0][0]})` : ""} dan dorong penjualan menu bermargin tinggi.`,
+        );
+      }
+    } else if (topExpenses.length > 0) {
+      causes.push(
+        `Pengeluaran usaha 30 hari terakhir total ${rupiah(is.totalOpex)} (terbesar: ${topExpenses.map(([cat, amt]) => `${cat} ${rupiah(amt)}`).join(", ")}).`,
+      );
+    }
+
+    if (is.foodCostPct > 40) {
+      causes.push(
+        `Biaya bahan (food cost) mencapai ${formatPct(is.foodCostPct)} dari omzet (ideal kuliner 30–40%), memakan ${rupiah(is.cogs + is.cogsAdjustment)} dari penjualan ${rupiah(is.revenueNet)}.`,
+      );
+      actions.push(
+        "Cek ulang takaran resep dan harga beli bahan utama di halaman Menu & Stok.",
+      );
+    }
+
+    if (weakMenus.length > 0) {
+      causes.push(
+        `Ada menu terjual dengan margin tipis di bawah target ${snapshot.settings.minMargin}%: ${weakMenus.map((m) => `${m.name} (${formatPct(m.marginPct)})`).join(", ")}.`,
+      );
+      actions.push(
+        `Simulasikan penyesuaian harga atau bundling untuk ${weakMenus[0].name} di Simulasi Harga.`,
+      );
+    }
+
+    if (cf.closingCash < 0) {
+      const cashParts: string[] = [];
+      if (totalCapitalIn === 0 && cf.openingCash <= 0) {
+        cashParts.push("belum ada catatan Setor Modal / saldo kas awal");
+        actions.push(
+          "Catat saldo uang kas/bank awal lewat tombol Setor Modal di halaman Keuangan agar saldo kas sesuai kondisi nyata di laci/rekening.",
+        );
+      }
+      if (totalPurchasesPaid > 0) {
+        cashParts.push(
+          `belanja bahan tunai/bank ${rupiah(totalPurchasesPaid)} (saat ini tersimpan sebagai nilai stok gudang ${rupiah(bs.assets.inventory)})`,
+        );
+        if (bs.assets.inventory > is.revenueNet * 0.5) {
+          actions.push(
+            `Rem belanja bahan dulu karena masih ada stok senilai ${rupiah(bs.assets.inventory)} di gudang yang belum berputar jadi penjualan.`,
+          );
+        }
+      }
+      if (totalExpensesPaid > 0) {
+        cashParts.push(`pembayaran biaya usaha ${rupiah(totalExpensesPaid)}`);
+      }
+      if (totalAssetOut > 0) {
+        cashParts.push(`pembelian aset/peralatan ${rupiah(totalAssetOut)}`);
+      }
+      if (totalPriveOut > 0) {
+        cashParts.push(`tarik dana pemilik (prive) ${rupiah(totalPriveOut)}`);
+      }
+      if (cashParts.length > 0) {
+        causes.push(
+          `Saldo kas tercatat minus (${rupiah(cf.closingCash)}) terutama karena ${cashParts.join(", ")}.`,
+        );
+      }
+    }
+
+    if (causes.length === 0) {
+      causes.push(
+        `Omzet bersih ${rupiah(is.revenueNet)}, biaya bahan ${rupiah(is.cogs + is.cogsAdjustment)}, biaya usaha ${rupiah(is.totalOpex)}, sehingga laba bersih ${rupiah(is.netProfit)} dan saldo kas akhir ${rupiah(cf.closingCash)}.`,
+      );
+    }
+
+    if (actions.length === 0) {
+      actions.push(
+        "Pertahankan kontrol stok dan pantau jadwal biaya rutin di halaman Keuangan agar kas tetap aman.",
+      );
+    }
+
+    const headline =
+      is.netProfit < 0 || cf.closingCash < 0
+        ? `Penyebab utama keuangan ${snapshot.settings.name} minus (${stmtRes.periodLabel}):`
+        : `Kondisi keuangan ${snapshot.settings.name} saat ini positif (${stmtRes.periodLabel}):`;
+
+    return {
+      answer: `${headline}\n\n${causes.map((c) => `• ${c}`).join("\n")}\n\nRingkasan angkanya:\n• Penjualan bersih: ${rupiah(is.revenueNet)} (${is.unitsSold} porsi) → Laba kotor: ${rupiah(is.grossProfit)}\n• Biaya usaha: ${rupiah(is.totalOpex)} → Laba bersih: ${rupiah(is.netProfit)}\n• Saldo kas & bank akhir: ${rupiah(cf.closingCash)} (stok gudang: ${rupiah(bs.assets.inventory)})\n\nYang bisa langsung dicek:\n${actions.slice(0, 3).map((a, idx) => `${idx + 1}. ${a}`).join("\n")}`,
+      mode: "local-fallback",
+      toolsUsed,
+      externalReferencesUsed,
+      periodLabel: stmtRes.periodLabel,
+    };
+  }
+
   // 8. SAK EMKM Statements (Neraca, Arus Kas, Laba Rugi, Utang, Jurnal)
   if (
     /(neraca|sak emkm|laba rugi|arus kas|laporan keuangan|utang|modal|aset|ekuitas|jurnal|bep)/.test(

@@ -19,7 +19,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function optimizeProductImage(file: File): Promise<string> {
+export async function optimizeUploadedImage(file: File): Promise<string> {
   if (!ALLOWED_TYPES.has(file.type)) {
     throw new Error("Gunakan gambar JPG, PNG, atau WebP.");
   }
@@ -103,10 +103,20 @@ export function MenuImageInput({
   imageData,
   onChange,
   onProcessingChange,
+  title = "Gambar produk",
+  description = "JPG, PNG, atau WebP · maksimal 8 MB. Gambar diperkecil sebelum disimpan.",
+  previewAlt = "Pratinjau gambar produk",
+  inputLabel = "Pilih gambar produk",
+  disabled = false,
 }: {
   imageData?: string;
   onChange: (value?: string) => void;
   onProcessingChange?: (processing: boolean) => void;
+  title?: string;
+  description?: string;
+  previewAlt?: string;
+  inputLabel?: string;
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +128,7 @@ export function MenuImageInput({
     setBusy(true);
     onProcessingChange?.(true);
     try {
-      onChange(await optimizeProductImage(file));
+      onChange(await optimizeUploadedImage(file));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Gambar tidak dapat digunakan.");
     } finally {
@@ -134,19 +144,19 @@ export function MenuImageInput({
         {imageData ? (
           // Sanitization only permits small JPEG data URLs; uploaded images are re-encoded before storage.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageData} alt="Pratinjau gambar produk" className="h-full w-full object-cover" />
+          <img src={imageData} alt={previewAlt} className="h-full w-full object-cover" />
         ) : (
           <ImagePlus size={22} />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-bold text-ink">Gambar produk</p>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">JPG, PNG, atau WebP · maksimal 8 MB. Gambar diperkecil sebelum disimpan.</p>
+        <p className="text-[12px] font-bold text-ink">{title}</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            disabled={busy}
+            disabled={busy || disabled}
             className="min-h-10 rounded-full bg-brand-deep px-3.5 text-[12px] font-bold text-white disabled:opacity-60"
           >
             {busy ? "Memproses…" : imageData ? "Ganti gambar" : "Pilih gambar"}
@@ -158,7 +168,7 @@ export function MenuImageInput({
                 onChange(undefined);
                 setError("");
               }}
-              disabled={busy}
+              disabled={busy || disabled}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] font-semibold text-[#6b5a50] disabled:opacity-60"
             >
               <Trash2 size={13} /> Hapus
@@ -172,7 +182,8 @@ export function MenuImageInput({
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="sr-only"
-        aria-label="Pilih gambar produk"
+        aria-label={inputLabel}
+        disabled={disabled}
         onChange={(event) => void handleFile(event.target.files?.[0])}
       />
     </div>

@@ -15,6 +15,8 @@ export async function GET() {
       checks: {
         sessionSecretConfigured: readiness.sessionSecretConfigured,
         supabaseConfigured: readiness.supabaseConfigured,
+        smtpConfigured: readiness.smtpConfigured,
+        captchaConfigured: readiness.captchaConfigured,
         redisConfigured: readiness.redisConfigured,
         geminiConfigured: readiness.geminiConfigured,
         noPublicSecrets: readiness.publicSecretWarnings.length === 0,

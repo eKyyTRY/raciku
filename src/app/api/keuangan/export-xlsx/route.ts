@@ -4,6 +4,7 @@ import { buildFinancialWorkbookBuffer } from "@/lib/financial-xlsx";
 import { migrateToStoreSnapshot } from "@/lib/repository";
 import {
   getAccountByEmail,
+  isDemoSessionUser,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
 import { MAX_CHAT_BODY_BYTES } from "@/lib/security/ai-guard";
@@ -64,6 +65,16 @@ export async function POST(request: Request) {
           "AUTH_REQUIRED",
         ),
         { status: 401, headers: securityJsonHeaders() },
+      );
+    }
+
+    if (isDemoSessionUser(sessionCheck.user)) {
+      return NextResponse.json(
+        safeErrorPayload(
+          "Unduh laporan Excel (.xlsx) hanya tersedia untuk akun terdaftar. Masuk atau daftar terlebih dahulu.",
+          "DEMO_RESTRICTED",
+        ),
+        { status: 403, headers: securityJsonHeaders() },
       );
     }
 

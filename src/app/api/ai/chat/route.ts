@@ -10,6 +10,7 @@ import {
 import { migrateToStoreSnapshot } from "@/lib/repository";
 import {
   getAccountByEmail,
+  isDemoSessionUser,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
 import {
@@ -120,12 +121,14 @@ async function runGeminiWithSecurityLayers(
     : TOOL_DECLARATIONS;
 
   for (let turn = 0; turn <= MAX_TOOL_TURNS; turn++) {
+    // On the final turn, omit tool declarations so Gemini synthesizes a final text answer instead of looping.
+    const turnDeclarations = turn === MAX_TOOL_TURNS ? [] : allowedDeclarations;
     // Layer 1: Hardened API Wrapper
     const gatewayRes = await callGeminiGateway({
       apiKey,
       systemInstruction,
       contents,
-      declarations: allowedDeclarations,
+      declarations: turnDeclarations,
     });
 
     if (!gatewayRes.ok) {
@@ -146,6 +149,7 @@ async function runGeminiWithSecurityLayers(
 
     if (functionCalls.length === 0) {
       const rawAnswer = parts
+        .filter((p) => !p.thought)
         .map((p) => p.text ?? "")
         .join("\n")
         .trim();
@@ -279,6 +283,15 @@ export async function POST(request: Request) {
     let effectiveRole = "owner";
 
     if (sessionCheck.user) {
+      if (isDemoSessionUser(sessionCheck.user)) {
+        return NextResponse.json(
+          safeErrorPayload(
+            "Konsultan AI hanya tersedia untuk akun terdaftar. Masuk atau daftar terlebih dahulu untuk memakai fitur ini.",
+            "DEMO_RESTRICTED",
+          ),
+          { status: 403, headers: securityJsonHeaders() },
+        );
+      }
       await syncAccountStoreWithSupabase();
       const liveAccount = getAccountByEmail(sessionCheck.user.email);
       if (!liveAccount) {

@@ -17,6 +17,7 @@ import {
 } from "@/lib/security/rbac";
 import { cleanSingleLineText, isPlainObject } from "@/lib/security/sanitize";
 import { getSupabaseConfig } from "@/lib/security/server-env";
+import { SEEDED_FREE_ACCOUNT_EMAIL } from "@/lib/sample-workspace";
 import type { StaffPermissions, UserRole } from "@/types/racik";
 
 function assertServerContext(): void {
@@ -40,15 +41,35 @@ export interface StoredAccount {
   createdAt: string;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: string;
+  emailVerifiedAt?: string | null;
+  emailVerificationCodeHash?: string;
+  emailVerificationExpiresAt?: string;
 }
 
 export type PublicAccount = Omit<
   StoredAccount,
-  "passwordHash" | "passwordResetTokenHash" | "passwordResetExpiresAt"
+  | "passwordHash"
+  | "passwordResetTokenHash"
+  | "passwordResetExpiresAt"
+  | "emailVerificationCodeHash"
+  | "emailVerificationExpiresAt"
 >;
 
 export const DEMO_OWNER_EMAIL = "ayu@racik.id";
 export const DEMO_CASHIER_EMAIL = "kasir@racik.id";
+export function isDemoSessionUser(user?: {
+  email?: string;
+  plan?: string;
+} | null): boolean {
+  if (!user) return false;
+  const email = (user.email ?? "").trim().toLowerCase();
+  const plan = (user.plan ?? "").trim().toLowerCase();
+  return (
+    email === DEMO_OWNER_EMAIL ||
+    email === DEMO_CASHIER_EMAIL ||
+    plan === "demo"
+  );
+}
 export const DEMO_OWNER_PASSWORD = "Racik#2026";
 export const DEMO_CASHIER_PASSWORD = "Kasir#2026";
 
@@ -179,6 +200,7 @@ function toPublicAccount(account: StoredAccount): PublicAccount {
     active: account.active,
     isPrimaryOwner: account.isPrimaryOwner,
     createdAt: account.createdAt,
+    emailVerifiedAt: account.emailVerifiedAt,
   };
 }
 
@@ -228,6 +250,23 @@ function buildDefaultAccounts(): StoredAccount[] {
       isPrimaryOwner: false,
       createdAt,
     },
+    {
+      id: "acc-free-sample-owner",
+      name: "Bima Pratama",
+      email: SEEDED_FREE_ACCOUNT_EMAIL,
+      passwordHash: hashPassword(
+        "Bima#Racik2026",
+        "726163696b64656d6f6f776e65723032",
+      ),
+      business: "Kopi Purnama",
+      workspaceKey: SEEDED_FREE_ACCOUNT_EMAIL,
+      role: "owner",
+      plan: "Gratis",
+      permissions: { ...OWNER_PERMISSIONS },
+      active: true,
+      isPrimaryOwner: true,
+      createdAt,
+    },
   ];
 }
 
@@ -272,6 +311,21 @@ function parseStoredAccount(raw: unknown): StoredAccount | null {
       48,
       new Date().toISOString(),
     ),
+    emailVerifiedAt:
+      typeof raw.emailVerifiedAt === "string"
+        ? cleanSingleLineText(raw.emailVerifiedAt, 48)
+        : raw.emailVerifiedAt === null
+          ? null
+          : cleanSingleLineText(raw.createdAt, 48, new Date().toISOString()),
+    emailVerificationCodeHash:
+      typeof raw.emailVerificationCodeHash === "string" &&
+      /^[a-f0-9]{64}$/i.test(raw.emailVerificationCodeHash)
+        ? raw.emailVerificationCodeHash.toLowerCase()
+        : undefined,
+    emailVerificationExpiresAt:
+      typeof raw.emailVerificationExpiresAt === "string"
+        ? cleanSingleLineText(raw.emailVerificationExpiresAt, 48)
+        : undefined,
     passwordResetTokenHash:
       typeof raw.passwordResetTokenHash === "string" &&
       /^[a-f0-9]{64}$/i.test(raw.passwordResetTokenHash)
@@ -332,6 +386,21 @@ function loadStore(): Map<string, StoredAccount> {
       // Corrupted file falls back to clean seeded accounts.
     }
   } else {
+    persistMap(map, filePath);
+  }
+
+  const seededFreeAccount = map.get(SEEDED_FREE_ACCOUNT_EMAIL);
+  if (
+    seededFreeAccount &&
+    ["acc-demo-owner-2", "acc-free-sample-owner"].includes(
+      seededFreeAccount.id,
+    ) &&
+    seededFreeAccount.plan !== "Gratis"
+  ) {
+    map.set(SEEDED_FREE_ACCOUNT_EMAIL, {
+      ...seededFreeAccount,
+      plan: "Gratis",
+    });
     persistMap(map, filePath);
   }
 
@@ -398,6 +467,9 @@ export function authenticateAccount(
       ok: false,
       error: "Akun ini sedang dinonaktifkan oleh Admin toko.",
     };
+  }
+  if (acc.emailVerifiedAt === null) {
+    return { ok: false, error: "Akun belum aktif. Masukkan kode dari email untuk memverifikasi alamat Anda." };
   }
 
   // Transparently upgrade legacy scrypt hashes to Argon2id on successful login
@@ -527,6 +599,7 @@ export function registerOwnerAccount(input: {
   business: string;
   email: string;
   password: string;
+  requireEmailVerification?: boolean;
 }): { ok: true; account: PublicAccount } | { ok: false; error: string } {
   assertServerContext();
   const name = cleanSingleLineText(input.name, 80);
@@ -569,11 +642,48 @@ export function registerOwnerAccount(input: {
     active: true,
     isPrimaryOwner: true,
     createdAt: new Date().toISOString(),
+    emailVerifiedAt: input.requireEmailVerification
+      ? null
+      : new Date().toISOString(),
   };
 
   store.set(email, created);
   saveStore(store);
   return { ok: true, account: toPublicAccount(created) };
+}
+
+export function setEmailVerificationCode(email: string, code: string, expiresAt: string): boolean {
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || account.emailVerifiedAt) return false;
+  store.set(cleanEmail, {
+    ...account,
+    emailVerificationCodeHash: createHash("sha256").update(code).digest("hex"),
+    emailVerificationExpiresAt: expiresAt,
+  });
+  saveStore(store);
+  return true;
+}
+
+export function verifyAccountEmail(email: string, code: string): { ok: boolean; error?: string } {
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || account.emailVerifiedAt || !account.emailVerificationCodeHash || !account.emailVerificationExpiresAt) {
+    return { ok: false, error: "Kode tidak valid atau sudah kedaluwarsa." };
+  }
+  if (Date.parse(account.emailVerificationExpiresAt) <= Date.now()) {
+    return { ok: false, error: "Kode tidak valid atau sudah kedaluwarsa." };
+  }
+  const actual = createHash("sha256").update(code).digest();
+  const expected = Buffer.from(account.emailVerificationCodeHash, "hex");
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    return { ok: false, error: "Kode tidak valid atau sudah kedaluwarsa." };
+  }
+  store.set(cleanEmail, { ...account, emailVerifiedAt: new Date().toISOString(), emailVerificationCodeHash: undefined, emailVerificationExpiresAt: undefined });
+  saveStore(store);
+  return { ok: true };
 }
 
 export function listWorkspaceAccounts(workspaceKey: string): PublicAccount[] {
@@ -808,10 +918,12 @@ const SUPABASE_TIMEOUT_MS = 4_000;
 const SUPABASE_CACHE_TTL_MS = 5_000;
 let lastSupabaseSyncAt = 0;
 
-function supabaseHeaders(serviceRoleKey: string): Record<string, string> {
+function supabaseHeaders(serverKey: string): Record<string, string> {
   return {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+    apikey: serverKey,
+    ...(serverKey.startsWith("eyJ")
+      ? { Authorization: `Bearer ${serverKey}` }
+      : {}),
     "Content-Type": "application/json",
   };
 }
@@ -835,6 +947,12 @@ function rowToStoredAccount(row: unknown): StoredAccount | null {
       row.password_reset_token_hash ?? row.passwordResetTokenHash,
     passwordResetExpiresAt:
       row.password_reset_expires_at ?? row.passwordResetExpiresAt,
+    emailVerifiedAt:
+      row.email_verified_at !== undefined
+        ? row.email_verified_at
+        : row.emailVerifiedAt,
+    emailVerificationCodeHash: row.email_verification_code_hash ?? row.emailVerificationCodeHash,
+    emailVerificationExpiresAt: row.email_verification_expires_at ?? row.emailVerificationExpiresAt,
   });
 }
 
@@ -854,6 +972,9 @@ function storedAccountToRow(acc: StoredAccount): Record<string, unknown> {
     created_at: acc.createdAt,
     password_reset_token_hash: acc.passwordResetTokenHash ?? null,
     password_reset_expires_at: acc.passwordResetExpiresAt ?? null,
+    email_verified_at: acc.emailVerifiedAt ?? null,
+    email_verification_code_hash: acc.emailVerificationCodeHash ?? null,
+    email_verification_expires_at: acc.emailVerificationExpiresAt ?? null,
   };
 }
 
@@ -878,7 +999,7 @@ export async function syncAccountStoreWithSupabase(
   try {
     const res = await fetch(`${cfg.url}/rest/v1/racik_accounts?select=*`, {
       method: "GET",
-      headers: supabaseHeaders(cfg.serviceRoleKey),
+      headers: supabaseHeaders(cfg.serverKey),
       signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -919,7 +1040,7 @@ export async function persistAccountToSupabase(email: string): Promise<boolean> 
       {
         method: "POST",
         headers: {
-          ...supabaseHeaders(cfg.serviceRoleKey),
+          ...supabaseHeaders(cfg.serverKey),
           Prefer: "resolution=merge-duplicates,return=minimal",
         },
         body: JSON.stringify(storedAccountToRow(acc)),
@@ -944,7 +1065,7 @@ export async function removeAccountFromSupabase(email: string): Promise<boolean>
       {
         method: "DELETE",
         headers: {
-          ...supabaseHeaders(cfg.serviceRoleKey),
+          ...supabaseHeaders(cfg.serverKey),
           Prefer: "return=minimal",
         },
         signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),

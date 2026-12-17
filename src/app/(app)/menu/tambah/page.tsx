@@ -69,7 +69,7 @@ function RupiahInput({ label, value, placeholder, onChange }: {
 }) {
   return (
     <label className="block min-w-0">
-      <span className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted">
+      <span className="text-[12.5px] font-semibold text-ink">
         {label}
       </span>
       <span className="relative mt-1.5 block">
@@ -376,7 +376,7 @@ function MenuForm({
       return;
     }
     if (priceNumber <= hppNumber) {
-      setError("Harga jual harus lebih besar dari HPP.");
+      setError("Harga jual harus lebih tinggi dari modal (HPP).");
       return;
     }
 
@@ -481,8 +481,8 @@ function MenuForm({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-[#6b5a50]">
-                  Nama Menu
+                <span className="text-[12.5px] font-semibold text-ink">
+                  Nama menu
                 </span>
                 <input
                   value={name}
@@ -492,13 +492,13 @@ function MenuForm({
                   }}
                   placeholder="Contoh: Es Kopi Susu Gula Aren"
                   autoFocus
-                  className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#9c897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/40"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[13px] font-medium text-ink outline-none transition placeholder:text-[#9c897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-4 focus:ring-[#fbe0cc]/40"
                 />
               </label>
 
               <div>
                 <label className="block">
-                  <span className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-[#6b5a50]">
+                  <span className="text-[12.5px] font-semibold text-ink">
                     Kategori
                   </span>
                   <select
@@ -595,8 +595,8 @@ function MenuForm({
               stretch
               tinted
               options={[
-                ["recipe", "Susun Resep (" + lines.length + ")"],
-                ["estimate", "Estimasi HPP Manual"],
+                ["recipe", "Susun resep (" + lines.length + ")"],
+                ["estimate", "Isi modal manual"],
               ]}
             />
 
@@ -617,14 +617,14 @@ function MenuForm({
                       <div className="mt-2 rounded-xl border border-[#f2dccb] bg-white p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="text-[12px] font-bold text-ink">
-                              Rekomendasi Bahan &amp; Takaran Resep
+                            <p className="text-[12.5px] font-bold text-ink">
+                              Saran bahan &amp; takaran
                               {ingredientSuggestions.matchedMenuName
                                 ? ` (${ingredientSuggestions.matchedMenuName})`
                                 : ""}
                             </p>
                             <p className="text-[12px] text-[#6b5a50]">
-                              Bahan baru otomatis dicatat ke master dengan stok 0; sesuaikan harga beli referensi bila perlu.
+                              Bahan baru otomatis masuk daftar stok (awal 0). Harga belinya bisa diubah di sini.
                             </p>
                           </div>
                           <button
@@ -632,7 +632,7 @@ function MenuForm({
                             onClick={handleUseAllRecommendedIngredients}
                             className="min-h-[44px] rounded-full bg-brand-tint px-3.5 text-[12px] font-bold text-brand-deep transition hover:bg-brand-soft"
                           >
-                            Pakai Semua Rekomendasi
+                            Pakai semua saran
                           </button>
                         </div>
 
@@ -665,8 +665,8 @@ function MenuForm({
                                   </p>
                                   <p className="text-[12px] text-[#6b5a50]">
                                     {existingMaster
-                                      ? `Sudah di master (${rupiah(Math.round(effectiveUnitCost(existingMaster)))}/${existingMaster.usageUnit})`
-                                      : `Konversi 1 ${rec.purchaseUnit} = ${rec.conversionFactor} ${rec.usageUnit}`}
+                                      ? `Sudah ada di stok (${rupiah(Math.round(effectiveUnitCost(existingMaster)))}/${existingMaster.usageUnit})`
+                                      : `1 ${rec.purchaseUnit} = ${rec.conversionFactor} ${rec.usageUnit}`}
                                   </p>
                                 </div>
 
@@ -710,9 +710,7 @@ function MenuForm({
                                   >
                                     {alreadyInLines
                                       ? "Dipakai"
-                                      : existingMaster
-                                        ? "+ Pakai"
-                                        : "+ Buat (Stok 0) & Pakai"}
+                                      : "+ Pakai"}
                                   </button>
                                 </div>
                               </div>
@@ -917,12 +915,12 @@ function MenuForm({
                   </div>
                 ) : (
                   <p className="text-[12px] text-muted">
-                    Tambahkan bahan dan takarannya untuk menghitung HPP otomatis.
+                    Tambahkan bahan dan takarannya untuk menghitung modal otomatis.
                   </p>
                 )}
 
-                <div className="flex items-center justify-between text-[12px] text-muted">
-                  <label htmlFor="menu-waste">Toleransi susut (%)</label>
+                <div className="flex items-center justify-between text-[12.5px] text-muted">
+                  <label htmlFor="menu-waste">Perkiraan susut (%)</label>
                   <input
                     id="menu-waste"
                     type="number"
@@ -937,7 +935,7 @@ function MenuForm({
             ) : (
               <div className="grid items-center gap-4 sm:grid-cols-2 sm:gap-6">
                 <RupiahInput
-                  label="Estimasi HPP per porsi"
+                  label="Modal per porsi (HPP)"
                   value={manualHpp}
                   placeholder="0"
                   onChange={(value) => {
@@ -946,12 +944,12 @@ function MenuForm({
                   }}
                 />
                 <div className="space-y-1 text-sm leading-relaxed text-muted">
-                  <p>Masukkan total biaya bahan dan kemasan untuk satu porsi.</p>
-                  <p className="font-semibold text-ink">Bahan Rp8.000 + kemasan Rp1.000 = HPP Rp9.000.</p>
+                  <p>Total biaya bahan dan kemasan untuk satu porsi.</p>
+                  <p className="font-semibold text-ink">Contoh: bahan Rp8.000 + kemasan Rp1.000 = Rp9.000.</p>
                 </div>
                 {lines.length > 0 && (
                   <p className="text-sm text-amber-800 sm:col-span-2">
-                    Mode manual hanya menyimpan estimasi HPP. Pilih Susun Resep untuk menyimpan {lines.length} bahan yang sudah dimasukkan.
+                    Mode manual hanya menyimpan angka modal. Pilih Susun resep untuk menyimpan {lines.length} bahan yang sudah dimasukkan.
                   </p>
                 )}
               </div>
@@ -960,7 +958,7 @@ function MenuForm({
         </div>
 
         <section className="card min-w-0 space-y-4 p-4 sm:p-6 xl:sticky xl:top-24">
-          <h2 className="text-lg font-extrabold text-ink">Harga dan margin</h2>
+          <h2 className="text-lg font-extrabold text-ink">Harga &amp; untung</h2>
           <RupiahInput
             label="Harga jual per porsi"
             value={price}
@@ -972,16 +970,16 @@ function MenuForm({
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-sm">
             <span className="font-medium text-muted">
-              {mode === "recipe" ? "HPP dari resep" : "HPP manual"}
+              {mode === "recipe" ? "Modal dari resep" : "Modal manual"}
             </span>
             <output className="tabular font-bold text-ink">
-              {hasHpp ? rupiah(hppNumber) : "—"}
+              {hasHpp ? rupiah(hppNumber) : "-"}
             </output>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-tint px-3.5 py-3">
             <div>
               <p className="text-[12px] font-semibold text-muted">
-                Margin otomatis
+                Margin
               </p>
               <p
                 className={cn(
@@ -993,12 +991,12 @@ function MenuForm({
                     : "text-[#9c897d]",
                 )}
               >
-                {canPreviewMargin ? `${margin}%` : "—"}
+                {canPreviewMargin ? `${margin}%` : "-"}
               </p>
             </div>
             <div className="text-right">
               <p className="text-[12px] font-semibold text-muted">
-                Laba / porsi
+                Untung / porsi
               </p>
               <p
                 className={cn(
@@ -1006,7 +1004,7 @@ function MenuForm({
                   canPreviewMargin ? "text-ink" : "text-[#9c897d]",
                 )}
               >
-                {canPreviewMargin ? rupiah(priceNumber - hppNumber) : "—"}
+                {canPreviewMargin ? rupiah(priceNumber - hppNumber) : "-"}
               </p>
             </div>
           </div>

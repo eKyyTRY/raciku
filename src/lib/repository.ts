@@ -16,6 +16,8 @@ import {
   sanitizePurchaseRecord,
   sanitizeRecipeRecord,
   sanitizeRecurringExpenseInput,
+  sanitizeReceiptLogoData,
+  sanitizeSettingsPatch,
   sanitizeVerificationItem,
 } from "@/lib/security/sanitize";
 import { legacyWorkspaceStorageKeys, workspaceStorageKey } from "@/lib/workspace";
@@ -71,6 +73,7 @@ function normalizePaymentMethod(raw: unknown): PaymentMethod {
 
 function normalizeSettings(raw: unknown): BusinessSettings {
   const obj = isRecord(raw) && !hasOwnForbiddenKey(raw) ? raw : {};
+  const receiptSettings = sanitizeSettingsPatch(obj);
   const mdr = sanitizeChannelMdr(obj.defaultChannelMdr) ?? {
     ...demoSettings.defaultChannelMdr,
   };
@@ -98,6 +101,11 @@ function normalizeSettings(raw: unknown): BusinessSettings {
     notifStock: typeof obj.notifStock === "boolean" ? obj.notifStock : true,
     notifDaily: typeof obj.notifDaily === "boolean" ? obj.notifDaily : true,
     notifAi: typeof obj.notifAi === "boolean" ? obj.notifAi : false,
+    receiptLogoData: sanitizeReceiptLogoData(obj.receiptLogoData),
+    receiptAddress: receiptSettings.receiptAddress,
+    receiptPhone: receiptSettings.receiptPhone,
+    receiptMessage: receiptSettings.receiptMessage,
+    receiptPaperWidth: obj.receiptPaperWidth === 58 ? 58 : 80,
   };
 }
 
@@ -231,6 +239,8 @@ function normalizeSale(
         : undefined,
     idempotencyKey:
       typeof raw.idempotencyKey === "string" ? raw.idempotencyKey : undefined,
+    sessionId:
+      typeof raw.sessionId === "string" ? raw.sessionId : undefined,
     createdByEmail:
       typeof raw.createdByEmail === "string"
         ? asString(raw.createdByEmail).trim().toLowerCase().slice(0, 120)
@@ -592,6 +602,16 @@ export function migrateToStoreSnapshot(
     movements,
     journals,
     verifications,
+    storeSessions: Array.isArray(raw.storeSessions)
+      ? (raw.storeSessions.filter(
+          (item): item is NonNullable<StoreSnapshot["storeSessions"]>[number] =>
+            isRecord(item) &&
+            !hasOwnForbiddenKey(item) &&
+            typeof item.id === "string" &&
+            typeof item.dateKey === "string" &&
+            (item.status === "open" || item.status === "closed"),
+        ) as StoreSnapshot["storeSessions"])
+      : [],
     activityLog,
     settings: normalizeSettings(raw.settings),
     businessContext: sanitizeBusinessContext(raw.businessContext),
@@ -694,7 +714,7 @@ export interface PendingSyncMutation {
 /**
  * Server-mediated workspace sync adapter.
  * Routes all reads/writes through `/api/workspace/snapshot` so credentials
- * (`SUPABASE_SERVICE_ROLE_KEY`) remain strictly server-side and Admin + Cashier
+ * (`SUPABASE_SECRET_KEY` or legacy `SUPABASE_SERVICE_ROLE_KEY`) remain server-side and Admin + Cashier
  * devices sharing a `workspaceKey` stay synchronized automatically.
  */
 export class SupabaseSyncAdapter {

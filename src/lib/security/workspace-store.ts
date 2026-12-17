@@ -40,10 +40,12 @@ function localWorkspaceFilePath(workspaceKey: string): string {
   return path.join(resolveWorkspacesDir(), `${digest}.json`);
 }
 
-function supabaseHeaders(serviceRoleKey: string): Record<string, string> {
+function supabaseHeaders(serverKey: string): Record<string, string> {
   return {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+    apikey: serverKey,
+    ...(serverKey.startsWith("eyJ")
+      ? { Authorization: `Bearer ${serverKey}` }
+      : {}),
     "Content-Type": "application/json",
   };
 }
@@ -65,7 +67,7 @@ export async function loadWorkspaceSnapshot(
         `${cfg.url}/rest/v1/racik_workspaces?workspace_key=eq.${encodeURIComponent(cleanKey)}&select=workspace_key,snapshot,updated_at,updated_by&limit=1`,
         {
           method: "GET",
-          headers: supabaseHeaders(cfg.serviceRoleKey),
+          headers: supabaseHeaders(cfg.serverKey),
           signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
         },
       );
@@ -146,7 +148,7 @@ export async function saveWorkspaceSnapshot(
         {
           method: "POST",
           headers: {
-            ...supabaseHeaders(cfg.serviceRoleKey),
+            ...supabaseHeaders(cfg.serverKey),
             Prefer: "resolution=merge-duplicates,return=minimal",
           },
           body: JSON.stringify({

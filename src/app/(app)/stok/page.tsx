@@ -9,9 +9,13 @@ import { useConfirm } from "@/components/confirmation-modal";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUpDown,
   BookOpen,
   Boxes,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   MoreHorizontal,
   PackageCheck,
@@ -433,7 +437,7 @@ function PurchaseModal({
               id="purchase-modal-title"
               className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
             >
-              Belanja Stok{item.currentStock < 0 ? " & Rekonsiliasi" : ""}
+              Belanja Stok{item.currentStock < 0 ? " & Penyesuaian" : ""}
             </h2>
             <p className="mt-1 text-[12px] text-muted">
               Stok sekarang:{" "}
@@ -594,7 +598,7 @@ function PurchaseModal({
             >
               <p className="font-bold">
                 {item.currentStock < 0
-                  ? "Simulasi Rekonsiliasi Stok Minus"
+                  ? "Simulasi Penyesuaian Stok Minus"
                   : "Ringkasan biaya bahan"}
               </p>
               <div className="mt-1.5 space-y-1 text-[12px]">
@@ -1415,20 +1419,26 @@ export default function StokPage() {
     stockMovements,
     purchases,
     verifications,
-    settings,
     recordPurchase,
     recordWaste,
     updateStockPrice,
     addIngredient,
+    deleteIngredient,
     role,
     permissions,
   } = useData();
 
   const [query, setQuery] = useState("");
+  const [logQuery, setLogQuery] = useState("");
+  const [logType, setLogType] = useState<string>("all");
+  const [logSort, setLogSort] = useState<"newest" | "value" | "qty">("newest");
+  const [logPage, setLogPage] = useState(1);
   const [purchasedBatch, setPurchasedBatch] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"success" | "error">("success");
   const [modal, setModal] = useState<ModalState>(null);
   const pay = useSettlePayable(showNotice);
+  const confirm = useConfirm();
   const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const [stockCardIngredient, setStockCardIngredient] =
     useState<Ingredient | null>(null);
@@ -1481,6 +1491,46 @@ export default function StokPage() {
         item.purchaseUnit.toLowerCase().includes(needle),
     );
   }, [ingredients, query]);
+
+  const LOG_PAGE_SIZE = 8;
+  const filteredMovements = useMemo(() => {
+    const ingMap = new Map(ingredients.map((i) => [i.id, i]));
+    const q = logQuery.trim().toLowerCase();
+    const list = stockMovements.filter((mov) => {
+      if (logType !== "all" && mov.type !== logType) return false;
+      if (!q) return true;
+      const ingName = ingMap.get(mov.ingredientId)?.name ?? mov.ingredientId;
+      const hay = [
+        ingName,
+        mov.note,
+        MOVEMENT_LABEL[mov.type],
+        jakartaDateLabel(mov.occurredAt),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+    if (logSort === "value") {
+      return [...list].sort(
+        (a, b) => Math.abs(b.totalValue) - Math.abs(a.totalValue),
+      );
+    }
+    if (logSort === "qty") {
+      return [...list].sort((a, b) => Math.abs(b.qty) - Math.abs(a.qty));
+    }
+    return list;
+  }, [stockMovements, ingredients, logQuery, logType, logSort]);
+
+  const logTotalPages = Math.max(
+    1,
+    Math.ceil(filteredMovements.length / LOG_PAGE_SIZE),
+  );
+  const safeLogPage = Math.min(logPage, logTotalPages);
+  const logStartIndex = (safeLogPage - 1) * LOG_PAGE_SIZE;
+  const pagedMovements = filteredMovements.slice(
+    logStartIndex,
+    logStartIndex + LOG_PAGE_SIZE,
+  );
 
   const critical = useMemo(
     () => ingredients.filter((item) => stockStatus(item) !== "Aman"),
@@ -1566,9 +1616,10 @@ export default function StokPage() {
     [suggestions],
   );
 
-  function showNotice(msg: string) {
+  function showNotice(msg: string, tone: "success" | "error" = "success") {
+    setNoticeTone(tone);
     setNotice(msg);
-    window.setTimeout(() => setNotice(""), 3200);
+    window.setTimeout(() => setNotice(""), 4200);
   }
 
   function recordAllPurchases() {
@@ -1598,14 +1649,11 @@ export default function StokPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {ingredients.length} bahan · batas margin {settings.minMargin}%
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Stok &amp; Pembelian
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Pantau biaya bahan, periksa stok, catat pembelian, dan lihat riwayatnya.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            Pantau harga bahan, cek sisa stok, catat belanja, dan lihat riwayatnya.
           </p>
         </div>
 
@@ -1639,7 +1687,15 @@ export default function StokPage() {
       </div>
 
       {notice ? (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800">
+        <div
+          role={noticeTone === "error" ? "alert" : "status"}
+          className={cn(
+            "mt-4 rounded-2xl border px-4 py-3 text-[12px] font-semibold",
+            noticeTone === "error"
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800",
+          )}
+        >
           {notice}
         </div>
       ) : null}
@@ -1658,7 +1714,7 @@ export default function StokPage() {
                 <p className="mt-0.5 text-[12px] text-rose-800">
                   Kasir tetap berjalan saat stok sistem minus memakai estimasi{" "}
                   <span className="font-bold">last valid average cost</span>.
-                  Rekonsiliasi nota belanja atau opname fisik untuk menutup
+                  Catat nota belanja atau hitung stok fisik untuk menutup
                   selisih biaya bahan.
                 </p>
               </div>
@@ -1727,7 +1783,7 @@ export default function StokPage() {
                         }
                         className="h-11 flex-1 rounded-full bg-brand-deep px-3.5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                       >
-                        Rekonsiliasi Nota Belanja
+                        Catat Nota Belanja
                       </button>
                     ) : null}
                     {canOpnameOrWaste ? (
@@ -2164,71 +2220,147 @@ export default function StokPage() {
       </div>
 
       <section className="card mt-4 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-bold text-ink">
-              Riwayat Pergerakan Stok (Terbaru)
+            <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">
+              Riwayat Pergerakan Stok
             </h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              Riwayat perubahan bahan menyesuaikan nilai persediaan pada laporan.
+              Catatan perubahan bahan yang terhubung langsung ke stok utama dan laporan.
             </p>
           </div>
-          <span className="text-[12px] font-semibold text-muted">
-            {stockMovements.length} catatan
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search
+                size={14}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9b897d]"
+              />
+              <input
+                value={logQuery}
+                onChange={(event) => {
+                  setLogQuery(event.target.value);
+                  setLogPage(1);
+                }}
+                placeholder="Cari bahan, catatan..."
+                aria-label="Cari riwayat pergerakan stok"
+                className="h-10 w-[170px] rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60 sm:w-[200px]"
+              />
+            </div>
+
+            <div className="relative">
+              <select
+                value={logType}
+                onChange={(event) => {
+                  setLogType(event.target.value);
+                  setLogPage(1);
+                }}
+                aria-label="Filter tipe pergerakan stok"
+                className="h-10 appearance-none rounded-full border border-line bg-white pl-3.5 pr-8 text-[12px] font-semibold text-[#6b5a50] outline-none transition hover:bg-brand-tint focus:border-[#f5c9a8]"
+              >
+                <option value="all">Semua</option>
+                <option value="masuk">{MOVEMENT_LABEL.masuk}</option>
+                <option value="pakai">{MOVEMENT_LABEL.pakai}</option>
+                <option value="opname">{MOVEMENT_LABEL.opname}</option>
+                <option value="waste">{MOVEMENT_LABEL.waste}</option>
+                <option value="reconcile">{MOVEMENT_LABEL.reconcile}</option>
+                <option value="void_restore">{MOVEMENT_LABEL.void_restore}</option>
+              </select>
+              <ChevronDown
+                size={13}
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#9b897d]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLogSort((cur) =>
+                  cur === "newest"
+                    ? "value"
+                    : cur === "value"
+                      ? "qty"
+                      : "newest",
+                );
+                setLogPage(1);
+              }}
+              className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink"
+            >
+              <ArrowUpDown size={13} aria-hidden="true" />
+              <span>
+                {logSort === "newest"
+                  ? "Urutkan"
+                  : logSort === "value"
+                    ? "Nilai terbesar"
+                    : "Qty terbesar"}
+              </span>
+            </button>
+          </div>
         </div>
-        {stockMovements.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[12px] text-muted">
-            Belum ada perubahan stok. Penjualan, pembelian, bahan rusak, dan
-            opname akan muncul di sini.
-          </p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[740px] border-separate border-spacing-0 text-left">
-              <thead>
-                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
-                  <th className="border-b border-line pb-2">Waktu</th>
-                  <th className="border-b border-line pb-2">Tipe</th>
-                  <th className="border-b border-line pb-2">Keterangan</th>
-                  <th className="border-b border-line pb-2 text-right">Qty</th>
-                  <th className="border-b border-line pb-2 text-right">
-                    Nilai Mutasi
-                  </th>
-                  <th className="border-b border-line pb-2 text-right">
-                    Saldo Akhir
-                  </th>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[740px] border-separate border-spacing-0 text-left">
+            <thead>
+              <tr className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#8a7a6e]">
+                <th className="border-b border-line pb-2.5 pr-2">Bahan &amp; Waktu</th>
+                <th className="border-b border-line px-2 pb-2.5">Tipe</th>
+                <th className="border-b border-line px-2 pb-2.5">Keterangan</th>
+                <th className="border-b border-line px-2 pb-2.5 text-right">Qty</th>
+                <th className="border-b border-line px-2 pb-2.5 text-right">
+                  Nilai Mutasi
+                </th>
+                <th className="border-b border-line pb-2.5 pl-2 text-right">
+                  Saldo Akhir
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {pagedMovements.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="py-10 text-center text-[12.5px] text-muted"
+                  >
+                    {stockMovements.length === 0
+                      ? "Belum ada perubahan stok. Penjualan, pembelian, bahan rusak, dan hitung stok akan muncul di sini."
+                      : "Tidak ada catatan stok yang cocok dengan pencarian atau filter."}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {stockMovements.slice(0, 12).map((mov) => {
+              ) : (
+                pagedMovements.map((mov) => {
                   const ing = ingredients.find((i) => i.id === mov.ingredientId);
                   return (
-                    <tr key={mov.id} className="text-[12px]">
-                      <td className="border-b border-line/70 py-2.5 text-muted">
-                        {jakartaDateLabel(mov.occurredAt)}{" "}
-                        {jakartaTimeLabel(mov.occurredAt)}
+                    <tr
+                      key={mov.id}
+                      className="text-[12px] transition hover:bg-brand-tint/45"
+                    >
+                      <td className="border-b border-line/80 py-3 pr-2">
+                        <p className="font-bold text-ink">
+                          {ing?.name ?? mov.ingredientId}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-[#6b5a50]">
+                          {jakartaDateLabel(mov.occurredAt)} ·{" "}
+                          {jakartaTimeLabel(mov.occurredAt)}
+                        </p>
                       </td>
-                      <td className="border-b border-line/70 py-2.5">
+                      <td className="border-b border-line/80 px-2 py-3">
                         <span
                           className={cn(
-                            "rounded-full px-2 py-0.5 text-[12px] font-bold",
+                            "inline-flex rounded-full px-2.5 py-0.5 text-[11.5px] font-bold",
                             MOVEMENT_TONE[mov.type],
                           )}
                         >
                           {MOVEMENT_LABEL[mov.type]}
                         </span>
                       </td>
-                      <td className="border-b border-line/70 py-2.5">
-                        <span className="font-bold text-ink">
-                          {ing?.name ?? mov.ingredientId}
-                        </span>
-                        <span className="block text-[12px] text-muted">
-                          {mov.note}
-                        </span>
+                      <td className="border-b border-line/80 px-2 py-3 text-[#6b5a50]">
+                        {mov.note}
                       </td>
                       <td
                         className={cn(
-                          "tabular border-b border-line/70 py-2.5 text-right font-bold",
+                          "tabular border-b border-line/80 px-2 py-3 text-right font-bold",
                           mov.qty >= 0 ? "text-emerald-700" : "text-rose-600",
                         )}
                       >
@@ -2237,7 +2369,7 @@ export default function StokPage() {
                       </td>
                       <td
                         className={cn(
-                          "tabular border-b border-line/70 py-2.5 text-right font-semibold",
+                          "tabular border-b border-line/80 px-2 py-3 text-right font-semibold",
                           mov.totalValue >= 0
                             ? "text-emerald-700"
                             : "text-rose-600",
@@ -2246,17 +2378,55 @@ export default function StokPage() {
                         {mov.totalValue > 0 ? "+" : ""}
                         {rupiah(mov.totalValue)}
                       </td>
-                      <td className="tabular border-b border-line/70 py-2.5 text-right font-semibold text-ink">
+                      <td className="tabular border-b border-line/80 py-3 pl-2 text-right font-bold text-ink">
                         {mov.balanceAfter.toLocaleString("id-ID")}{" "}
                         {ing?.usageUnit ?? ""}
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#6b5a50]">
+          <p className="tabular">
+            Menampilkan{" "}
+            <strong className="text-ink">
+              {filteredMovements.length === 0 ? 0 : logStartIndex + 1}–
+              {Math.min(logStartIndex + LOG_PAGE_SIZE, filteredMovements.length)}
+            </strong>{" "}
+            dari <strong className="text-ink">{filteredMovements.length}</strong>{" "}
+            catatan
+          </p>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLogPage((p) => Math.max(1, p - 1))}
+              disabled={safeLogPage <= 1}
+              aria-label="Halaman riwayat stok sebelumnya"
+              className="grid h-9 w-9 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint disabled:opacity-40"
+            >
+              <ChevronLeft size={15} aria-hidden="true" />
+            </button>
+            <span className="tabular grid h-9 min-w-9 place-items-center rounded-full bg-brand-deep px-2.5 text-[12px] font-bold text-white">
+              {safeLogPage}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLogPage((p) => Math.min(logTotalPages, p + 1))}
+              disabled={safeLogPage >= logTotalPages}
+              aria-label="Halaman riwayat stok berikutnya"
+              className="grid h-9 w-9 place-items-center rounded-full border border-line bg-white text-[#6b5a50] transition hover:bg-brand-tint disabled:opacity-40"
+            >
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
           </div>
-        )}
+
+          <p>{LOG_PAGE_SIZE} catatan per halaman</p>
+        </div>
       </section>
 
       {modal?.mode === "purchase" ? (
@@ -2395,6 +2565,37 @@ export default function StokPage() {
             <BookOpen size={14} className="shrink-0 text-[#6b5a50]" />
             <span>Kartu stok &amp; riwayat</span>
           </button>
+          {isOwner ? (
+            <>
+              <div className="my-1 border-t border-line/80" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={async () => {
+                  const targetItem = openAction.item;
+                  setOpenAction(null);
+                  const ok = await confirm({
+                    title: `Hapus bahan "${targetItem.name}"?`,
+                    description:
+                      "Bahan akan dihapus dari daftar stok aktif. Riwayat transaksi dan mutasi sebelumnya tetap tersimpan untuk pembukuan.",
+                    action: "Hapus bahan",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
+                  const res = deleteIngredient(targetItem.id);
+                  if (!res.ok) {
+                    showNotice(res.error, "error");
+                    return;
+                  }
+                  showNotice(`Bahan "${res.data.name}" berhasil dihapus.`);
+                }}
+                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-50"
+              >
+                <Trash2 size={14} className="shrink-0 text-rose-600" />
+                <span>Hapus bahan</span>
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
 

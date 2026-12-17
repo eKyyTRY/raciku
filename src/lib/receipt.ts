@@ -1,4 +1,5 @@
-import type { SaleRecord } from "@/types/racik";
+import type { BusinessSettings, SaleRecord } from "@/types/racik";
+import { sanitizeReceiptLogoData } from "@/lib/security/sanitize";
 import { jakartaDateLabel, jakartaTimeLabel, rupiah } from "@/lib/utils";
 
 function escapeHtml(value: string): string {
@@ -16,7 +17,15 @@ function escapeHtml(value: string): string {
 
 export function printSaleReceipt(
   sale: SaleRecord,
-  businessName: string,
+  settings: Pick<
+    BusinessSettings,
+    | "name"
+    | "receiptLogoData"
+    | "receiptAddress"
+    | "receiptPhone"
+    | "receiptMessage"
+    | "receiptPaperWidth"
+  >,
 ): boolean {
   const printWindow = window.open("", "_blank", "popup,width=420,height=720");
   if (!printWindow) return false;
@@ -32,7 +41,14 @@ export function printSaleReceipt(
     )
     .join("");
   const isVoided = sale.status === "voided" || Boolean(sale.voidedAt);
-  const title = escapeHtml(businessName || "Racik");
+  const title = escapeHtml(settings.name || "Racik");
+  const logo = sanitizeReceiptLogoData(settings.receiptLogoData);
+  const address = escapeHtml(settings.receiptAddress ?? "");
+  const phone = escapeHtml(settings.receiptPhone ?? "");
+  const footer = escapeHtml(
+    settings.receiptMessage?.trim() || "Simpan struk ini sebagai bukti transaksi.",
+  );
+  const paperWidth = settings.receiptPaperWidth === 58 ? 58 : 80;
 
   printWindow.document.open();
   printWindow.document.write(`<!doctype html>
@@ -42,10 +58,11 @@ export function printSaleReceipt(
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Struk ${escapeHtml(sale.id)}</title>
         <style>
-          @page { size: 80mm auto; margin: 4mm; }
+          @page { size: ${paperWidth}mm auto; margin: 4mm; }
           * { box-sizing: border-box; }
-          body { width: 72mm; margin: 0 auto; color: #1c1410; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+          body { width: ${paperWidth - 8}mm; margin: 0 auto; color: #1c1410; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
           header { padding: 4mm 0; text-align: center; border-bottom: 1px dashed #777; }
+          header img { display: block; max-width: 28mm; max-height: 16mm; object-fit: contain; margin: 0 auto 2mm; }
           h1 { margin: 0; font: 700 17px/1.2 system-ui, sans-serif; overflow-wrap: anywhere; }
           header p { margin: 5px 0 0; color: #51463f; }
           .meta { padding: 3mm 0; border-bottom: 1px dashed #777; font-size: 12px; }
@@ -62,7 +79,7 @@ export function printSaleReceipt(
         </style>
       </head>
       <body>
-        <header><h1>${title}</h1><p>Terima kasih atas kunjungan Anda</p></header>
+        <header>${logo ? `<img src="${logo}" alt="Logo usaha">` : ""}<h1>${title}</h1>${address ? `<p>${address}</p>` : ""}${phone ? `<p>${phone}</p>` : ""}<p>Terima kasih atas kunjungan Anda</p></header>
         <section class="meta">
           <div><span>No. transaksi</span><span>${escapeHtml(sale.id)}</span></div>
           <div><span>Tanggal</span><span>${escapeHtml(jakartaDateLabel(sale.occurredAt))}</span></div>
@@ -78,7 +95,7 @@ export function printSaleReceipt(
           ${sale.mdrAmount > 0 ? `<div class="line"><span>MDR (${sale.mdrPct}%)</span><span>−${rupiah(sale.mdrAmount)}</span></div><div class="line"><span>Kas bersih</span><b>${rupiah(sale.netCashIn)}</b></div>` : ""}
         </section>
         ${isVoided ? '<div class="status">TRANSAKSI DIBATALKAN</div>' : ""}
-        <footer>Simpan struk ini sebagai bukti transaksi.</footer>
+        <footer>${footer}</footer>
         <script>window.addEventListener("afterprint", () => window.close()); setTimeout(() => window.print(), 150);</script>
       </body>
     </html>`);

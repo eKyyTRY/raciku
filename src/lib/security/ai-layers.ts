@@ -71,6 +71,7 @@ function neutralizeStoreText(raw: string, maxLen = 120): string {
 
 export interface GeminiPart {
   text?: string;
+  thought?: boolean;
   functionCall?: {
     name?: string;
     args?: Record<string, unknown>;
@@ -96,8 +97,15 @@ interface GeminiResponse {
   }>;
 }
 
-const GEMINI_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+export function resolveGeminiEndpoint(): string {
+  const model = (process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL).replace(
+    /^models\//,
+    "",
+  );
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+}
 
 export async function callGeminiGateway(params: {
   apiKey: string;
@@ -110,41 +118,58 @@ export async function callGeminiGateway(params: {
     throw new Error("API Wrapper Gemini hanya dapat dipanggil di server.");
   }
 
-  try {
-    const res = await fetch(GEMINI_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": params.apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: params.systemInstruction }],
-        },
-        contents: params.contents,
-        tools: [{ functionDeclarations: params.declarations }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: MAX_GEMINI_OUTPUT_TOKENS,
-        },
-      }),
-      signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
-    });
-
-    if (!res.ok) {
-      return { ok: false, status: res.status };
-    }
-
-    const payload = (await res.json()) as GeminiResponse;
-    const parts = payload.candidates?.[0]?.content?.parts;
-    if (!Array.isArray(parts) || parts.length === 0) {
-      return { ok: false, status: 502 };
-    }
-
-    return { ok: true, parts };
-  } catch {
-    return { ok: false, status: 504 };
+  const endpoint = resolveGeminiEndpoint();
+  const bodyObj: Record<string, unknown> = {
+    systemInstruction: {
+      parts: [{ text: params.systemInstruction }],
+    },
+    contents: params.contents,
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: MAX_GEMINI_OUTPUT_TOKENS,
+    },
+  };
+  if (params.declarations.length > 0) {
+    bodyObj.tools = [{ functionDeclarations: params.declarations }];
   }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": params.apiKey,
+        },
+        body: JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(params.timeoutMs ?? 22_000),
+      });
+
+      if ((res.status === 429 || res.status === 503) && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        continue;
+      }
+
+      if (!res.ok) {
+        return { ok: false, status: res.status };
+      }
+
+      const payload = (await res.json()) as GeminiResponse;
+      const parts = payload.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts) || parts.length === 0) {
+        return { ok: false, status: 502 };
+      }
+
+      return { ok: true, parts };
+    } catch {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        continue;
+      }
+      return { ok: false, status: 504 };
+    }
+  }
+  return { ok: false, status: 504 };
 }
 
 // ============================================================================

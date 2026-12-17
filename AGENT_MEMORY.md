@@ -98,9 +98,9 @@ Aplikasi berada pada tahap **MVP Lanjut / Hardened Prototype** — seluruh fitur
 - **Struk kasir:** struk bisa dicetak atau disimpan sebagai PDF dari transaksi baru maupun riwayat transaksi, termasuk status void.
 - **Ekspor laporan SAK EMKM:** tersedia CSV dan dialog cetak browser (Simpan sebagai PDF) di halaman Keuangan.
 - **Audit aktivitas akun:** penjualan, void, pembelian stok, opname, dan waste mencatat email pelaku; tab Aktivitas tersedia di audit Keuangan. Snapshot server mempertahankan log lama dan menetapkan identitas pelaku dari sesi terautentikasi.
-- **Kata sandi:** pengguna dapat mengganti sandi dari Pengaturan dengan verifikasi sandi saat ini. Lupa sandi tersedia lewat tautan email sekali pakai dari Resend, berlaku 30 menit.
+- **Kata sandi:** pengguna dapat mengganti sandi dari Pengaturan dengan verifikasi sandi saat ini. Lupa sandi mengirim tautan sekali pakai lewat SMTP dan berlaku 30 menit.
 
-**Konfigurasi pemulihan sandi produksi:** set `RESEND_API_KEY`, `RACIK_EMAIL_FROM`, dan `RACIK_PUBLIC_URL`; jalankan pembaruan `supabase/schema.sql` agar kolom token reset tersedia. Tanpa konfigurasi email, alur lupa sandi memberi pesan bahwa layanan belum diaktifkan.
+**Konfigurasi autentikasi production:** isi environment `SESSION_SECRET`, Supabase, SMTP, dan hCaptcha sesuai `.env.example` dan `docs/production-auth.md`. Login, pendaftaran, verifikasi email, serta reset kata sandi memerlukan token hCaptcha di production. Reset kata sandi mengirim tautan sekali pakai lewat SMTP; jalankan pembaruan `supabase/schema.sql` agar kolom token reset tersedia.
 
 ### Pembaruan permintaan pengguna (15 Desember 2026)
 - Logout menghapus cookie sesi lalu kembali ke `/`. Login tidak menampilkan rekomendasi akun demo dan kolom kredensial tidak terisi otomatis.
@@ -121,3 +121,10 @@ Aplikasi berada pada tahap **MVP Lanjut / Hardened Prototype** — seluruh fitur
 - Form konteks onboarding memakai pencarian ketik untuk saran provinsi dan kabupaten/kota; pilihan harus cocok dengan data wilayah sebelum disimpan. Daftar dimuat melalui route aplikasi dan dicache agar browser tidak mengakses layanan eksternal langsung.
 - Untuk UI dan copy produk, gunakan skill antislop DURING: pertahankan identitas Racik, pakai istilah yang mudah dipahami, hindari dekorasi dan teks teknis yang tidak membantu. Referensi finansial terbuka hanya untuk prinsip tabel/angka; jangan menyalin komponen atau tampilan.
 - Keuangan memiliki tab Daftar Akun untuk melihat bagan akun bawaan dan menambahkan subakun di bawah kategori baku. Kode dibuat otomatis dan jurnal/saldo tetap tergabung pada akun induk; akun tambahan disanitasi saat dimuat atau disimpan.
+- Auth production mengirim kode aktivasi email enam digit (berlaku 10 menit) saat daftar; akun baru tidak bisa login sampai terverifikasi. Template aktivasi dan reset sandi memakai email HTML bertema Raciku dengan tombol utama serta teks alternatif.
+- Permintaan kirim ulang kode aktivasi dan tautan reset sandi dibatasi cooldown server 60 detik per email (key berupa SHA-256), maksimal lima permintaan per hari dan pembatasan IP; percobaan kode aktivasi juga dibatasi. Countdown tampil di formulir. Production readiness sekarang mensyaratkan Upstash Redis agar limit berlaku lintas instance.
+- Terapkan `supabase/schema.sql` versi terbaru untuk kolom `email_verified_at`, hash kode verifikasi, dan masa berlaku. Variabel Upstash sudah ada di `.env.example`; konfigurasi wajib dijelaskan di `docs/production-auth.md`.
+- Halaman `/verifikasi-email` menangani input kode, resend, hCaptcha, dan pembuatan sesi setelah valid; email/token reset dan email verifikasi dibaca dari URL hash.
+- CTA pada email verifikasi membuka halaman dengan kode terisi otomatis, lalu pengguna menekan Verifikasi (dilindungi hCaptcha). Jika login mencoba sebelum aktivasi, tampilkan tautan langsung ke halaman verifikasi.
+- hCaptcha Basic menggantikan Turnstile: widget memakai sitekey publik, semua alur auth memverifikasi token server-side via URL-encoded Siteverify dan sitekey dikirim agar token terikat ke widget. CSP mengizinkan domain hcaptcha.com; production readiness mensyaratkan `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` dan `HCAPTCHA_SECRET_KEY`.
+- Supabase project baru dapat menampilkan API key generasi baru (`sb_secret_...`) tanpa legacy `service_role`. `getSupabaseConfig` menerima `SUPABASE_SECRET_KEY` dan `SUPABASE_SERVICE_ROLE_KEY`; REST header mengirim Authorization Bearer hanya untuk legacy JWT key. Variabel server-only didokumentasikan di `.env.example`.

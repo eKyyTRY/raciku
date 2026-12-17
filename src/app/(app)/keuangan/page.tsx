@@ -57,7 +57,7 @@ import {
 } from "@/lib/utils";
 import type { AccountCode, Expense, JournalEntry, OwnerTransaction, RecurringExpense } from "@/types/racik";
 
-type PeriodFilter = "7d" | "30d" | "month" | "all";
+type PeriodFilter = "today" | "7d" | "30d" | "month" | "all";
 type FinanceTab = "laba_rugi" | "perubahan_ekuitas" | "neraca" | "arus_kas" | "calk" | "akun" | "prediksi" | "audit";
 type AuditSubTab = "jurnal" | "kartu_stok" | "aktivitas";
 type ActionModal = "expense" | "payables" | "owner_tx" | "recurring" | null;
@@ -179,7 +179,7 @@ function ExpenseModal({
       <div className="max-h-[92vh] w-full max-w-[450px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-semibold text-[#6b5a50]">
               Operasional Harian
             </p>
             <h2
@@ -202,7 +202,7 @@ function ExpenseModal({
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12.5px] font-semibold text-ink">
                 Kategori
               </span>
               <select
@@ -227,7 +227,7 @@ function ExpenseModal({
               </select>
             </label>
             <label className="block">
-              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12.5px] font-semibold text-ink">
                 Nominal (Rp)
               </span>
               <input
@@ -244,7 +244,7 @@ function ExpenseModal({
           </div>
 
           <div>
-            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12.5px] font-semibold text-ink">
               Pembayaran
             </span>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
@@ -290,7 +290,7 @@ function ExpenseModal({
           {paymentType === "tempo" ? (
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12.5px] font-semibold text-ink">
                   Vendor / Penerima
                 </span>
                 <input
@@ -301,7 +301,7 @@ function ExpenseModal({
                 />
               </label>
               <label className="block">
-                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12.5px] font-semibold text-ink">
                   Jatuh Tempo
                 </span>
                 <input
@@ -315,7 +315,7 @@ function ExpenseModal({
           ) : null}
 
           <label className="block">
-            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12.5px] font-semibold text-ink">
               Keterangan
             </span>
             <input
@@ -374,7 +374,7 @@ function PayablesModal({
       <div className="max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-semibold text-[#6b5a50]">
               Tagihan Usaha
             </p>
             <h2
@@ -397,7 +397,7 @@ function PayablesModal({
         <div className="mt-4 space-y-3">
           {(unpaidPurchases.length > 0 || unpaidExpenses.length > 0) ? (
             <fieldset>
-              <legend className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <legend className="text-[12.5px] font-semibold text-ink">
                 Bayar dari
               </legend>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -542,7 +542,7 @@ function OwnerTxModal({
       <div className="max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-semibold text-[#6b5a50]">
               Modal, Prive &amp; Aset Tetap
             </p>
             <h2
@@ -588,7 +588,7 @@ function OwnerTxModal({
           </div>
 
           <fieldset>
-            <legend className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <legend className="text-[12.5px] font-semibold text-ink">
               Masuk atau keluar dari
             </legend>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -619,7 +619,7 @@ function OwnerTxModal({
           ) : null}
 
           <label className="block">
-            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12.5px] font-semibold text-ink">
               Nominal (Rp)
             </span>
             <input
@@ -635,7 +635,7 @@ function OwnerTxModal({
           </label>
 
           <label className="block">
-            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12.5px] font-semibold text-ink">
               Catatan
             </span>
             <input
@@ -725,7 +725,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
       <div className="max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-semibold text-[#6b5a50]">
               Jadwal Prediksi Arus Kas
             </p>
             <h2
@@ -879,6 +879,7 @@ export default function KeuanganPage() {
     addExpense,
     addOwnerTransaction,
     addCustomAccount,
+    demo,
   } = useData();
 
   const [period, setPeriod] = useState<PeriodFilter>("30d");
@@ -901,6 +902,13 @@ export default function KeuanganPage() {
   );
 
   const { periodStart, periodEnd, periodLabel } = useMemo(() => {
+    if (period === "today") {
+      return {
+        periodStart: anchorDate,
+        periodEnd: anchorDate,
+        periodLabel: `Hari ini (${jakartaDateLabel(anchorDate)})`,
+      };
+    }
     if (period === "7d") {
       const start = addJakartaDays(anchorDate, -6);
       return {
@@ -1120,7 +1128,7 @@ export default function KeuanganPage() {
       anchor.download = `laporan-keuangan-${slug}-${periodEnd}.xlsx`;
       anchor.click();
       URL.revokeObjectURL(url);
-      showNotice("Laporan Excel (.xlsx) 5 sheet SAK EMKM berhasil diunduh.");
+      showNotice("Laporan Excel (.xlsx) berhasil diunduh.");
     } catch {
       showNotice("Ekspor Excel membutuhkan koneksi ke server.");
     } finally {
@@ -1132,27 +1140,34 @@ export default function KeuanganPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
-            {periodLabel} · {settings.name}
-          </p>
-          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Keuangan
           </h1>
-          <p className="mt-2 text-[12px] font-medium text-muted">
-            Laporan usaha dan prediksi kas dari transaksi yang tercatat.
+          <p className="mt-1.5 text-[12.5px] font-medium text-muted">
+            {periodLabel} · Laporan keuangan dan perkiraan kas dari catatan tokomu.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => void exportXlsx()}
-            disabled={exportingXlsx}
-            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-wait disabled:opacity-50"
-          >
-            <Download size={15} />
-            {exportingXlsx ? "Menyiapkan Excel…" : "Unduh Laporan Excel (.xlsx)"}
-          </button>
+          {demo ? (
+            <Link
+              href="/login"
+              className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand-deep"
+            >
+              <Download size={15} aria-hidden="true" />
+              Masuk untuk Unduh Excel (.xlsx)
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void exportXlsx()}
+              disabled={exportingXlsx}
+              className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-wait disabled:opacity-50"
+            >
+              <Download size={15} />
+              {exportingXlsx ? "Menyiapkan Excel…" : "Unduh Laporan Excel (.xlsx)"}
+            </button>
+          )}
           {FINANCIAL_REPORT_NAMES[tab] ? (
             <button
               type="button"
@@ -1244,8 +1259,8 @@ export default function KeuanganPage() {
           <div className="flex items-center gap-2.5 text-[12px] font-semibold text-amber-800">
             <ShieldAlert size={16} className="shrink-0 text-amber-600" />
             <span>
-              Mode Kasir aktif — pencatatan biaya tempo, pelunasan utang,
-              prive pemilik, dan biaya rutin hanya tersedia untuk peran Pemilik.
+              Mode Kasir: pencatatan biaya tempo, pelunasan utang, prive, dan
+              biaya rutin hanya untuk Pemilik.
             </span>
           </div>
         )}
@@ -1834,8 +1849,8 @@ export default function KeuanganPage() {
                   Prediksi Arus Kas {horizon} Hari ke Depan
                 </h2>
                 <p className="mt-0.5 text-[12px] text-muted">
-                  Menggabungkan pola omzet harian, estimasi restock mendekati
-                  belanja stok, biaya rutin, dan tagihan jatuh tempo.
+                  Perkiraan kas dari omzet harian, belanja stok, biaya rutin,
+                  dan tagihan jatuh tempo.
                 </p>
               </div>
               <SegmentedControl
@@ -1850,8 +1865,8 @@ export default function KeuanganPage() {
             {forecast.usedExpenseFallback ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12px] text-[#9a3412]">
                 <span>
-                  Jadwal Biaya Rutin belum diisi — prediksi memakai rata-rata
-                  biaya operasional historis.
+                  Jadwal biaya rutin belum diisi. Perkiraan sementara memakai
+                  rata-rata pengeluaran sebelumnya.
                 </span>
                 {isOwner ? (
                   <button
@@ -1881,8 +1896,8 @@ export default function KeuanganPage() {
                 <div>
                   <p className="font-extrabold">
                     {forecast.cashCrunchWarning.isCritical
-                      ? "Peringatan Risiko Kas Negatif (Cash Crunch)"
-                      : "Waspada Pengetatan Kas di Bawah Buffer Aman"}
+                      ? "Peringatan kas berisiko minus"
+                      : "Kas mendekati batas cadangan aman"}
                   </p>
                   <p className="mt-0.5">
                     Proyeksi kas turun di bawah kebutuhan tiga hari (
@@ -2322,6 +2337,8 @@ export default function KeuanganPage() {
                         purchase_recorded: "Belanja stok",
                         stock_opname: "Opname stok",
                         stock_waste: "Bahan rusak",
+                        store_opened: "Buka toko",
+                        store_closed: "Tutup toko",
                       };
                       return (
                         <tr key={entry.id}>
