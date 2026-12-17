@@ -1,5 +1,8 @@
 "use client";
 
+import { CASHIER_VOID_WINDOW_MS, saleVoidError } from "@/lib/security/rbac";
+import { useConfirm } from "@/components/confirmation-modal";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
@@ -33,9 +36,6 @@ import type { MenuItem, PaymentMethod, SaleRecord } from "@/types/racik";
 
 type CartItem = { menuId: string; qty: number; note: string };
 
-function subscribeOnline(callback: () => void) {
-  window.addEventListener("online", callback);
-  window.addEventListener("offline", callback);
 function QuantityInput({
   name,
   qty,
@@ -72,6 +72,9 @@ function QuantityInput({
   );
 }
 
+function subscribeOnline(callback: () => void) {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
   return () => {
     window.removeEventListener("online", callback);
     window.removeEventListener("offline", callback);
@@ -112,6 +115,7 @@ export default function KasirPage() {
     syncQueue,
   } = useData();
 
+  const confirm = useConfirm();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Semua");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -165,15 +169,11 @@ export default function KasirPage() {
 
   useEffect(() => {
     if (!recentOpen) return;
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 15_000);
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setRecentOpen(false);
     }
     window.addEventListener("keydown", onKey);
     return () => {
-      window.clearInterval(interval);
       window.removeEventListener("keydown", onKey);
     };
   }, [recentOpen]);
@@ -260,6 +260,17 @@ export default function KasirPage() {
       .slice(0, 25);
   }, [sales]);
 
+  useEffect(() => {
+    if (role === "owner" || !permissions.posVoidRecent) return;
+    const visible = recentOpen ? recentSalesList : lastSale ? [lastSale] : [];
+    const deadlines = visible
+      .filter((sale) => !saleVoidError(sale, role, permissions.posVoidRecent, nowMs))
+      .map((sale) => Date.parse(sale.occurredAt) + CASHIER_VOID_WINDOW_MS + 1);
+    if (!deadlines.length) return;
+    const timer = window.setTimeout(() => setNowMs(Date.now()), Math.min(...deadlines) - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [role, permissions.posVoidRecent, recentOpen, recentSalesList, lastSale, nowMs]);
+
   const cartLines = cart
     .map((item) => {
       const menu = menus.find((entry) => entry.id === item.menuId);
@@ -323,8 +334,19 @@ export default function KasirPage() {
     setCart((current) => current.filter((item) => item.menuId !== menuId));
   }
 
-  function checkout() {
+  async function checkout() {
     if (cart.length === 0) return;
+    const shortage = cartMinusIngredients.length > 0;
+    if (!await confirm({
+      title: shortage ? "Lanjutkan dengan stok minus?" : "Catat pembayaran?",
+      description: [
+        `${itemCount} item · ${effectiveChannel} · ${payment}`,
+        shortage && `Stok ${cartMinusIngredients.join(", ")} kurang. Pemilik perlu memeriksa stok setelah transaksi.`,
+        !online && "Transaksi akan masuk antrean offline.",
+      ].filter(Boolean).join("\n"),
+      action: `Bayar ${rupiah(total)}`,
+      tone: shortage ? "warning" : "default",
+    })) return;
     setError("");
     const result = recordSale(
       {
@@ -361,9 +383,18 @@ export default function KasirPage() {
     );
   }
 
-  function handleVoidSale(saleId: string) {
+  async function handleVoidSale(sale: SaleRecord) {
+    if (!await confirm({
+      title: "Batalkan transaksi?",
+      description: `${rupiah(sale.total)} · ${sale.paymentMethod} · ${jakartaTimeLabel(sale.occurredAt)}\nStok bahan akan dikembalikan dan jurnal pembalik akan dicatat.`,
+      tone: "danger",
+      action: "Batalkan transaksi",
+    })) return;
+    const saleId = sale.id;
     const result = voidSale(saleId);
     if (!result.ok) {
+      setRecentOpen(false);
+      setNowMs(Date.now());
       setError(result.error);
       return;
     }
@@ -380,42 +411,28 @@ export default function KasirPage() {
     }
   }
 
-  function canVoidSale(sale: SaleRecord): { allowed: boolean; reason?: string } {
-    if (sale.status === "voided" || sale.voidedAt) {
-      return { allowed: false, reason: "Sudah dibatalkan" };
-    }
-    if (role === "owner") {
-      return { allowed: true };
-    }
-    if (!permissions.posVoidRecent) {
-      return { allowed: false, reason: "Void tidak diizinkan untuk akun ini" };
-    }
-    const ageMin =
-      (nowMs - new Date(sale.occurredAt).getTime()) / 60_000;
-    if (ageMin > 5) {
-      return { allowed: false, reason: "Void > 5 mnt khusus Admin" };
-    }
-    return { allowed: true };
+  function voidError(sale: SaleRecord) {
+    return saleVoidError(sale, role, permissions.posVoidRecent, nowMs);
   }
 
   return (
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
             {settings.openHours}–{settings.closeHours} · Akun:{" "}
             {role === "owner" ? "Admin / Pemilik" : "Kasir"}
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Kasir
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Checkout tetap jalan meski stok di sistem minus; bahan otomatis ditandai untuk verifikasi.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-11 items-center gap-2 rounded-full border border-line bg-white/80 px-3.5 text-[11px] font-semibold text-[#6b5a50]">
+          <div className="flex h-11 items-center gap-2 rounded-full border border-line bg-white/80 px-3.5 text-[12px] font-semibold text-[#6b5a50]">
             <ReceiptText size={14} className="text-brand" />
             <span className="tabular">{itemCount}</span> item di pesanan
           </div>
@@ -426,7 +443,7 @@ export default function KasirPage() {
               setNowMs(Date.now());
               setRecentOpen(true);
             }}
-            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-ink transition hover:bg-brand-tint"
+            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-ink transition hover:bg-brand-tint"
           >
             <History size={14} className="text-brand" />
             Transaksi Terbaru ({recentSalesList.length})
@@ -435,7 +452,7 @@ export default function KasirPage() {
       </div>
 
       {!online || offlineQueue.length > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[10.5px] font-semibold text-amber-800">
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] font-semibold text-amber-800">
           <WifiOff size={14} />
           {!online
             ? "Mode offline — transaksi disimpan di antrean perangkat ini."
@@ -447,7 +464,7 @@ export default function KasirPage() {
                 syncQueue();
                 setNotice("Antrean offline tersinkron.");
               }}
-              className="ml-auto rounded-full bg-amber-800 px-3 py-1.5 text-[10px] font-bold text-white"
+              className="ml-auto rounded-full bg-amber-800 px-3 py-1.5 text-[12px] font-bold text-white"
             >
               Sinkronkan sekarang
             </button>
@@ -456,13 +473,13 @@ export default function KasirPage() {
       ) : null}
 
       {notice ? (
-        <p className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-700">
+        <p className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-[12px] font-semibold text-emerald-700">
           {notice}
         </p>
       ) : null}
 
       {error ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-[11px] font-semibold text-rose-600">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-600">
           <span className="flex-1">{error}</span>
         </div>
       ) : null}
@@ -493,7 +510,7 @@ export default function KasirPage() {
                   type="button"
                   onClick={() => setCategory(item)}
                   className={cn(
-                    "min-h-[38px] rounded-full px-3 py-1.5 text-[10px] font-bold transition",
+                    "min-h-[38px] rounded-full px-3 py-1.5 text-[12px] font-bold transition",
                     category === item
                       ? "bg-brand-deep text-white"
                       : "bg-brand-tint text-[#6b5a50] hover:bg-brand-soft",
@@ -515,10 +532,10 @@ export default function KasirPage() {
                   key={menu.id}
                   type="button"
                   onClick={() => addToCart(menu)}
-                  className="group relative rounded-2xl border border-line bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-[#f5c9a8] hover:shadow-[0_16px_30px_-24px_rgba(28,20,16,0.5)] active:scale-[0.99]"
+                  className="group relative rounded-2xl border border-line bg-white p-2 min-[360px]:p-3 text-left transition hover:-translate-y-0.5 hover:border-[#f5c9a8] hover:shadow-[0_16px_30px_-24px_rgba(28,20,16,0.5)] active:scale-[0.99]"
                 >
                   {inCart ? (
-                    <span className="tabular absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-extrabold text-white">
+                    <span className="tabular absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-extrabold text-white">
                       {inCart.qty}
                     </span>
                   ) : null}
@@ -528,19 +545,19 @@ export default function KasirPage() {
                     tint={menu.tint}
                     className="h-11 w-11 rounded-xl text-[21px]"
                   />
-                  <p className="mt-2 line-clamp-2 min-h-[28px] text-[11px] font-bold leading-tight text-ink">
+                  <p className="mt-2 line-clamp-2 min-h-[32px] [overflow-wrap:anywhere] text-[12px] font-bold leading-tight text-ink">
                     {menu.name}
                   </p>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <span className="tabular text-[11px] font-extrabold text-brand">
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-1.5">
+                    <span className="tabular text-[12px] font-extrabold text-brand">
                       {rupiah(menu.price)}
                     </span>
-                    <span className="tabular text-[9.5px] font-semibold text-muted">
+                    <span className="tabular text-[12px] font-semibold text-muted">
                       {margin}%
                     </span>
                   </div>
                   {lowStockFlag ? (
-                    <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-800">
+                    <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800">
                       Stok minus — verifikasi
                     </p>
                   ) : null}
@@ -550,7 +567,7 @@ export default function KasirPage() {
           </div>
 
           {filtered.length === 0 ? (
-            <div className="py-14 text-center text-[11px] text-muted">
+            <div className="py-14 text-center text-[12px] text-muted">
               {menus.length === 0 ? (
                 <>
                   Belum ada menu untuk dijual.{" "}
@@ -576,27 +593,27 @@ export default function KasirPage() {
                 <h2 className="mt-4 text-[16px] font-extrabold text-ink">
                   Pembayaran berhasil
                 </h2>
-                <p className="mt-1 text-[11px] text-muted">
+                <p className="mt-1 text-[12px] text-muted">
                   {lastSale.items.reduce((sum, item) => sum + item.qty, 0)}{" "}
                   item · {lastSale.channel} · {lastSale.paymentMethod}
                 </p>
                 {lastSale.discount > 0 ? (
-                  <p className="mt-1 text-[10.5px] text-muted">
+                  <p className="mt-1 text-[12px] text-muted">
                     Diskon {rupiah(lastSale.discount)} · subtotal{" "}
                     {rupiah(lastSale.subtotal)}
                   </p>
                 ) : null}
-                <p className="tabular mt-3 text-[26px] font-extrabold text-brand">
+                <p className="tabular mt-3 text-[28px] font-extrabold text-brand">
                   {rupiah(lastSale.total)}
                 </p>
                 {lastSale.mdrAmount > 0 ? (
-                  <p className="tabular mt-1 text-[10.5px] text-muted">
+                  <p className="tabular mt-1 text-[12px] text-muted">
                     MDR {lastSale.mdrPct}% (−{rupiah(lastSale.mdrAmount)}) · Kas bersih{" "}
                     <b className="text-ink">{rupiah(lastSale.netCashIn)}</b>
                   </p>
                 ) : null}
                 {lastSale.negativeStockTriggered ? (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10.5px] font-semibold text-amber-800">
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800">
                     Stok minus — masuk antrean verifikasi nota/opname.{" "}
                     <Link href="/stok" className="underline">
                       Lihat di Stok
@@ -604,14 +621,14 @@ export default function KasirPage() {
                   </div>
                 ) : null}
                 {!online ? (
-                  <p className="mt-2 text-[10px] font-semibold text-amber-700">
+                  <p className="mt-2 text-[12px] font-semibold text-amber-700">
                     Masuk antrean offline — tersinkron saat online.
                   </p>
                 ) : null}
                 <button
                   type="button"
                   onClick={() => handlePrintReceipt(lastSale)}
-                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-white px-5 text-[11px] font-bold text-ink transition hover:bg-brand-tint"
+                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-white px-5 text-[12px] font-bold text-ink transition hover:bg-brand-tint"
                 >
                   <Printer size={14} />
                   Cetak struk / Simpan PDF
@@ -622,15 +639,15 @@ export default function KasirPage() {
                     setLastSale(null);
                     setError("");
                   }}
-                  className="mt-5 h-11 w-full rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                  className="mt-5 h-11 w-full rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                 >
                   Transaksi Baru
                 </button>
-                {canVoidSale(lastSale).allowed ? (
+                {!voidError(lastSale) ? (
                   <button
                     type="button"
-                    onClick={() => handleVoidSale(lastSale.id)}
-                    className="mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#8a7a6e] hover:text-rose-600"
+                    onClick={() => handleVoidSale(lastSale)}
+                    className="mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-1.5 text-[12px] font-semibold text-[#8a7a6e] hover:text-rose-600"
                   >
                     <RotateCcw size={12} />
                     Batalkan transaksi (Void)
@@ -642,7 +659,7 @@ export default function KasirPage() {
             <>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8a7a6e]">
+                  <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#8a7a6e]">
                     Pesanan saat ini
                   </p>
                   <h2 className="mt-1 text-[17px] font-extrabold text-ink">
@@ -657,10 +674,10 @@ export default function KasirPage() {
               <div className="mt-4 max-h-[280px] space-y-2 overflow-y-auto">
                 {cartLines.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center">
-                    <p className="text-[11px] font-semibold text-[#6b5a50]">
+                    <p className="text-[12px] font-semibold text-[#6b5a50]">
                       Pilih menu di daftar
                     </p>
-                    <p className="mt-1 text-[10px] text-muted">
+                    <p className="mt-1 text-[12px] text-muted">
                       Item pesanan akan muncul di sini.
                     </p>
                   </div>
@@ -678,10 +695,10 @@ export default function KasirPage() {
                           className="h-9 w-9 rounded-xl text-[16px]"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[11px] font-bold text-ink">
+                          <p className="truncate text-[12px] font-bold text-ink">
                             {line.menu.name}
                           </p>
-                          <p className="tabular mt-0.5 text-[10px] text-muted">
+                          <p className="tabular mt-0.5 text-[12px] text-muted">
                             {rupiah(line.menu.price)} × {line.qty}
                           </p>
                         </div>
@@ -700,9 +717,9 @@ export default function KasirPage() {
                           updateNote(line.menu.id, event.target.value)
                         }
                         placeholder="Catatan: less sugar, tanpa es…"
-                        className="mt-2 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[10.5px] font-medium text-ink outline-none placeholder:text-[#b3a196] focus:border-[#f5c9a8]"
+                        className="mt-2 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] font-medium text-ink outline-none placeholder:text-[#b3a196] focus:border-[#f5c9a8]"
                       />
-                      <div className="mt-2 flex items-center justify-between">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -736,7 +753,7 @@ export default function KasirPage() {
               </div>
 
               {cartMinusIngredients.length > 0 ? (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-semibold text-amber-800">
+                <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
                   <span>
                     Stok sistem kurang ({cartMinusIngredients.slice(0, 2).join(", ")}
@@ -747,7 +764,7 @@ export default function KasirPage() {
 
               <div className="mt-4 space-y-3">
                 <label className="block">
-                  <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
                     Channel
                   </span>
                   <div className="relative mt-1">
@@ -757,7 +774,7 @@ export default function KasirPage() {
                         setChannel(event.target.value);
                         setMdrOverride(null);
                       }}
-                      className="h-10 w-full appearance-none rounded-xl border border-line bg-white px-3 text-[11px] font-semibold text-ink outline-none"
+                      className="h-10 w-full appearance-none rounded-xl border border-line bg-white px-3 text-[12px] font-semibold text-ink outline-none"
                     >
                       {channelOptions.map((item) => (
                         <option key={item} value={item}>
@@ -773,7 +790,7 @@ export default function KasirPage() {
                 </label>
 
                 <div>
-                  <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
                     Metode bayar
                   </span>
                   <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -786,7 +803,7 @@ export default function KasirPage() {
                           setMdrOverride(null);
                         }}
                         className={cn(
-                          "min-h-[44px] rounded-xl text-[10.5px] font-bold transition",
+                          "min-h-[44px] rounded-xl text-[12px] font-bold transition",
                           payment === item
                             ? "bg-brand-deep text-white"
                             : "border border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -800,10 +817,10 @@ export default function KasirPage() {
 
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                    <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
                       Komisi Channel / MDR (%)
                     </span>
-                    <span className="text-[9.5px] text-muted">
+                    <span className="text-[12px] text-muted">
                       Opsional (default {suggestedMdrPct}%)
                     </span>
                   </div>
@@ -814,7 +831,7 @@ export default function KasirPage() {
                         type="button"
                         onClick={() => setMdrOverride(String(preset))}
                         className={cn(
-                          "tabular min-h-[44px] min-w-[44px] rounded-full border px-3 text-[10.5px] font-bold transition",
+                          "tabular min-h-[44px] min-w-[44px] rounded-full border px-3 text-[12px] font-bold transition",
                           effectiveMdrPct === preset
                             ? "border-brand bg-brand-tint text-brand-deep"
                             : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -831,13 +848,13 @@ export default function KasirPage() {
                       value={mdrOverride ?? String(suggestedMdrPct)}
                       onChange={(event) => setMdrOverride(event.target.value)}
                       aria-label="Persentase MDR channel"
-                      className="tabular h-11 w-16 rounded-xl border border-line bg-white px-2 text-right text-[11px] font-bold text-ink outline-none focus:border-[#f5c9a8]"
+                      className="tabular h-11 w-16 rounded-xl border border-line bg-white px-2 text-right text-[12px] font-bold text-ink outline-none focus:border-[#f5c9a8]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#8a7a6e]">
                     Diskon
                   </span>
                   <div className="mt-1 flex gap-1.5">
@@ -847,7 +864,7 @@ export default function KasirPage() {
                         setDiscountMode(event.target.value as "nominal" | "persen")
                       }
                       aria-label="Tipe diskon"
-                      className="h-9 w-[78px] rounded-xl border border-line bg-white px-2 text-[10.5px] font-semibold text-ink outline-none"
+                      className="h-9 w-[88px] rounded-xl border border-line bg-white px-2 text-[12px] font-semibold text-ink outline-none"
                     >
                       <option value="nominal">Rp</option>
                       <option value="persen">%</option>
@@ -862,21 +879,21 @@ export default function KasirPage() {
                       }
                       placeholder="0"
                       aria-label="Nominal atau persen diskon"
-                      className="tabular h-9 flex-1 rounded-xl border border-line bg-white px-2.5 text-right text-[11px] font-semibold text-ink outline-none focus:border-[#f5c9a8]"
+                      className="tabular h-9 flex-1 rounded-xl border border-line bg-white px-2.5 text-right text-[12px] font-semibold text-ink outline-none focus:border-[#f5c9a8]"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="mt-4 border-t border-line pt-3">
-                <div className="flex items-center justify-between text-[11px] text-muted">
+                <div className="flex items-center justify-between text-[12px] text-muted">
                   <span>Subtotal</span>
                   <span className="tabular font-semibold text-ink">
                     {rupiah(subtotal)}
                   </span>
                 </div>
                 {discountAmount > 0 ? (
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+                  <div className="mt-1 flex items-center justify-between text-[12px] text-muted">
                     <span>Diskon</span>
                     <span className="tabular font-semibold text-rose-600">
                       −{rupiah(discountAmount)}
@@ -888,7 +905,7 @@ export default function KasirPage() {
                   <span className="tabular text-brand">{rupiah(total)}</span>
                 </div>
                 {mdrAmount > 0 ? (
-                  <div className="mt-1 flex items-center justify-between text-[10.5px] text-muted">
+                  <div className="mt-1 flex items-center justify-between text-[12px] text-muted">
                     <span>MDR {effectiveMdrPct}% · Kas masuk</span>
                     <span className="tabular font-bold text-ink">
                       {rupiah(netCashIn)}
@@ -905,7 +922,7 @@ export default function KasirPage() {
               >
                 Bayar {total > 0 ? rupiah(total) : ""}
               </button>
-              <p className="mt-2 text-center text-[9.5px] text-muted">
+              <p className="mt-2 text-center text-[12px] text-muted">
                 Pemotongan stok menggunakan Moving Weighted Average &amp; yield resep.
               </p>
             </>
@@ -933,7 +950,7 @@ export default function KasirPage() {
                 >
                   Transaksi Terbaru
                 </h2>
-                <p className="mt-0.5 text-[10.5px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   {role === "owner"
                     ? "Akun Admin / Pemilik: dapat membatalkan (Void) transaksi kapan saja."
                     : permissions.posVoidRecent
@@ -953,13 +970,13 @@ export default function KasirPage() {
 
             <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
               {recentSalesList.length === 0 ? (
-                <p className="py-12 text-center text-[11px] text-muted">
+                <p className="py-12 text-center text-[12px] text-muted">
                   Belum ada transaksi tercatat.
                 </p>
               ) : (
                 recentSalesList.map((sale) => {
                   const voided = sale.status === "voided" || Boolean(sale.voidedAt);
-                  const check = canVoidSale(sale);
+                  const reason = voidError(sale);
                   return (
                     <div
                       key={sale.id}
@@ -973,23 +990,23 @@ export default function KasirPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="tabular text-[11px] font-bold text-ink">
+                            <span className="tabular text-[12px] font-bold text-ink">
                               {jakartaTimeLabel(sale.occurredAt)}
                             </span>
-                            <span className="text-[10px] text-muted">
+                            <span className="text-[12px] text-muted">
                               · {jakartaDateLabel(sale.occurredAt)}
                             </span>
                             {voided ? (
-                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[9px] font-bold text-rose-600">
+                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[12px] font-bold text-rose-600">
                                 Dibatalkan
                               </span>
                             ) : sale.negativeStockTriggered ? (
-                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-800">
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800">
                                 Stok minus
                               </span>
                             ) : null}
                           </div>
-                          <p className="mt-1 text-[10.5px] font-medium text-[#6b5a50]">
+                          <p className="mt-1 text-[12px] font-medium text-[#6b5a50]">
                             {sale.channel} · {sale.paymentMethod}
                             {sale.mdrAmount > 0
                               ? ` · MDR ${rupiah(sale.mdrAmount)}`
@@ -1001,7 +1018,7 @@ export default function KasirPage() {
                         </p>
                       </div>
 
-                      <p className="mt-2 text-[10.5px] text-muted">
+                      <p className="mt-2 text-[12px] text-muted">
                         {sale.items
                           .map((i) => `${i.qty}× ${i.name}`)
                           .join(", ")}
@@ -1011,31 +1028,23 @@ export default function KasirPage() {
                         <button
                           type="button"
                           onClick={() => handlePrintReceipt(sale)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
                         >
                           <Printer size={13} />
                           Cetak Struk
                         </button>
-                        {!voided && check.allowed ? (
+                        {!voided && !reason ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Batalkan (Void) transaksi ${rupiah(sale.total)}? Stok bahan & jurnal akan dikembalikan.`,
-                                )
-                              ) {
-                                handleVoidSale(sale.id);
-                              }
-                            }}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"
+                            onClick={() => handleVoidSale(sale)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 text-[12px] font-bold text-rose-700 transition hover:bg-rose-100"
                           >
                             <RotateCcw size={13} />
                             Void Transaksi
                           </button>
                         ) : !voided ? (
-                          <span className="text-[10px] font-medium text-[#9b897d]">
-                            {check.reason}
+                          <span className="text-[12px] font-medium text-[#9b897d]">
+                            {reason}
                           </span>
                         ) : null}
                       </div>
