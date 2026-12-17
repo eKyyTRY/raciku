@@ -1,5 +1,7 @@
 "use client";
 
+import { ConfirmationProvider } from "@/components/confirmation-modal";
+
 import { useState, type ReactNode } from "react";
 import { AppTour } from "@/components/app-tour";
 import { MobileNav } from "@/components/mobile-nav";
@@ -22,37 +24,39 @@ export function AppShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <DataProvider user={user}>
-      <NavProgress />
-      <PwaRegister />
-      <div className="min-h-screen overflow-x-clip">
-        <div className="flex min-h-screen w-full">
-          <Sidebar
-            open={sidebarOpen}
-            onClose={() => setSidebarOpen(false)}
-            user={user}
-          />
+    <ConfirmationProvider>
+      <DataProvider user={user}>
+        <NavProgress />
+        <PwaRegister />
+        <div className="min-h-screen overflow-x-clip">
+          <div className="flex min-h-screen w-full">
+            <Sidebar
+              open={sidebarOpen}
+              onClose={() => setSidebarOpen(false)}
+              user={user}
+            />
 
-          <main className="min-w-0 flex-1 print:p-0">
-            <div
-              data-app-topbar
-              className="sticky top-0 z-30 border-b border-line/60 bg-[#fdfaf8]/95 px-4 py-2.5 backdrop-blur-md sm:px-6 lg:px-8 lg:py-3 print:hidden"
-            >
-              <Topbar
-                user={user}
-                menuOpen={sidebarOpen}
-                onMenu={() => setSidebarOpen(true)}
-              />
-            </div>
-            <div className="mx-auto w-full max-w-[1440px] px-4 pb-24 pt-3 sm:px-6 lg:px-8 lg:pb-8 lg:pt-4 print:max-w-none print:p-0">
-              <OfflineBanner />
-              <RoleGuard>{children}</RoleGuard>
-            </div>
-          </main>
+            <main className="min-w-0 flex-1 print:p-0">
+              <div
+                data-app-topbar
+                className="sticky top-0 z-30 border-b border-line/60 bg-[#fdfaf8]/95 px-4 py-2.5 backdrop-blur-md sm:px-6 lg:px-8 lg:py-3 print:hidden"
+              >
+                <Topbar
+                  user={user}
+                  menuOpen={sidebarOpen}
+                  onMenu={() => setSidebarOpen(true)}
+                />
+              </div>
+              <div className="w-full px-4 pb-24 pt-3 sm:px-6 lg:px-8 lg:pb-8 lg:pt-4 print:p-0">
+                <OfflineBanner />
+                <RoleGuard>{children}</RoleGuard>
+              </div>
+            </main>
+          </div>
+          <MobileNav />
         </div>
-        <MobileNav />
-      </div>
-      <AppTour workspaceKey={user.workspaceKey || user.email} />
-    </DataProvider>
+        <AppTour workspaceKey={user.workspaceKey || user.email} />
+      </DataProvider>
+    </ConfirmationProvider>
   );
 }
