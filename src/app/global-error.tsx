@@ -45,7 +45,7 @@ export default function GlobalError({
           <p
             style={{
               margin: 0,
-              fontSize: "11px",
+              fontSize: "12px",
               fontWeight: 700,
               letterSpacing: "0.12em",
               textTransform: "uppercase",
@@ -57,7 +57,7 @@ export default function GlobalError({
           <h1
             style={{
               margin: "8px 0 0",
-              fontSize: "24px",
+              fontSize: "26px",
               fontWeight: 800,
               lineHeight: 1.2,
               letterSpacing: "-0.02em",

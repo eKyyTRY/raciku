@@ -13,12 +13,12 @@ export default function NotFoundPage() {
             <Compass className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
               404 · Rute Tidak Ditemukan
             </p>
             <h1
               id="not-found-title"
-              className="mt-1 text-[24px] font-extrabold tracking-[-0.03em] text-ink sm:text-[28px]"
+              className="mt-1 text-[26px] font-extrabold tracking-[-0.03em] text-ink sm:text-[32px]"
             >
               Halaman tidak tersedia di Raciku
             </h1>
@@ -38,7 +38,7 @@ export default function NotFoundPage() {
             <LayoutDashboard className="h-4 w-4 text-brand-deep" aria-hidden="true" />
             <div className="mt-3">
               <p className="text-[12px] font-extrabold text-ink">Dashboard</p>
-              <p className="mt-0.5 text-[11px] text-[#6b5a50]">Ringkasan laba & stok</p>
+              <p className="mt-0.5 text-[12px] text-[#6b5a50]">Ringkasan laba & stok</p>
             </div>
           </Link>
           <Link
@@ -48,7 +48,7 @@ export default function NotFoundPage() {
             <ShoppingBag className="h-4 w-4 text-brand-deep" aria-hidden="true" />
             <div className="mt-3">
               <p className="text-[12px] font-extrabold text-ink">Kasir POS</p>
-              <p className="mt-0.5 text-[11px] text-[#6b5a50]">Catat transaksi cepat</p>
+              <p className="mt-0.5 text-[12px] text-[#6b5a50]">Catat transaksi cepat</p>
             </div>
           </Link>
           <Link
@@ -58,7 +58,7 @@ export default function NotFoundPage() {
             <LogIn className="h-4 w-4 text-brand-deep" aria-hidden="true" />
             <div className="mt-3">
               <p className="text-[12px] font-extrabold text-ink">Halaman Masuk</p>
-              <p className="mt-0.5 text-[11px] text-[#6b5a50]">Masuk atau ganti akun</p>
+              <p className="mt-0.5 text-[12px] text-[#6b5a50]">Masuk atau ganti akun</p>
             </div>
           </Link>
         </div>

@@ -27,12 +27,12 @@ export default function AppSegmentError({
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
               Pemulihan Tampilan · Kode {refCode}
             </p>
             <h1
               id="app-error-title"
-              className="mt-1 text-[22px] font-extrabold tracking-[-0.03em] text-ink sm:text-[26px]"
+              className="mt-1 text-[22px] font-extrabold tracking-[-0.03em] text-ink sm:text-[28px]"
             >
               Halaman ini terkendala saat memuat tampilan
             </h1>
