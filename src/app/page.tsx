@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import { DemoNumber, LandingMain, LandingNav } from "./landing-motion";
+import "./landing-page.css";
+import localFont from "next/font/local";
 import Link from "next/link";
 import {
-  ArrowRight,
+  ArrowUpRight, BookOpen, Bot, ChartNoAxesCombined, ChefHat, CircleHelp, Columns2,
+  Coffee, CookingPot, Layers, MousePointer2, Package, ReceiptText,
+  Sparkle, Users, Wallet, type LucideIcon,
   ChevronDown,
   TrendingUp,
 } from "lucide-react";
@@ -16,7 +21,6 @@ import {
 } from "@/lib/engines";
 import {
   addJakartaDays,
-  compactRupiah,
   jakartaDateKey,
   rupiah,
 } from "@/lib/utils";
@@ -27,26 +31,48 @@ export const metadata: Metadata = {
     "Hitung modal resep otomatis, jaga kasir dan stok tetap jalan, susun laporan keuangan harian, dan pantau perkiraan arus kas.",
 };
 
-const PILLARS = [
+const urbanist = localFont({
+  src: "./fonts/Urbanist-latin.woff2",
+  weight: "400 700",
+  variable: "--landing-display",
+});
+const inter = localFont({ src: "./fonts/Inter-latin.woff2", weight: "400 700" });
+
+const features = [
   {
-    num: "01",
-    title: "Resep & modal per porsi",
-    body: "Takaran resep langsung terhubung ke harga beli bahan dan satuan pakai, sehingga untung tiap menu selalu terpantau.",
+    icon: BookOpen,
+    title: "Modal per porsi",
+    body: "Masukkan takaran resep. Raciku menghitung modal setiap porsi dari harga beli bahan.",
   },
   {
-    num: "02",
-    title: "Kasir & stok tetap jalan",
-    body: "Kasir tetap bisa melayani pembeli meski stok tercatat habis. Selisihnya otomatis ditandai untuk disesuaikan saat nota belanja masuk.",
+    icon: ReceiptText,
+    title: "Kasir",
+    body: "Tetap layani pesanan saat stok di catatan habis. Raciku menandai selisihnya untuk diperiksa nanti.",
   },
   {
-    num: "03",
-    title: "Laporan keuangan & akun terpisah",
-    body: "Laba rugi, arus kas, dan neraca tersusun otomatis dari catatan harian. Pemilik dan kasir memakai akun masuk yang berbeda.",
+    icon: Package,
+    title: "Stok bahan",
+    body: "Setiap penjualan mengurangi stok sesuai resep. Lihat bahan yang perlu dibeli lagi.",
   },
   {
-    num: "04",
-    title: "Perkiraan kas & konsultan usaha",
-    body: "Lihat perkiraan saldo kas 7 sampai 30 hari, batas aman belanja bahan dan tarik dana, serta tanya konsultan dari catatan tokomu sendiri.",
+    icon: ChartNoAxesCombined,
+    title: "Laporan keuangan",
+    body: "Catatan harian langsung masuk ke laporan laba rugi, arus kas, dan neraca.",
+  },
+  {
+    icon: Users,
+    title: "Akses staf",
+    body: "Buat akun untuk setiap kasir dan pilih halaman serta tindakan yang boleh mereka akses.",
+  },
+  {
+    icon: Wallet,
+    title: "Perkiraan kas",
+    body: "Cek perkiraan saldo 7 sampai 30 hari ke depan dan tanyakan batas belanja ke konsultan Raciku.",
+  },
+  {
+    icon: Bot,
+    title: "Asisten AI",
+    body: "Tanyakan menu paling untung, batas belanja, atau penyebab stok minus langsung dari catatan tokomu.",
   },
 ];
 
@@ -78,14 +104,100 @@ const FAQS = [
     a: "Transaksi kasir tetap berjalan memakai harga bahan terakhir, lalu bahan tersebut ditandai agar disesuaikan saat nota belanja atau hitung stok masuk.",
   },
   {
-    q: "Apakah pemilik dan kasir memakai akun yang berbeda?",
+    q: "Apakah admin dan kasir memakai akun yang berbeda?",
     a: "Ya. Pemilik dapat membuat akun masuk terpisah untuk setiap kasir dan menentukan halaman serta tindakan apa saja yang boleh diakses.",
   },
   {
     q: "Bisa dipakai saat koneksi internet sedang tidak stabil?",
     a: "Bisa. Catatan harian tetap tersimpan di perangkat saat internet putus, dan konsultan tetap bisa menghitung angka toko secara lokal.",
   },
+  {
+    q: "Apakah laporan bisa diekspor?",
+    a: "Ya. Masuk ke halaman Keuangan dan pilih Unduh Laporan Excel (.xlsx). Ekspor membutuhkan koneksi internet.",
+  },
+  {
+    q: "Bagaimana saya bisa menjaga data usaha?",
+    a: "Buat akun terpisah untuk staf dan batasi akses sesuai tugasnya. Pemilik dapat mengatur halaman dan tindakan yang diizinkan untuk setiap akun.",
+  },
+  {
+    q: "Bagaimana Raciku menghitung HPP saat harga bahan naik?",
+    a: "Harga beli baru masuk ke perhitungan biaya rata-rata bahan. Raciku menggunakan biaya itu bersama takaran resep, susut, dan jumlah porsi untuk menghitung HPP.",
+  },
+  {
+    q: "Apakah bisa mencatat belanja bahan yang notanya terlambat?",
+    a: "Bisa. Catat belanja saat nota diterima, lalu cocokkan bahan yang ditandai dengan stok fisik agar selisihnya jelas.",
+  },
+  {
+    q: "Bagaimana dengan biaya operasional dan prive pemilik?",
+    a: "Catat pengeluaran rutin sebagai biaya usaha. Gunakan tarik dana untuk keperluan pribadi agar prive tidak ikut mengurangi laba usaha.",
+  },
+  {
+    q: "Apakah ada batas jumlah menu, bahan, atau transaksi?",
+    a: "Tidak ada kuota bulanan untuk pencatatan harian. Kapasitas penyimpanan perangkat dapat memengaruhi jumlah data yang tersedia saat offline.",
+  },
 ];
+
+const examples = [
+  {
+    q: "Menu mana yang paling menguntungkan bulan ini?",
+    a: "Raciku membandingkan HPP per porsi dengan harga jual dan jumlah terjual untuk melihat menu yang menyumbang laba terbesar.",
+  },
+  {
+    q: "Kalau saya belanja bahan Rp1,5 juta minggu ini, kas masih aman?",
+    a: "Bandingkan rencana belanja dengan batas aman belanja bahan dan perkiraan saldo kas 7 sampai 30 hari ke depan.",
+  },
+  {
+    q: "Kenapa stok susu terlihat minus kemarin?",
+    a: "Asisten menelusuri perubahan stok dan catatan yang perlu diperiksa, lalu menyarankan pengecekan stok fisik atau nota belanja.",
+  },
+];
+
+const comparisonLabels = ["Aspek", "Tanpa Raciku", "Dengan Raciku"];
+const comparison = [
+  ["HPP & margin", "Harga bahan berubah, modal di kertas resep masih sama.", "Modal dihitung dari takaran resep, hasil produksi, susut, dan harga rata-rata bahan."],
+  ["Stok bahan", "Bahan baru ketahuan habis saat pesanan masuk.", "Perkiraan sisa hari dan batas beli ulang membantu merencanakan belanja."],
+  ["Kasir harian", "Omzet dan pemakaian bahan dicatat terpisah.", "Setiap penjualan mengurangi stok sesuai resep dan membentuk jurnal."],
+  ["Laporan keuangan", "Angka perlu disalin ke spreadsheet setiap akhir bulan.", "Laba rugi, arus kas, dan neraca tersusun dari transaksi harian."],
+  ["Staf & akses", "Semua staf memakai catatan dan akses yang sama.", "Setiap staf punya akun dengan izin per halaman dan tindakan."],
+  ["Arus kas", "Belanja dan penarikan dana mengandalkan perkiraan.", "Proyeksi 7, 14, atau 30 hari menunjukkan batas belanja dan risiko kas menipis."],
+];
+
+function Brand() {
+  return (
+    <Link href="#beranda" className="wordmark" aria-label="Raciku">
+      <RacikLogo tone="brand" size={34} priority />
+      Raciku
+    </Link>
+  );
+}
+
+function Register() {
+  return <Link className="primary" href="/register">Daftar Sekarang</Link>;
+}
+
+function DemoButton() {
+  return (
+    <form action={demoLoginAction}>
+      <button type="submit">
+        Coba Demo
+        <MousePointer2 aria-hidden="true" size={22} />
+      </button>
+    </form>
+  );
+}
+
+function Heading({ icon: Icon, title, children }: {
+  icon: LucideIcon;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="section-heading">
+      <h2 data-reveal><span><Icon size={22} /></span>{title}</h2>
+      <p data-reveal>{children}</p>
+    </div>
+  );
+}
 
 export default function LandingPage() {
   const demoSnap = buildDemoSnapshot();
@@ -110,332 +222,212 @@ export default function LandingPage() {
     return dailyRev.get(key) ?? 0;
   });
   const maxBar = Math.max(1, ...last12Days);
-  const heroBars = last12Days.map((v) =>
+  const salesBars = last12Days.map((v) =>
     Math.max(18, Math.round((v / maxBar) * 100)),
   );
 
   const susuIng = demoSnap.ingredients.find((i) => i.id === "i-susu");
   const susuDays = susuIng ? daysLeft(susuIng) : 2;
 
+  const stats = [
+    { label: "Laba bersih", value: inc.netProfit },
+    { label: "Omzet bersih", value: inc.revenueNet },
+    { label: "Biaya bahan", value: inc.foodCostPct, percent: true },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#fdfaf8] text-ink overflow-x-clip">
-      <header className="sticky top-0 z-50 border-b border-line bg-[#fdfaf8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-1 px-2 min-[360px]:gap-2 min-[360px]:px-3.5 sm:px-8">
-          <Link href="/" className="flex items-center gap-1 min-[360px]:gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-deep text-white">
-              <RacikLogo tone="white" size={22} priority />
-            </span>
-            <span className="text-[17px] font-extrabold tracking-[-0.025em] text-ink">
-              Raciku
-            </span>
-          </Link>
-
-          <nav
-            aria-label="Navigasi utama"
-            className="hidden items-center gap-8 text-[13px] font-medium text-[#6b5a50] md:flex"
-          >
-            <a className="transition hover:text-ink" href="#produk">
-              Produk
-            </a>
-            <a className="transition hover:text-ink" href="#alur">
-              Alur Kerja
-            </a>
-            <a className="transition hover:text-ink" href="#faq">
-              Tanya Jawab
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-1 min-[360px]:gap-2.5">
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-2 min-[360px]:px-3 text-[12px] font-bold text-ink transition hover:bg-brand-tint sm:px-4 sm:text-[12.5px]"
-            >
-              Masuk
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-full bg-brand-deep px-2.5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98] sm:gap-1.5 sm:px-5 sm:text-[12.5px]"
-            >
-              Daftar Sekarang
-              <ArrowRight size={14} />
-            </Link>
+    <div className={`raciku-landing ${urbanist.variable} ${inter.className}`}>
+      <LandingNav brand={<Brand />} action={<Register />} />
+      <LandingMain>
+        <section id="beranda" className="intro">
+          <div className="audience">
+            <span aria-hidden="true"><Coffee /><CookingPot /></span>
+            Raciku <span>Untuk usaha kuliner</span> <ChefHat size={18} />
           </div>
-        </div>
-      </header>
-
-      <main>
-        {/* Hero */}
-        <section className="mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-[1160px] content-center items-center gap-10 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-          <div>
-            <h1 className="text-balance text-[40px] font-extrabold leading-[1.08] tracking-[-0.035em] text-ink sm:text-[52px] lg:text-[60px]">
-              Resep terukur, stok terjaga, pembukuan rapi otomatis.
-            </h1>
-
-            <p className="mt-5 max-w-[500px] text-pretty text-[15px] leading-[1.65] text-[#6b5a50] sm:text-[16px]">
-              Aplikasi harian untuk kedai kopi, bakery, warung makan, dan
-              katering. Mencatat resep, kasir, stok bahan, laporan keuangan,
-              hingga perkiraan kas.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href="/register"
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-brand-deep px-6 text-[13.5px] font-bold text-white transition hover:bg-[#7c2d12] active:scale-[0.98]"
-              >
-                Daftar Sekarang
-                <ArrowRight size={15} />
-              </Link>
-              <form action={demoLoginAction}>
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[48px] items-center rounded-full border border-line bg-white px-6 text-[13.5px] font-semibold text-ink transition hover:border-brand/40 hover:bg-brand-tint active:scale-[0.98]"
-                >
-                  Coba Demo
-                </button>
-              </form>
-            </div>
-
-            <p className="mt-5 text-[12.5px] text-[#6b5a50]">
-              Sudah punya akun?{" "}
-              <Link
-                href="/login"
-                className="font-semibold text-brand-deep underline-offset-4 hover:underline"
-              >
-                Masuk di sini
-              </Link>
-            </p>
-          </div>
-
-          {/* Live deterministic product preview */}
-          <div className="w-full rounded-[24px] border border-line bg-white p-5 shadow-[0_24px_60px_-42px_rgba(28,20,16,0.45)]">
-            <div className="flex items-center justify-between border-b border-line pb-3.5">
-              <div>
-                <p className="text-[13px] font-bold text-ink">
-                  {demoSnap.settings.name}
-                </p>
-                <p className="text-[12px] text-[#6b5a50]">
-                  {demoSnap.settings.city} · Data contoh 30 hari
-                </p>
-              </div>
-              <span className="tabular rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-bold text-emerald-700 inline-flex items-center gap-1">
-                <TrendingUp size={12} />
-                Margin {inc.marginPct.toFixed(1).replace(".", ",")}%
-              </span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[#fdfaf8] p-3">
-                <p className="text-[12px] text-[#6b5a50]">Laba bersih</p>
-                <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
-                  {compactRupiah(inc.netProfit)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#fdfaf8] p-3">
-                <p className="text-[12px] text-[#6b5a50]">Omzet bersih</p>
-                <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
-                  {compactRupiah(inc.revenueNet)}
-                </p>
-              </div>
-              <div className="col-span-2 rounded-xl bg-[#fdfaf8] p-3 sm:col-span-1">
-                <p className="text-[12px] text-[#6b5a50]">Food cost</p>
-                <p className="tabular mt-1 text-[18px] font-extrabold text-ink">
-                  {inc.foodCostPct.toFixed(1).replace(".", ",")}%
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <div className="flex items-center justify-between text-[12px] text-[#6b5a50]">
-                <span>Tren penjualan 12 hari terakhir</span>
-                <span className="tabular font-semibold text-ink">
-                  {demoSnap.sales.length} transaksi · {activeMenus.length} menu
-                </span>
-              </div>
-              <div
-                className="mt-2.5 flex h-[92px] items-end gap-1.5"
-                aria-hidden="true"
-              >
-                {heroBars.map((height, idx) => (
-                  <div
-                    key={idx}
-                    style={{ height: `${height}%` }}
-                    className={`flex-1 rounded-t-md ${
-                      idx === heroBars.length - 1
-                        ? "bg-brand"
-                        : "bg-[#f2dccb]"
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-2 border-t border-line pt-3.5 text-[12px] sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-xl bg-[#fff8f2] px-3 py-2">
-                <span className="text-[#6b5a50]">Susu UHT</span>
-                <span className="tabular font-bold text-brand-deep">
-                  Cukup {susuDays ?? 2} hari
-                </span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-[#fdfaf8] px-3 py-2">
-                <span className="text-[#6b5a50]">Batas aman belanja</span>
-                <span className="tabular font-bold text-ink">
-                  {rupiah(forecast14.safeRestockBudget)}
-                </span>
-              </div>
-            </div>
+          <h1>Kelola kasir, stok, dan laba usaha kuliner.</h1>
+          <p>Catat penjualan, hitung modal tiap porsi, dan pantau stok bahan dari satu tempat bersama Raciku.</p>
+          <div className="actions">
+            <Register />
+            <DemoButton />
           </div>
         </section>
 
-        {/* Pillars */}
-        <section
-          id="produk"
-          className="border-t border-line bg-white py-16 sm:py-20"
-        >
-          <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
-            <div className="max-w-[540px]">
-              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[38px]">
-                Satu sistem kerja dari dapur sampai laporan keuangan.
-              </h2>
-              <p className="mt-3 text-[14.5px] leading-relaxed text-[#6b5a50]">
-                Setiap angka saling terhubung sehingga kamu tidak perlu menyalin
-                catatan kasir ke spreadsheet secara manual.
-              </p>
-            </div>
+        <section aria-label="Data contoh 30 hari" className="stats">
+          <dl className="frame">
+            {stats.map(({ label, value, percent }) => (
+              <div key={label}>
+                <dt>{label} · contoh 30 hari</dt>
+                <dd><DemoNumber value={value} percent={percent} /></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
-            <div className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2">
-              {PILLARS.map((item) => (
-                <div
-                  key={item.num}
-                  className="border-t border-line pt-5"
-                >
-                  <span className="tabular text-[12px] font-bold text-brand">
-                    {item.num}
-                  </span>
-                  <h3 className="mt-2 text-[17px] font-bold tracking-[-0.015em] text-ink">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-[14px] leading-[1.65] text-[#6b5a50]">
-                    {item.body}
+        <section id="produk" className="frame columns">
+          <div className="overview">
+            <Heading icon={Sparkle} title="Fitur utama">
+              Dari bahan yang dibeli sampai laba yang tersisa, semua terhubung lewat resep dan transaksi kasir.
+            </Heading>
+            <div className="callout" data-reveal>
+              <p>Lihat bagaimana satu pesanan memengaruhi stok dan laporan tokomu.</p>
+              <a href="#alur">Lihat alur kerja <ArrowUpRight size={16} /></a>
+            </div>
+          </div>
+          <div className="stack">
+            {features.map(({ title, icon: Icon, body }) => (
+              <article key={title} data-reveal>
+                <span><Icon size={21} /></span>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section id="konsultan" className="frame columns">
+          <div className="overview">
+            <Heading icon={Bot} title="Konsultan AI">
+              Tanya dengan bahasa sehari-hari. Raciku menjawab berdasarkan catatan tokomu.
+            </Heading>
+            <ul className="ai-notes" data-reveal>
+              <li>Angka usaha dihitung dari transaksi toko.</li>
+              <li>Referensi harga pasar diberi label terpisah.</li>
+              <li>Kasir hanya bisa mengakses topik operasional.</li>
+              <li>Saat offline, data yang tersimpan di perangkat tetap bisa diperiksa.</li>
+            </ul>
+          </div>
+          <dl className="stack examples">
+            {examples.map(({ q, a }, index) => (
+              <div key={q} data-reveal={index}>
+                <dt>“{q}”</dt>
+                <dd>{a}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section id="alur" className="frame panel">
+          <Heading icon={Layers} title="Alur kerja">
+            Mulai dengan resep dan transaksi dari tokomu sendiri.
+          </Heading>
+          <div className="columns">
+            <ol className="stack">
+              {WORKFLOW_STEPS.map(({ step, title, body }, index) => (
+                <li key={step} data-reveal={index}>
+                  <h3>{step} · {title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ol>
+            <div data-reveal>
+              <div className="flex items-center justify-between border-b border-line pb-3.5">
+                <div>
+                  <p className="text-[13px] font-bold text-ink">
+                    {demoSnap.settings.name}
+                  </p>
+                  <p className="text-[12px] text-muted">
+                    {demoSnap.settings.city} · Data contoh 30 hari
                   </p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
+                <span className="tabular rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-bold text-emerald-700 inline-flex items-center gap-1">
+                  <TrendingUp size={12} />
+                  Margin {inc.marginPct.toFixed(1).replace(".", ",")}%
+                </span>
+              </div>
 
-        {/* Workflow */}
-        <section id="alur" className="border-t border-line py-16 sm:py-20">
-          <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
-            <div className="max-w-[520px]">
-              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[38px]">
-                Mulai dari data riil tokomu.
-              </h2>
-              <p className="mt-3 text-[14.5px] leading-relaxed text-[#6b5a50]">
-                Tanpa angka stok buatan. Catatan awal menjaga pembukuan bersih
-                sejak hari pertama.
-              </p>
-            </div>
-
-            <div className="mt-10 grid gap-6 md:grid-cols-3">
-              {WORKFLOW_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-2xl border border-line bg-white p-6"
-                >
-                  <span className="tabular text-[12px] font-bold text-brand-deep">
-                    Langkah {item.step}
+              <div className="mt-5">
+                <div className="flex items-center justify-between text-[12px] text-muted">
+                  <span>Tren penjualan 12 hari terakhir</span>
+                  <span className="tabular font-semibold text-ink">
+                    {demoSnap.sales.length} transaksi · {activeMenus.length} menu
                   </span>
-                  <h3 className="mt-2.5 text-[16px] font-bold text-ink">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-[13.5px] leading-[1.65] text-[#6b5a50]">
-                    {item.body}
-                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* FAQ */}
-        <section
-          id="faq"
-          className="border-t border-line bg-white py-16 sm:py-20"
-        >
-          <div className="mx-auto grid w-full max-w-[1160px] gap-10 px-5 sm:px-8 lg:grid-cols-[0.75fr_1.25fr]">
-            <div>
-              <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em] text-ink sm:text-[36px]">
-                Pertanyaan yang sering ditanyakan
-              </h2>
-              <p className="mt-3 text-[14px] leading-relaxed text-[#6b5a50]">
-                Dirancang agar pemilik usaha yang belum terbiasa dengan
-                akuntansi tetap bisa memantau laba dan arus kas dengan tenang.
-              </p>
-            </div>
-
-            <div className="divide-y divide-line border-y border-line">
-              {FAQS.map((item) => (
-                <details key={item.q} className="group py-4">
-                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-4 text-[14.5px] font-bold text-ink">
-                    <span>{item.q}</span>
-                    <ChevronDown
-                      size={16}
-                      className="shrink-0 text-[#6b5a50] transition group-open:rotate-180"
+                <div
+                  className="mt-2.5 flex h-[92px] items-end gap-1.5"
+                  aria-hidden="true"
+                >
+                  {salesBars.map((height, idx) => (
+                    <div
+                      key={idx}
+                      style={{ height: `${height}%` }}
+                      className={`flex-1 rounded-t-md ${
+                        idx === salesBars.length - 1
+                          ? "bg-brand"
+                          : "bg-brand-soft"
+                      }`}
                     />
-                  </summary>
-                  <p className="mt-2 pr-8 text-[13.5px] leading-[1.65] text-[#6b5a50]">
-                    {item.a}
-                  </p>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-2 border-t border-line pt-3.5 text-[12px] xl:grid-cols-2">
+                <div className="flex items-center justify-between rounded-xl bg-brand-tint px-3 py-2">
+                  <span className="text-muted">Susu UHT</span>
+                  <span className="tabular font-bold text-brand-deep">
+                    Cukup {susuDays ?? 2} hari
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-shell px-3 py-2">
+                  <span className="text-muted">Batas aman belanja</span>
+                  <span className="tabular font-bold text-ink">
+                    {rupiah(forecast14.safeRestockBudget)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="perbandingan" className="frame panel">
+          <Heading icon={Columns2} title="Sebelum & sesudah">
+            Catat penjualan sekali. Stok bahan dan laporan keuangan ikut berubah tanpa perlu menyalin angka ke tempat lain.
+          </Heading>
+          <div className="comparison">
+            <table data-reveal aria-label="Perbandingan sebelum dan sesudah memakai Raciku">
+              <thead>
+                <tr>
+                  {comparisonLabels.map(label => <th key={label} scope="col">{label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.map(([aspect, before, after]) => (
+                  <tr key={aspect}>
+                    <th scope="row">{aspect}</th>
+                    <td data-label={comparisonLabels[1]}>{before}</td>
+                    <td data-label={comparisonLabels[2]}>{after}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="faq" className="frame panel">
+          <Heading icon={CircleHelp} title="Tanya jawab">
+            Pertanyaan yang sering diajukan pemilik usaha tentang kasir, stok, dan pembukuan di Raciku.
+          </Heading>
+          <div className="columns">
+            <div className="stack">
+              {FAQS.map(({ q, a }, index) => (
+                <details key={q} name="raciku-faq" open={index === 0} data-reveal>
+                  <summary>{q}<ChevronDown size={18} /></summary>
+                  <p>{a}</p>
                 </details>
               ))}
             </div>
-          </div>
-        </section>
-
-        {/* Final CTA */}
-        <section className="py-16 sm:py-20">
-          <div className="mx-auto w-full max-w-[1160px] px-5 sm:px-8">
-            <div className="flex flex-col items-start justify-between gap-6 rounded-[24px] bg-brand-deep px-7 py-10 text-white sm:px-10 lg:flex-row lg:items-center">
-              <div className="max-w-[540px]">
-                <h2 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em] sm:text-[36px]">
-                  Siap rapikan resep, stok, dan arus kas tokomu?
-                </h2>
-                <p className="mt-2.5 text-[14px] leading-relaxed text-white/80">
-                  Buat akun usaha gratis dan mulai rapikan operasional tokomu.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href="/register"
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-white px-6 text-[13.5px] font-bold text-brand-deep transition hover:bg-brand-tint active:scale-[0.98]"
-                >
-                  Daftar Sekarang
-                  <ArrowRight size={15} />
-                </Link>
+            <div>
+              <div className="callout" data-reveal>
+                <p>Siap mencatat penjualan pertama di Raciku?</p>
+                <Register />
               </div>
             </div>
           </div>
         </section>
-      </main>
-
-      <footer className="border-t border-line py-8">
-        <div className="mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-5 text-[12px] text-[#6b5a50] sm:px-8">
-          <div className="flex items-center gap-2 font-semibold text-ink">
-            <RacikLogo tone="deep" size={18} />
-            <span>Raciku</span>
-            <span className="font-normal text-[#6b5a50]">
-              · Manajemen Usaha Kuliner UMKM
-            </span>
-          </div>
-          <div className="flex items-center gap-5">
-            <Link href="/register" className="font-semibold hover:text-ink">
-              Daftar Sekarang
-            </Link>
-            <Link href="/login" className="hover:text-ink">
-              Masuk
-            </Link>
-          </div>
-        </div>
+      </LandingMain>
+      <footer className="frame">
+        <Brand />
+        <Link href="/login">Masuk</Link>
+        <Register />
       </footer>
     </div>
   );

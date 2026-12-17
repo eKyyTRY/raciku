@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-@theme {
+/* Keep the shared palette available to styles outside Tailwind utilities. */
+@theme static {
   --font-sans: var(--font-jakarta);
   --color-shell: #fdfaf8;
   --color-card: #ffffff;

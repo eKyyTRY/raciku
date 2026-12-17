@@ -1,67 +1,76 @@
 "use client";
 
+import { createContext, Suspense, useLayoutEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { publicPages } from "./loading/public";
+import { PageSkeleton } from "./loading/page-skeleton";
+import { workspaceKey } from "./loading/workspace";
 
-/**
- * Lightweight 2px top progress indicator that triggers immediately when
- * clicking an internal navigation link and finishes as soon as pathname updates.
- */
-export function NavProgress() {
+type Pending = { path: string; insideWorkspace: boolean };
+export const Destination = createContext<string | null>(null);
+
+// Covers the wait before the destination's native loading boundary arrives.
+// Query and hash changes keep the current page and its form state visible.
+function TransitionListener({ update }: { update: (pending: Pending | null) => void }) {
   const pathname = usePathname();
-  const [navigating, setNavigating] = useState(false);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+  useLayoutEffect(() => {
+    let show: number | undefined;
+    let expire: number | undefined;
+    function clear() {
+      window.clearTimeout(show);
+      window.clearTimeout(expire);
+      update(null);
     }
-    const frame = window.requestAnimationFrame(() => setNavigating(false));
-    return () => window.cancelAnimationFrame(frame);
-  }, [pathname]);
-
-  useEffect(() => {
-    function onClick(event: MouseEvent) {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
-      const target = (event.target as HTMLElement | null)?.closest("a");
-      if (!target) return;
-      const href = target.getAttribute("href");
-      if (!href || !href.startsWith("/") || href.startsWith("//")) return;
-      if (target.getAttribute("target") === "_blank") return;
-      const nextPath = href.split("?")[0]?.split("#")[0];
-      if (!nextPath || nextPath === pathname) return;
-
-      setNavigating(true);
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      // Failsafe clear if navigation is cancelled
-      timerRef.current = window.setTimeout(() => setNavigating(false), 4000);
+    function start(event: Event) {
+      clear();
+      const path = (event as CustomEvent<string>).detail;
+      if (path === pathname || (!workspaceKey(path) && !Object.hasOwn(publicPages, path))) return;
+      const insideWorkspace = Boolean(workspaceKey(pathname) && workspaceKey(path));
+      // Skip cached navigations without delaying the actual route.
+      show = window.setTimeout(() => update({ path, insideWorkspace }), 100);
+      expire = window.setTimeout(clear, 15000);
     }
-
-    document.addEventListener("click", onClick, true);
+    window.addEventListener("racik:navigate", start);
     return () => {
-      document.removeEventListener("click", onClick, true);
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      window.removeEventListener("racik:navigate", start);
+      clear();
     };
-  }, [pathname]);
+  }, [pathname, update]);
+  return null;
+}
 
-  if (!navigating) return null;
-
+export function PendingPage({
+  path,
+  children,
+  shell = false,
+  demo = false,
+}: {
+  path: string | null;
+  children: ReactNode;
+  shell?: boolean;
+  demo?: boolean;
+}) {
+  // Keep Next's router mounted so a cancelled navigation preserves the prior screen.
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[80] h-[2.5px] overflow-hidden bg-brand/15 print:hidden"
-    >
-      <div className="h-full w-2/3 animate-pulse rounded-r-full bg-brand" />
-    </div>
+    <>
+      {path && <PageSkeleton path={path} shell={shell} demo={demo} />}
+      <div className={path ? "hidden" : "contents"}>{children}</div>
+    </>
+  );
+}
+
+export function NavProgress({ children }: { children: ReactNode }) {
+  const [pending, setPending] = useState<Pending | null>(null);
+  return (
+    <>
+      <Suspense fallback={null}>
+        <TransitionListener update={setPending} />
+      </Suspense>
+      <Destination.Provider value={pending?.insideWorkspace ? pending.path : null}>
+        <PendingPage path={pending && !pending.insideWorkspace ? pending.path : null} shell>
+          {children}
+        </PendingPage>
+      </Destination.Provider>
+    </>
   );
 }

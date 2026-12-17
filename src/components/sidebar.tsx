@@ -59,7 +59,6 @@ function NavItem({
   return (
     <Link
       href={href}
-      prefetch
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       data-tooltip={badge ? `${label} (${badge})` : label}

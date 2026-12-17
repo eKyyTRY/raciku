@@ -2,17 +2,19 @@
 
 import { ConfirmationProvider } from "@/components/confirmation-modal";
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { AppTour } from "@/components/app-tour";
 import { MobileNav } from "@/components/mobile-nav";
-import { NavProgress } from "@/components/nav-progress";
+import { usePathname } from "next/navigation";
+import { PageSkeleton } from "./loading/page-skeleton";
+import { Destination, PendingPage } from "@/components/nav-progress";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PwaRegister } from "@/components/pwa-register";
 import { RoleGuard } from "@/components/role-guard";
 import { Sidebar } from "@/components/sidebar";
 import { Topbar } from "@/components/topbar";
 import type { SessionUser } from "@/lib/session";
-import { DataProvider } from "@/lib/store";
+import { DataProvider, useData } from "@/lib/store";
 
 export function AppShell({
   user,
@@ -26,7 +28,6 @@ export function AppShell({
   return (
     <ConfirmationProvider>
       <DataProvider user={user}>
-        <NavProgress />
         <PwaRegister />
         <div className="min-h-screen overflow-x-clip">
           <div className="flex min-h-screen w-full">
@@ -49,7 +50,9 @@ export function AppShell({
               </div>
               <div className="w-full px-4 pb-24 pt-3 sm:px-6 lg:px-8 lg:pb-8 lg:pt-4 print:p-0">
                 <OfflineBanner />
-                <RoleGuard>{children}</RoleGuard>
+                <WorkspaceContent>
+                  <RoleGuard>{children}</RoleGuard>
+                </WorkspaceContent>
               </div>
             </main>
           </div>
@@ -58,5 +61,17 @@ export function AppShell({
         <AppTour workspaceKey={user.workspaceKey || user.email} />
       </DataProvider>
     </ConfirmationProvider>
+  );
+}
+
+function WorkspaceContent({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const destination = useContext(Destination);
+  const { hydrated, demo } = useData();
+  if (!hydrated) return <PageSkeleton path={destination ?? pathname} demo={demo} />;
+  return (
+    <PendingPage path={destination} demo={demo}>
+      {children}
+    </PendingPage>
   );
 }

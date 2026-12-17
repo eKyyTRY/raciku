@@ -4,14 +4,17 @@ export function cn(
   return classes.filter(Boolean).join(" ");
 }
 
+const currencyFormat = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  maximumFractionDigits: 0,
+});
+const millionsFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
+
 export function rupiah(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   const sign = safe < 0 ? "-" : "";
-  const formatted = new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Math.abs(safe));
+  const formatted = currencyFormat.format(Math.abs(safe));
   return `${sign}${formatted}`;
 }
 
@@ -20,9 +23,7 @@ export function compactRupiah(value: number): string {
   const sign = safe < 0 ? "-" : "";
   const abs = Math.abs(safe);
   if (abs >= 1_000_000) {
-    return `${sign}Rp ${(abs / 1_000_000).toLocaleString("id-ID", {
-      maximumFractionDigits: 1,
-    })} jt`;
+    return `${sign}Rp ${millionsFormat.format(abs / 1_000_000)} jt`;
   }
   if (abs >= 1_000) {
     return `${sign}Rp ${Math.round(abs / 1_000)} rb`;
@@ -35,9 +36,7 @@ export function shortNum(value: number): string {
   const sign = safe < 0 ? "-" : "";
   const abs = Math.abs(safe);
   if (abs >= 1_000_000) {
-    return `${sign}${(abs / 1_000_000).toLocaleString("id-ID", {
-      maximumFractionDigits: 1,
-    })} jt`;
+    return `${sign}${millionsFormat.format(abs / 1_000_000)} jt`;
   }
   if (abs >= 1_000) {
     return `${sign}${Math.round(abs / 1_000)} rb`;

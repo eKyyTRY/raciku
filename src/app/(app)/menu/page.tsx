@@ -1,5 +1,6 @@
 "use client";
 
+import { RouteLoading } from "@/components/loading/page-skeleton";
 import { LocalizedNumberInput } from "@/components/localized-number-input";
 
 import { MenuAssignments, MenuHeader, MenuFilters } from "@/components/menu-modifiers";
@@ -928,7 +929,6 @@ function MenuPageInner() {
     settings,
     businessContext,
     role,
-    hydrated,
     updateMenu,
     toggleMenuStatus,
     updateRecipe,
@@ -965,7 +965,6 @@ function MenuPageInner() {
   const selected =
     menus.find((menu) => menu.id === activeMenuId) ?? menus[0] ?? null;
 
-  if (!hydrated) return <p role="status" className="py-8 text-sm text-muted">Memuat data menu…</p>;
 
   return (
     <>
@@ -1150,7 +1149,7 @@ function MenuPageInner() {
 
 export default function MenuPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<RouteLoading />}>
       <MenuPageInner />
     </Suspense>
   );

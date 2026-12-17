@@ -1,5 +1,7 @@
 "use client";
 
+import { RouteLoading } from "@/components/loading/page-skeleton";
+
 import Link from "next/link";
 import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -12,25 +14,19 @@ import { examples, GroupDetails } from "./group-details";
 
 export default function ModifierPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<RouteLoading />}>
       <GroupBrowser />
     </Suspense>
   );
 }
 
 function GroupBrowser() {
-  const { snapshot, menus, hydrated, role } = useData();
+  const { snapshot, menus, role } = useData();
   const params = useSearchParams();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Semua");
   const selected = params.get("grup");
   const details = useRef<HTMLElement>(null);
-  if (!hydrated)
-    return (
-      <p role="status" className="py-8 text-sm text-muted">
-        Memuat grup…
-      </p>
-    );
   if (role !== "owner") return null;
 
   const demo = !snapshot.modifierGroups?.length;

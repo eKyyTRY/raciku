@@ -482,16 +482,12 @@ export function DataProvider({
     [user.name, user.business],
   );
 
-  const initialSnapshot = useMemo(
-    () => createInitialSnapshot(identity, demo, seededFreeSample),
-    [identity, demo, seededFreeSample],
-  );
-
-  const [state, dispatch] = useReducer(reducer, {
-    snapshot: initialSnapshot,
+  // Avoid generating demo transactions on the server or before checking saved data.
+  const [state, dispatch] = useReducer(reducer, identity, (owner) => ({
+    snapshot: makeEmptySnapshot(owner),
     hydrated: false,
     dirty: false,
-  });
+  }));
 
   const snapshotRef = useRef(state.snapshot);
   useEffect(() => {
@@ -563,7 +559,7 @@ export function DataProvider({
 
       dispatch({
         type: "hydrate",
-        snapshot: initialSnapshot,
+        snapshot: createInitialSnapshot(identity, demo, seededFreeSample),
         dirty: seededFreeSample,
       });
     })();
@@ -571,7 +567,7 @@ export function DataProvider({
     return () => {
       active = false;
     };
-  }, [demo, seededFreeSample, storeKey, initialSnapshot, identity]);
+  }, [demo, seededFreeSample, storeKey, identity]);
 
   useEffect(() => {
     if (!state.hydrated || !state.dirty) return;

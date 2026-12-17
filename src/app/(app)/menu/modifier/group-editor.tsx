@@ -1,5 +1,6 @@
 "use client";
 
+import { RouteLoading } from "@/components/loading/page-skeleton";
 import { LocalizedNumberInput } from "@/components/localized-number-input";
 
 import { emptyGroup, examples, GroupDetails, newOption } from "./group-details";
@@ -45,7 +46,7 @@ function createGroup(exampleId: string | null): ModifierGroup {
 
 export default function GroupEditor() {
   return (
-    <Suspense>
+    <Suspense fallback={<RouteLoading />}>
       <GroupLoader />
     </Suspense>
   );
@@ -55,8 +56,8 @@ function GroupLoader() {
   const { id } = useParams<{ id?: string }>();
   const example = useSearchParams().get("contoh");
   const [revision, setRevision] = useState(0);
-  const { snapshot, role, hydrated } = useData();
-  if (!hydrated || role !== "owner") return null;
+  const { snapshot, role } = useData();
+  if (role !== "owner") return null;
   const group = snapshot.modifierGroups?.find((g) => g.id === id);
   if (id && !group) return <p className="py-8">Grup tidak ditemukan.</p>;
   return (
