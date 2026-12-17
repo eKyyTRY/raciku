@@ -1,5 +1,7 @@
 "use client";
 
+import { RouteLoading } from "@/components/loading/page-skeleton";
+
 import { MenuAssignments } from "@/components/menu-modifiers";
 import type { Assignments } from "@/lib/modifiers";
 
@@ -93,7 +95,7 @@ function RupiahInput({ label, value, placeholder, onChange }: {
 
 export default function AddMenuPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<RouteLoading />}>
       <AddMenuEntry />
     </Suspense>
   );
@@ -102,11 +104,9 @@ export default function AddMenuPage() {
 function AddMenuEntry() {
   const params = useSearchParams();
   const { bfcacheId } = useRouter();
-  const { hydrated } = useData();
   const template = params.get("template");
   const fromDashboard = params.get("from") === "dashboard";
 
-  if (!hydrated) return <p role="status" className="py-8 text-sm text-muted">Memuat data menu…</p>;
 
   return (
     <MenuForm
