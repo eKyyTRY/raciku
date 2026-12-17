@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo } from "react";
 import {
   AlertTriangle,
-  ArrowDownRight,
   ArrowUpRight,
   Boxes,
   Coffee,
@@ -14,6 +13,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { KpiGrid, type KpiItem } from "@/components/kpi-card";
 import { resolvePeriodRange, resolveSnapshotAnchorDate } from "@/lib/ai/tools";
 import {
   daysLeft,
@@ -34,17 +34,6 @@ import {
   rupiah,
 } from "@/lib/utils";
 import type { StoreSnapshot } from "@/types/racik";
-
-type Kpi = {
-  label: string;
-  value: string;
-  note: string;
-  delta: number | null;
-  upIsGood: boolean;
-  href: string;
-  icon: typeof Wallet;
-  tint: string;
-};
 
 function countActiveSales(
   snapshot: StoreSnapshot,
@@ -114,18 +103,16 @@ export function DashboardKpis({
 
   const periodTag = period === "7d" ? "vs 7 hari lalu" : "30 hari terakhir";
 
-  const kpis: Kpi[] = [
+  const kpis: KpiItem[] = [
     {
-      label: "Pendapatan bersih",
+      label: "Pendapatan",
       value: compactRupiah(curInc.revenueNet),
       note: hasPrevData ? periodTag : `${curTxCount} transaksi non-void`,
       delta: hasPrevData
         ? percentDelta(curInc.revenueNet, prevInc.revenueNet)
         : null,
-      upIsGood: true,
       href: "/keuangan",
       icon: Wallet,
-      tint: "bg-brand-tint text-brand",
     },
     {
       label: "Laba bersih",
@@ -137,10 +124,8 @@ export function DashboardKpis({
         hasPrevData && prevInc.netProfit > 0
           ? percentDelta(curInc.netProfit, prevInc.netProfit)
           : null,
-      upIsGood: true,
       href: "/keuangan",
       icon: TrendingUp,
-      tint: "bg-emerald-50 text-emerald-700",
     },
     {
       label: "Transaksi",
@@ -150,20 +135,16 @@ export function DashboardKpis({
           ? `Rata-rata ${rupiah(Math.round(avgTicket))}/struk`
           : "Belum ada transaksi",
       delta: hasPrevData ? percentDelta(curTxCount, prevTxCount) : null,
-      upIsGood: true,
       href: "/laporan",
       icon: ReceiptText,
-      tint: "bg-sky-50 text-sky-700",
     },
     {
       label: "Porsi terjual",
       value: curInc.unitsSold.toLocaleString("id-ID"),
       note: `${activeMenus} menu aktif`,
       delta: hasPrevData ? percentDelta(curInc.unitsSold, prevInc.unitsSold) : null,
-      upIsGood: true,
       href: "/laporan",
       icon: Coffee,
-      tint: "bg-amber-50 text-amber-700",
     },
     {
       label: "Food cost aktual",
@@ -175,68 +156,13 @@ export function DashboardKpis({
             ? "Di atas target ideal 30–40%"
             : `${lowStockCount} bahan perlu perhatian`,
       delta: hasPrevData ? curInc.foodCostPct - prevInc.foodCostPct : null,
-      upIsGood: false,
+      deltaSuffix: " poin",
       href: openVerifications > 0 ? "/stok" : "/laporan",
       icon: Percent,
-      tint: "bg-rose-50 text-rose-600",
     },
   ];
 
-  return (
-    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5" data-tour="dashboard-kpi">
-      {kpis.map((kpi) => {
-        const Icon = kpi.icon;
-        const delta = kpi.delta;
-        const positive = delta !== null && delta >= 0;
-        const good = delta === null ? true : positive === kpi.upIsGood;
-        return (
-          <Link
-            key={kpi.label}
-            href={kpi.href}
-            className="card group p-4 transition last:col-span-2 hover:-translate-y-0.5 hover:border-[#f5c9a8] hover:shadow-[0_18px_34px_-26px_rgba(28,20,16,0.5)] lg:last:col-span-1"
-          >
-            <div className="flex items-center justify-between">
-              <span
-                className={cn(
-                  "grid h-9 w-9 place-items-center rounded-xl",
-                  kpi.tint,
-                )}
-              >
-                <Icon size={16} />
-              </span>
-              {delta !== null ? (
-                <span
-                  className={cn(
-                    "tabular flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold",
-                    good
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-700",
-                  )}
-                >
-                  {positive ? (
-                    <ArrowUpRight size={10} />
-                  ) : (
-                    <ArrowDownRight size={10} />
-                  )}
-                  {Math.abs(delta).toFixed(1).replace(".", ",")}
-                  {kpi.label === "Food cost aktual" ? " poin" : "%"}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-3 text-[10px] font-semibold text-muted">
-              {kpi.label}
-            </p>
-            <p className="tabular mt-0.5 text-[17px] font-extrabold tracking-[-0.02em] text-ink">
-              {kpi.value}
-            </p>
-            <p className="mt-1 truncate text-[9.5px] font-medium text-[#8a7a6e]">
-              {kpi.note}
-            </p>
-          </Link>
-        );
-      })}
-    </div>
-  );
+  return <KpiGrid items={kpis} tourId="dashboard-kpi" />;
 }
 
 export function AttentionCard({ snapshot }: { snapshot: StoreSnapshot }) {
@@ -352,7 +278,7 @@ export function AttentionCard({ snapshot }: { snapshot: StoreSnapshot }) {
         <h2 className="text-[15px] font-bold text-ink">Perlu perhatian</h2>
         <Link
           href="/stok"
-          className="text-[10px] font-bold text-brand hover:text-brand-deep"
+          className="text-[12px] font-bold text-brand hover:text-brand-deep"
         >
           Lihat semua
         </Link>
@@ -379,10 +305,10 @@ export function AttentionCard({ snapshot }: { snapshot: StoreSnapshot }) {
               )}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-[11px] font-bold text-ink">
+              <span className="block truncate text-[12px] font-bold text-ink">
                 {item.title}
               </span>
-              <span className="mt-0.5 block text-[10px] leading-snug text-muted">
+              <span className="mt-0.5 block text-[12px] leading-snug text-muted">
                 {item.detail}
               </span>
             </span>
@@ -421,7 +347,7 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
           <p className="text-[12px] font-bold text-white">
             Ringkasan Konsultan AI
           </p>
-          <p className="text-[10.5px] text-white/70">{periodLabel}</p>
+          <p className="text-[12px] text-white/70">{periodLabel}</p>
         </div>
       </div>
 
@@ -433,9 +359,9 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
             {top.unitsSold.toLocaleString("id-ID")} porsi, margin{" "}
             {top.margin.toFixed(1).replace(".", ",")}%).
           </p>
-          <p className="mt-2 text-[11.5px] leading-relaxed text-white/80">
+          <p className="mt-2 text-[12px] leading-relaxed text-white/80">
             {forecast14.cashCrunchWarning.hasRisk &&
-            forecast14.cashCrunchWarning.firstCrunchDate
+              forecast14.cashCrunchWarning.firstCrunchDate
               ? `Opsi kas 14 hari: anggaran restock aman maksimal ${rupiah(forecast14.safeRestockBudget)} agar kas di atas buffer ${rupiah(forecast14.safetyBuffer)} pada ${jakartaDateLabel(forecast14.cashCrunchWarning.firstCrunchDate)}.`
               : lowest && lowest.margin < snapshot.settings.minMargin
                 ? `Opsi harga: ${lowest.menu.name} bermargin ${lowest.margin.toFixed(1).replace(".", ",")}% (di bawah ${snapshot.settings.minMargin}%). Simulasikan kenaikan bertahap atau bundling di Smart Pricing.`
@@ -453,20 +379,20 @@ export function InsightCard({ snapshot }: { snapshot: StoreSnapshot }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <Link
           href="/ai"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 text-[11.5px] font-bold text-brand-deep transition hover:bg-brand-tint active:scale-[0.98]"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 text-[12px] font-bold text-brand-deep transition hover:bg-brand-tint active:scale-[0.98]"
         >
           Tanya AI Konsultan
           <ArrowUpRight size={13} />
         </Link>
         <Link
           href="/pricing"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/25 px-4 text-[11.5px] font-semibold text-white transition hover:bg-white/10 active:scale-[0.98]"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/25 px-4 text-[12px] font-semibold text-white transition hover:bg-white/10 active:scale-[0.98]"
         >
           Simulasi Harga
         </Link>
       </div>
 
-      <p className="mt-3 text-[10px] text-white/65">
+      <p className="mt-3 text-[12px] text-white/65">
         Dihitung deterministik dari transaksi kasir, buku besar SAK EMKM &amp; prediksi kas 14 hari.
       </p>
     </section>

@@ -63,12 +63,12 @@ function EmptyHint({
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-line px-4 py-8 text-center">
-      <p className="max-w-[220px] text-[11px] leading-relaxed text-muted">
+      <p className="max-w-[220px] text-[12px] leading-relaxed text-muted">
         {text}
       </p>
       <Link
         href={href}
-        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-tint px-4 text-[11px] font-bold text-brand-deep transition hover:bg-brand-soft"
+        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-tint px-4 text-[12px] font-bold text-brand-deep transition hover:bg-brand-soft"
       >
         <Plus size={12} />
         {cta}
@@ -90,14 +90,14 @@ function SalesTooltip({ active, payload, label }: SalesTooltipProps) {
 
   return (
     <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-[0_12px_30px_-16px_rgba(28,20,16,0.45)]">
-      <p className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
         {meta?.dateLabel ?? label}
       </p>
       <p className="mt-0.5 text-[13px] font-extrabold text-ink tabular">
         {rupiah(value * 1000)}
       </p>
       {meta?.txCount !== undefined ? (
-        <p className="mt-0.5 text-[9.5px] text-muted tabular">
+        <p className="mt-0.5 text-[12px] text-muted tabular">
           {meta.txCount} transaksi
         </p>
       ) : null}
@@ -137,7 +137,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
         action={
           <Link
             href="/menu"
-            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+            className="flex items-center gap-1 text-[12px] font-bold text-brand transition hover:text-brand-deep"
           >
             Resep
             <ArrowUpRight size={12} />
@@ -151,7 +151,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
               <PolarGrid stroke="#f1e2d6" />
               <PolarAngleAxis
                 dataKey="subject"
-                tick={{ fill: "#8a7a6e", fontSize: 10 }}
+                tick={{ fill: "#8a7a6e", fontSize: 12 }}
               />
               <Radar
                 name="Menu"
@@ -169,7 +169,7 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
           <div className="flex h-full flex-col justify-center gap-3 px-1">
             {radarData.map((entry) => (
               <div key={entry.subject}>
-                <div className="flex items-center justify-between text-[10.5px] font-semibold">
+                <div className="flex items-center justify-between text-[12px] font-semibold">
                   <span className="text-[#6b5a50]">{entry.subject}</span>
                   <span className="tabular text-ink">{entry.value} menu</span>
                 </div>
@@ -196,15 +196,15 @@ export function RadarCard({ menus }: { menus: MenuItem[] }) {
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2 border-t border-line pt-3">
         <div>
-          <p className="text-[9.5px] font-medium text-muted">Total menu</p>
+          <p className="text-[12px] font-medium text-muted">Total menu</p>
           <p className="tabular mt-0.5 text-[15px] font-extrabold">{menus.length}</p>
         </div>
         <div>
-          <p className="text-[9.5px] font-medium text-muted">Rata-rata margin</p>
+          <p className="text-[12px] font-medium text-muted">Rata-rata margin</p>
           <p className="tabular mt-0.5 text-[15px] font-extrabold">{averageMargin}%</p>
         </div>
         <div>
-          <p className="text-[9.5px] font-medium text-muted">Menu aktif</p>
+          <p className="text-[12px] font-medium text-muted">Menu aktif</p>
           <p className="tabular mt-0.5 text-[15px] font-extrabold">{activeMenus}</p>
         </div>
       </div>
@@ -255,7 +255,7 @@ export function TopSellersCard({
         action={
           <Link
             href="/laporan"
-            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+            className="flex items-center gap-1 text-[12px] font-bold text-brand transition hover:text-brand-deep"
           >
             Lihat semua
             <ArrowUpRight size={12} />
@@ -276,8 +276,7 @@ export function TopSellersCard({
           {topSellers.map((row) => (
             <div
               key={row.menu.id}
-              className="rounded-2xl p-2.5"
-              style={{ backgroundColor: row.menu.tint }}
+              className="rounded-2xl bg-bestseller p-1.5 min-[375px]:p-2.5"
             >
               <MenuImage
                 imageData={row.menu.imageData}
@@ -285,10 +284,10 @@ export function TopSellersCard({
                 tint="rgba(255,255,255,0.75)"
                 className="h-10 w-10 rounded-xl text-[20px] shadow-[0_6px_14px_-10px_rgba(28,20,16,0.4)]"
               />
-              <p className="mt-2 line-clamp-2 text-[10.5px] font-bold leading-tight text-ink">
+              <p className="mt-2 min-h-[32px] [overflow-wrap:anywhere] text-[12px] font-bold leading-tight text-ink">
                 {row.menu.name}
               </p>
-              <p className="tabular mt-1 text-[9.5px] font-medium text-[#6b5a50]">
+              <p className="tabular mt-1 text-[12px] font-medium text-[#6b5a50]">
                 {row.unitsSold.toLocaleString("id-ID")} porsi
               </p>
             </div>
@@ -301,7 +300,7 @@ export function TopSellersCard({
           <h3 className="text-[12px] font-bold text-ink">Stok Perlu Perhatian</h3>
           <Link
             href="/stok"
-            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+            className="flex items-center gap-1 text-[12px] font-bold text-brand transition hover:text-brand-deep"
           >
             Kelola
             <ArrowUpRight size={12} />
@@ -309,11 +308,11 @@ export function TopSellersCard({
         </div>
         <div className="mt-1.5 space-y-1.5">
           {ingredients.length === 0 ? (
-            <p className="rounded-xl bg-brand-tint/60 px-2.5 py-2 text-[10px] font-semibold text-[#6b5a50]">
+            <p className="rounded-xl bg-brand-tint/60 px-2.5 py-2 text-[12px] font-semibold text-[#6b5a50]">
               Belum ada bahan. Tambahkan dari halaman Stok.
             </p>
           ) : lowStockItems.length === 0 ? (
-            <p className="rounded-xl bg-emerald-50 px-2.5 py-2 text-[10px] font-semibold text-emerald-700">
+            <p className="rounded-xl bg-emerald-50 px-2.5 py-2 text-[12px] font-semibold text-emerald-700">
               Semua bahan di atas batas aman.
             </p>
           ) : (
@@ -334,12 +333,12 @@ export function TopSellersCard({
                       critical ? "bg-rose-500" : "bg-amber-400",
                     )}
                   />
-                  <span className="flex-1 truncate text-[11px] font-medium text-[#5c4a40]">
+                  <span className="flex-1 truncate text-[12px] font-medium text-[#5c4a40]">
                     {item.name}
                   </span>
                   <span
                     className={cn(
-                      "tabular text-[10px] font-bold",
+                      "tabular text-[12px] font-bold",
                       critical ? "text-rose-600" : "text-amber-700",
                     )}
                   >
@@ -434,7 +433,7 @@ export function SalesCard({ snapshot }: { snapshot: StoreSnapshot }) {
         action={
           <Link
             href="/laporan"
-            className="flex items-center gap-1 text-[10px] font-bold text-brand transition hover:text-brand-deep"
+            className="flex items-center gap-1 text-[12px] font-bold text-brand transition hover:text-brand-deep"
           >
             Analitik
             <ArrowUpRight size={12} />
@@ -472,14 +471,14 @@ export function SalesCard({ snapshot }: { snapshot: StoreSnapshot }) {
                 axisLine={false}
                 tickLine={false}
                 dy={7}
-                tick={{ fill: "#8a7a6e", fontSize: 10 }}
+                tick={{ fill: "#8a7a6e", fontSize: 12 }}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
                 width={42}
                 domain={[0, Math.ceil(maxValue * 1.18)]}
-                tick={{ fill: "#8a7a6e", fontSize: 10 }}
+                tick={{ fill: "#8a7a6e", fontSize: 12 }}
                 tickFormatter={(value: number) =>
                   value === 0
                     ? "0"
@@ -512,19 +511,19 @@ export function SalesCard({ snapshot }: { snapshot: StoreSnapshot }) {
       </div>
       <div className="mt-2 flex items-center justify-between border-t border-line pt-3">
         <div>
-          <p className="text-[9.5px] font-medium text-muted">Total 7 hari</p>
+          <p className="text-[12px] font-medium text-muted">Total 7 hari</p>
           <p className="tabular mt-0.5 text-[15px] font-extrabold">
             {compactRupiah(total7)}
           </p>
         </div>
         {!hasSales ? (
-          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-bold text-[#6b5a50]">
+          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-bold text-[#6b5a50]">
             Menunggu transaksi
           </span>
         ) : delta !== null ? (
           <span
             className={cn(
-              "tabular rounded-full px-2.5 py-1 text-[10px] font-bold",
+              "tabular rounded-full px-2.5 py-1 text-[12px] font-bold",
               delta >= 0
                 ? "bg-emerald-50 text-emerald-700"
                 : "bg-amber-50 text-amber-700",
@@ -534,7 +533,7 @@ export function SalesCard({ snapshot }: { snapshot: StoreSnapshot }) {
             {delta.toFixed(1).replace(".", ",")}% vs 7 hari lalu
           </span>
         ) : (
-          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-bold text-[#6b5a50]">
+          <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-bold text-[#6b5a50]">
             Minggu pertama berjalan
           </span>
         )}
