@@ -1,5 +1,9 @@
 "use client";
 
+import { useMenuConfirmation } from "@/components/use-confirmed-actions";
+
+import { useConfirm } from "@/components/confirmation-modal";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -61,7 +65,7 @@ function StatusBadge({ status }: { status: MenuItem["status"] }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold",
         status === "Aktif" && "bg-[#fff2e6] text-[#c2410c]",
         status === "Margin rendah" && "bg-[#fff4e5] text-[#b45309]",
         status === "Nonaktif" && "bg-[#f1f5f9] text-[#475569]",
@@ -88,6 +92,8 @@ export function MenuTable({
   onDuplicate,
   onDelete,
 }: MenuTableProps) {
+  const confirm = useConfirm();
+  const ask = useMenuConfirmation();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("Semua");
   const [statusFilter, setStatusFilter] = useState<"Semua" | MenuStatus>("Semua");
@@ -191,17 +197,25 @@ export function MenuTable({
           </h2>
           {selected.length > 0 ? (
             <div className="flex items-center gap-1.5">
-              <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[10px] font-bold text-brand-deep">
+              <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[12px] font-bold text-brand-deep">
                 {selected.length} dipilih
               </span>
               {onToggleStatus ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    for (const id of selected) onToggleStatus(id);
+                  onClick={async () => {
+                    const items = menus.filter((menu) => selected.includes(menu.id));
+                    const active = items.filter((menu) => menu.status !== "Nonaktif").length;
+                    if (!await confirm({
+                      title: "Ubah status menu terpilih?",
+                      description: `${active} menu akan dinonaktifkan dan ${items.length - active} menu akan diaktifkan.`,
+                      action: "Ubah status",
+                      tone: "warning",
+                    })) return;
+                    for (const item of items) onToggleStatus(item.id);
                     setSelected([]);
                   }}
-                  className="rounded-full border border-line bg-white px-2.5 py-1 text-[10px] font-bold text-[#6b5a50] hover:bg-brand-tint"
+                  className="rounded-full border border-line bg-white px-2.5 py-1 text-[12px] font-bold text-[#6b5a50] hover:bg-brand-tint"
                 >
                   Ubah status
                 </button>
@@ -224,7 +238,7 @@ export function MenuTable({
               }}
               placeholder="Cari menu..."
               aria-label="Cari menu di tabel"
-              className="h-10 w-[160px] rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[11px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60 sm:w-[190px]"
+              className="h-10 w-[160px] rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60 sm:w-[190px]"
             />
           </div>
 
@@ -236,7 +250,7 @@ export function MenuTable({
                 setPage(1);
               }}
               aria-label="Filter kategori menu"
-              className="h-10 appearance-none rounded-full border border-line bg-white pl-3.5 pr-8 text-[11px] font-semibold text-[#6b5a50] outline-none transition hover:bg-brand-tint focus:border-[#f5c9a8]"
+              className="h-10 appearance-none rounded-full border border-line bg-white pl-3.5 pr-8 text-[12px] font-semibold text-[#6b5a50] outline-none transition hover:bg-brand-tint focus:border-[#f5c9a8]"
             >
               {categories.map((item) => (
                 <option key={item} value={item}>
@@ -262,7 +276,7 @@ export function MenuTable({
               );
               setPage(1);
             }}
-            className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[11px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
+            className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
           >
             <ArrowUpDown size={13} />
             {sort === "default"
@@ -276,7 +290,7 @@ export function MenuTable({
             type="button"
             onClick={cycleStatusFilter}
             className={cn(
-              "flex h-10 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition",
+              "flex h-10 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition",
               statusFilter !== "Semua"
                 ? "border-brand/40 bg-brand-tint text-brand-deep"
                 : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -291,7 +305,7 @@ export function MenuTable({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
           <thead>
-            <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
+            <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
               <th className="w-12 border-b border-line pb-2.5 pl-1">
                 <label className="grid h-11 w-11 cursor-pointer place-items-center rounded-lg hover:bg-brand-tint/60">
                   <input
@@ -326,7 +340,7 @@ export function MenuTable({
               return (
                 <tr
                   key={item.id}
-                  className="group text-[11.5px] transition hover:bg-brand-tint/70"
+                  className="group text-[12px] transition hover:bg-brand-tint/70"
                 >
                   <td className="border-b border-line/80 py-2 pl-1">
                     <label className="grid h-11 w-11 cursor-pointer place-items-center rounded-lg hover:bg-brand-tint/60">
@@ -354,7 +368,7 @@ export function MenuTable({
                         >
                           {item.name}
                         </Link>
-                        <p className="mt-0.5 text-[10px] font-medium text-muted">
+                        <p className="mt-0.5 text-[12px] font-medium text-muted">
                           Terjual {item.sold.toLocaleString("id-ID")} ·{" "}
                           {hasRecipe ? "Resep terhubung" : "Resep belum diisi"}
                         </p>
@@ -362,21 +376,21 @@ export function MenuTable({
                     </div>
                   </td>
                   <td className="border-b border-line/80 py-3">
-                    <span className="inline-flex rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-semibold text-[#6b5a50]">
+                    <span className="inline-flex rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-semibold text-[#6b5a50]">
                       {item.category}
                     </span>
                   </td>
-                  <td className="tabular border-b border-line/80 py-3 text-right text-[11px] text-[#6b5a50]">
+                  <td className="tabular border-b border-line/80 py-3 text-right text-[12px] text-[#6b5a50]">
                     {rupiah(item.hpp)}
                   </td>
-                  <td className="tabular border-b border-line/80 py-3 text-right text-[11.5px] font-bold text-ink">
+                  <td className="tabular border-b border-line/80 py-3 text-right text-[12px] font-bold text-ink">
                     {rupiah(item.price)}
                   </td>
                   <td className="border-b border-line/80 py-3 pl-6">
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
-                          "tabular text-[11px] font-bold",
+                          "tabular text-[12px] font-bold",
                           margin >= 40 ? "text-brand" : "text-amber-700",
                         )}
                       >
@@ -425,7 +439,7 @@ export function MenuTable({
                           <Link
                             href={`/menu?id=${encodeURIComponent(item.id)}`}
                             onClick={() => setOpenRowMenuId(null)}
-                            className="flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 text-[11px] font-semibold text-ink hover:bg-brand-tint"
+                            className="flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 text-[12px] font-semibold text-ink hover:bg-brand-tint"
                           >
                             <Pencil size={13} />
                             Edit resep
@@ -433,11 +447,11 @@ export function MenuTable({
                           {onToggleStatus ? (
                             <button
                               type="button"
-                              onClick={() => {
-                                onToggleStatus(item.id);
+                              onClick={async () => {
+                                if (await ask.toggle(item)) onToggleStatus(item.id);
                                 setOpenRowMenuId(null);
                               }}
-                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[11px] font-semibold text-ink hover:bg-brand-tint"
+                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[12px] font-semibold text-ink hover:bg-brand-tint"
                             >
                               <Power size={13} />
                               {item.status === "Nonaktif"
@@ -452,7 +466,7 @@ export function MenuTable({
                                 onDuplicate(item.id);
                                 setOpenRowMenuId(null);
                               }}
-                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[11px] font-semibold text-ink hover:bg-brand-tint"
+                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[12px] font-semibold text-ink hover:bg-brand-tint"
                             >
                               <Copy size={13} />
                               Duplikasi
@@ -461,17 +475,11 @@ export function MenuTable({
                           {onDelete ? (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
+                                if (await ask.remove(item)) onDelete(item.id);
                                 setOpenRowMenuId(null);
-                                if (
-                                  window.confirm(
-                                    `Hapus ${item.name}? Riwayat transaksi tetap tersimpan.`,
-                                  )
-                                ) {
-                                  onDelete(item.id);
-                                }
                               }}
-                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                              className="flex min-h-[36px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[12px] font-semibold text-rose-600 hover:bg-rose-50"
                             >
                               <Trash2 size={13} />
                               Hapus menu
@@ -499,7 +507,7 @@ export function MenuTable({
                       ? "Belum ada menu"
                       : "Menu tidak ditemukan"}
                   </p>
-                  <p className="mt-1 text-[10.5px] text-muted">
+                  <p className="mt-1 text-[12px] text-muted">
                     {menus.length === 0
                       ? "Tambahkan menu pertamamu lewat tombol Tambah Menu."
                       : "Coba kata kunci, kategori, atau filter status lain."}
@@ -511,7 +519,7 @@ export function MenuTable({
         </table>
       </div>
 
-      <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4 text-[10.5px] sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4 text-[12px] sm:flex-row sm:items-center sm:justify-between">
         <p className="text-muted">
           Menampilkan{" "}
           <span className="tabular font-bold text-ink">
@@ -547,7 +555,7 @@ export function MenuTable({
                 type="button"
                 onClick={() => setPage(item)}
                 className={cn(
-                  "tabular grid min-h-[44px] min-w-[44px] place-items-center rounded-full text-[11px] font-bold transition",
+                  "tabular grid min-h-[44px] min-w-[44px] place-items-center rounded-full text-[12px] font-bold transition",
                   item === safePage
                     ? "bg-brand-deep text-white"
                     : "border border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -571,7 +579,7 @@ export function MenuTable({
           </button>
         </div>
 
-        <p className="text-[10.5px] font-medium text-muted">
+        <p className="text-[12px] font-medium text-muted">
           {PAGE_SIZE} menu per halaman
         </p>
       </div>

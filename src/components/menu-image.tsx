@@ -140,14 +140,14 @@ export function MenuImageInput({
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold text-ink">Gambar produk</p>
-        <p className="mt-0.5 text-[10px] leading-relaxed text-muted">JPG, PNG, atau WebP · maksimal 8 MB. Gambar diperkecil sebelum disimpan.</p>
+        <p className="text-[12px] font-bold text-ink">Gambar produk</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">JPG, PNG, atau WebP · maksimal 8 MB. Gambar diperkecil sebelum disimpan.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="min-h-10 rounded-full bg-brand-deep px-3.5 text-[10.5px] font-bold text-white disabled:opacity-60"
+            className="min-h-10 rounded-full bg-brand-deep px-3.5 text-[12px] font-bold text-white disabled:opacity-60"
           >
             {busy ? "Memproses…" : imageData ? "Ganti gambar" : "Pilih gambar"}
           </button>
@@ -159,13 +159,13 @@ export function MenuImageInput({
                 setError("");
               }}
               disabled={busy}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[10.5px] font-semibold text-[#6b5a50] disabled:opacity-60"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] font-semibold text-[#6b5a50] disabled:opacity-60"
             >
               <Trash2 size={13} /> Hapus
             </button>
           ) : null}
         </div>
-        {error ? <p role="alert" className="mt-1.5 text-[10px] font-semibold text-rose-700">{error}</p> : null}
+        {error ? <p role="alert" className="mt-1.5 text-[12px] font-semibold text-rose-700">{error}</p> : null}
       </div>
       <input
         ref={inputRef}
