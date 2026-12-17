@@ -36,6 +36,42 @@ type CartItem = { menuId: string; qty: number; note: string };
 function subscribeOnline(callback: () => void) {
   window.addEventListener("online", callback);
   window.addEventListener("offline", callback);
+function QuantityInput({
+  name,
+  qty,
+  onChange,
+}: {
+  name: string;
+  qty: number;
+  onChange: (qty: number) => void;
+}) {
+  const [empty, setEmpty] = useState(false);
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      enterKeyHint="done"
+      aria-label={`Jumlah ${name}`}
+      value={empty ? "" : String(qty)}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => {
+        const value = event.target.value;
+        if (!/^\d*$/.test(value)) return;
+        const next = Number(value);
+        if (!Number.isSafeInteger(next)) return;
+        setEmpty(next === 0);
+        if (next > 0) onChange(next);
+      }}
+      onBlur={() => setEmpty(false)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+      className="tabular h-11 w-16 rounded-xl border border-line bg-white px-1 text-center text-base font-bold text-ink outline-none focus:border-brand-deep focus:ring-2 focus:ring-brand/20 sm:text-sm"
+    />
+  );
+}
+
   return () => {
     window.removeEventListener("online", callback);
     window.removeEventListener("offline", callback);
@@ -268,15 +304,10 @@ export default function KasirPage() {
     });
   }
 
-  function changeQty(menuId: string, delta: number) {
+  function setQty(menuId: string, qty: number) {
+    if (qty === 0) return removeItem(menuId);
     setCart((current) =>
-      current
-        .map((item) =>
-          item.menuId === menuId
-            ? { ...item, qty: Math.max(0, item.qty + delta) }
-            : item,
-        )
-        .filter((item) => item.qty > 0),
+      current.map((item) => item.menuId === menuId ? { ...item, qty } : item),
     );
   }
 
@@ -675,25 +706,27 @@ export default function KasirPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => changeQty(line.menu.id, -1)}
+                            onClick={() => setQty(line.menu.id, line.qty - 1)}
                             className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line bg-white text-[#6b5a50]"
                             aria-label="Kurangi"
                           >
                             <Minus size={13} />
                           </button>
-                          <span className="tabular w-6 text-center text-[11px] font-bold">
-                            {line.qty}
-                          </span>
+                          <QuantityInput
+                            name={line.menu.name}
+                            qty={line.qty}
+                            onChange={(qty) => setQty(line.menu.id, qty)}
+                          />
                           <button
                             type="button"
-                            onClick={() => changeQty(line.menu.id, 1)}
+                            onClick={() => setQty(line.menu.id, line.qty + 1)}
                             className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line bg-white text-[#6b5a50]"
                             aria-label="Tambah"
                           >
                             <Plus size={13} />
                           </button>
                         </div>
-                        <p className="tabular text-[11.5px] font-extrabold text-ink">
+                        <p className="tabular ml-auto text-[12px] font-extrabold text-ink">
                           {rupiah(line.menu.price * line.qty)}
                         </p>
                       </div>
