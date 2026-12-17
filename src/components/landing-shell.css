@@ -1,0 +1,52 @@
+.raciku-landing {
+  --line: 1px solid var(--color-line);
+  --soft: var(--color-brand-soft);
+  --gutter: 16px;
+  background: var(--color-shell);
+  color: var(--color-ink);
+  overflow-x: clip;
+
+  .frame {
+    width: min(100% - 2 * var(--gutter), 1280px);
+    margin-inline: auto;
+  }
+
+  .nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 16px;
+    gap: 20px;
+  }
+
+  .intro {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding: 88px 16px;
+    text-align: center;
+    --honey: color-mix(in srgb, var(--color-warm) 28%, var(--color-brand-tint));
+    --peach: color-mix(in srgb, var(--color-brand) 24%, var(--color-brand-tint));
+    --clay: color-mix(in srgb, var(--color-brand-deep) 17%, var(--color-shell));
+    background-image:
+      linear-gradient(to bottom, var(--color-brand-tint), transparent 40%, transparent 70%, var(--color-shell) 94%),
+      radial-gradient(ellipse 62% 72% at 50% 12%, var(--soft) 14%, var(--honey) 37%, var(--peach) 54%, var(--clay) 76%, transparent 103%);
+    background-position: center;
+    background-size: 100% 100%, max(100%, 840px) 100%;
+  }
+
+  .actions { display: flex; gap: 16px; margin-top: 8px; }
+  .actions > * { min-height: 42px; }
+  .actions > div { width: 160px; }
+
+  @media (min-width: 768px) { --gutter: 64px; }
+  @media (min-width: 1280px) { --gutter: 128px; }
+  @media (max-width: 639px) {
+    .actions { flex-direction: column; width: 100%; }
+    .actions > * { min-height: 46px; }
+    .actions > div { width: 100%; }
+  }
+}
