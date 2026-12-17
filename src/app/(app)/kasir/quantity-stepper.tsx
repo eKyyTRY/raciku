@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 
@@ -15,8 +17,7 @@ function QuantityInput({
   const [empty, setEmpty] = useState(false);
 
   return (
-    <input
-      type="text"
+    <LocalizedNumberInput
       inputMode="numeric"
       enterKeyHint="done"
       aria-label={`Jumlah ${name}`}

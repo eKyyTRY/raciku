@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { MenuAssignments } from "@/components/menu-modifiers";
 import type { Assignments } from "@/lib/modifiers";
 
@@ -79,7 +81,7 @@ function RupiahInput({ label, value, placeholder, onChange }: {
         <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted">
           Rp
         </span>
-        <input
+        <LocalizedNumberInput
           inputMode="numeric"
           value={value}
           onChange={(event) => onChange(event.target.value.replace(/\D/g, ""))}
@@ -682,7 +684,7 @@ function MenuForm({
                                       <span className="text-[12px] font-bold text-[#6b5a50]">
                                         Rp
                                       </span>
-                                      <input
+                                      <LocalizedNumberInput
                                         inputMode="numeric"
                                         aria-label={`Harga referensi ${rec.name} per ${rec.purchaseUnit}`}
                                         value={priceVal}
@@ -751,7 +753,7 @@ function MenuForm({
                           </option>
                         ))}
                       </select>
-                      <input
+                      <LocalizedNumberInput
                         type="number"
                         min="0.1"
                         step="0.1"
@@ -800,7 +802,7 @@ function MenuForm({
                           aria-label="Nama bahan baru"
                           className="h-10 rounded-lg border border-line bg-white px-3 text-[12px] font-medium outline-none focus:border-[#f5c9a8]"
                         />
-                        <input
+                        <LocalizedNumberInput
                           inputMode="numeric"
                           value={manualPurchasePrice}
                           onChange={(event) => setManualPurchasePrice(event.target.value.replace(/[^\d]/g, ""))}
@@ -849,7 +851,7 @@ function MenuForm({
                             <span className="text-[12px] font-semibold text-[#6b5a50]">
                               Isi jumlah {manualUsageUnit} dalam 1 {manualPurchaseUnit}
                             </span>
-                            <input
+                            <LocalizedNumberInput
                               type="number"
                               min="0.001"
                               step="any"
@@ -863,7 +865,7 @@ function MenuForm({
                           <span className="text-[12px] font-semibold text-[#6b5a50]">
                             Takaran di resep ({manualUsageUnit})
                           </span>
-                          <input
+                          <LocalizedNumberInput
                             type="number"
                             min="0.001"
                             step="any"
@@ -927,7 +929,7 @@ function MenuForm({
 
                 <div className="flex items-center justify-between text-[12.5px] text-muted">
                   <label htmlFor="menu-waste">Perkiraan susut (%)</label>
-                  <input
+                  <LocalizedNumberInput
                     id="menu-waste"
                     type="number"
                     min="0"

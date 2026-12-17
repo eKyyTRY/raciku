@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { FormDialog } from "@/components/modal-dialog";
 import { useDraftGuard } from "@/components/use-draft-guard";
 
@@ -463,7 +465,7 @@ function PurchaseModal({
               <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Jumlah ({item.purchaseUnit})
               </span>
-              <input
+              <LocalizedNumberInput
                 inputMode="decimal"
                 value={qtyStr}
                 onChange={(e) => handleQtyChange(e.target.value)}
@@ -474,7 +476,7 @@ function PurchaseModal({
               <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Total Nota (Rp)
               </span>
-              <input
+              <LocalizedNumberInput
                 inputMode="numeric"
                 value={totalCostStr}
                 onChange={(e) => {
@@ -808,7 +810,7 @@ function OpnameForm({
         <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
           Hasil Hitung Fisik ({item.usageUnit})
         </span>
-        <input
+        <LocalizedNumberInput
           inputMode="decimal"
           value={countedStr}
           onChange={(e) => {
@@ -829,7 +831,7 @@ function OpnameForm({
           <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
             Estimasi Harga Satuan (Rp/{item.usageUnit})
           </span>
-          <input
+          <LocalizedNumberInput
             inputMode="numeric"
             value={unitCostStr}
             onChange={(e) =>
@@ -956,7 +958,7 @@ function WasteModal({
             <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Jumlah Susut ({item.usageUnit})
             </span>
-            <input
+            <LocalizedNumberInput
               inputMode="decimal"
               value={qtyStr}
               onChange={(e) => {
@@ -1069,7 +1071,7 @@ function PriceRefModal({
             <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Harga Referensi per {item.purchaseUnit} (Rp)
             </span>
-            <input
+            <LocalizedNumberInput
               inputMode="numeric"
               value={priceStr}
               onChange={(e) => {
@@ -1307,7 +1309,7 @@ function AddIngredientModal({
                 <span className="text-[12px] font-semibold text-[#6b5a50]">
                   1 {purchaseUnit} =
                 </span>
-                <input
+                <LocalizedNumberInput
                   inputMode="decimal"
                   aria-label="Isi konversi per satuan beli"
                   value={customConversionStr}
@@ -1331,7 +1333,7 @@ function AddIngredientModal({
               <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Harga per {purchaseUnit} (Rp)
               </span>
-              <input
+              <LocalizedNumberInput
                 inputMode="numeric"
                 value={priceStr}
                 onChange={(e) => {
@@ -1346,7 +1348,7 @@ function AddIngredientModal({
               <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Stok Awal ({purchaseUnit})
               </span>
-              <input
+              <LocalizedNumberInput
                 inputMode="decimal"
                 value={stockPurchaseStr}
                 onChange={(e) =>
@@ -1368,7 +1370,7 @@ function AddIngredientModal({
             <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Batas Peringatan Stok Menipis ({usageUnit}) — Opsional
             </span>
-            <input
+            <LocalizedNumberInput
               inputMode="numeric"
               value={minStr}
               onChange={(e) => setMinStr(e.target.value.replace(/[^\d.]/g, ""))}

@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "./localized-number-input";
+
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
@@ -409,7 +411,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                     <span className="text-[12px] font-bold text-[#6b5a50]">
                       Staf
                     </span>
-                    <input
+                    <LocalizedNumberInput
                       type="number"
                       min={0}
                       max={99}

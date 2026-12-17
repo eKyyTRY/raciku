@@ -4,7 +4,7 @@ import { cn, rupiah } from "@/lib/utils";
 import { useData } from "@/lib/store";
 
 export function newOption(name = "", price = 0, selected = false): ModifierOption {
-  return { id: "", name, price, default: selected, active: true, limit: 1, ingredientId: "", amount: 0 };
+  return { id: "", name, price, default: selected, active: true, limit: 1, ingredientId: "", amount: 0, stockEffect: "scale", usagePercent: 100, fallbackAmount: 0 };
 }
 
 export function emptyGroup(): ModifierGroup {
@@ -86,8 +86,13 @@ export function GroupDetails({ group }: { group: ModifierGroup }) {
                 )}
                 {ingredient && (
                   <p className="mt-0.5 text-xs font-medium text-muted">
-                    {ingredient.name} · {o.amount} {ingredient.usageUnit}
+                    {ingredient.name} · {o.stockEffect === "scale" || o.stockEffect === "remove"
+                      ? `${o.usagePercent ?? 0}% dari takaran resep${o.fallbackAmount ? ` · ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 }).format(o.fallbackAmount)} ${ingredient.usageUnit} jika tidak ada di resep` : ""}`
+                      : `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 }).format(o.amount)} ${ingredient.usageUnit}${o.stockEffect === "reduce" ? " lebih sedikit dipakai" : " tambahan terpakai"}`}
                   </p>
+                )}
+                {(o.stockEffect ?? (o.ingredientId ? "add" : "none")) === "none" && (
+                  <p className="mt-0.5 text-xs font-medium text-muted">Pemakaian resep tidak berubah</p>
                 )}
                 {o.limit > 1 && (
                   <p className="text-xs font-medium text-muted">Maksimal {o.limit} kali</p>

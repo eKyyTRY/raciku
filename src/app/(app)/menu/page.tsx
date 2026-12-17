@@ -1,5 +1,7 @@
 "use client";
 
+import { LocalizedNumberInput } from "@/components/localized-number-input";
+
 import { MenuAssignments, MenuHeader, MenuFilters } from "@/components/menu-modifiers";
 import type { Assignments } from "@/lib/modifiers";
 
@@ -463,7 +465,7 @@ function RecipeDetail({
             value: editing ? (
               <span className="flex items-center gap-1">
                 <span className="text-[12px] text-muted">Rp</span>
-                <input
+                <LocalizedNumberInput
                   inputMode="numeric"
                   value={price}
                   onChange={(event) => {
@@ -525,7 +527,7 @@ function RecipeDetail({
                 <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                   Bahan yang dapat dipakai (%)
                 </span>
-                <input
+                <LocalizedNumberInput
                   type="number"
                   min="1"
                   max="100"
@@ -541,7 +543,7 @@ function RecipeDetail({
                 <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                   Cadangan bahan (%)
                 </span>
-                <input
+                <LocalizedNumberInput
                   type="number"
                   min="0"
                   max="50"
@@ -589,7 +591,7 @@ function RecipeDetail({
                       <td className="border-b border-line/80 py-2.5 text-right">
                         {editing ? (
                           <div className="inline-flex items-center gap-1">
-                            <input
+                            <LocalizedNumberInput
                               type="number"
                               min="0"
                               step="0.1"
@@ -759,7 +761,7 @@ function RecipeDetail({
                       placeholder="Nama bahan (mis. Sirup Vanila)"
                       className="h-9 rounded-lg border border-line px-2.5 text-[12px] font-medium outline-none focus:border-[#f5c9a8] sm:col-span-2"
                     />
-                    <input
+                    <LocalizedNumberInput
                       inputMode="numeric"
                       value={newIngPrice}
                       onChange={(e) =>
@@ -816,7 +818,7 @@ function RecipeDetail({
                         {inlineInferred.hint}
                       </div>
                     ) : (
-                      <input
+                      <LocalizedNumberInput
                         type="number"
                         min="1"
                         value={newIngConversion}
@@ -825,7 +827,7 @@ function RecipeDetail({
                         className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                       />
                     )}
-                    <input
+                    <LocalizedNumberInput
                       type="number"
                       min="0"
                       value={newIngStock}
@@ -833,7 +835,7 @@ function RecipeDetail({
                       placeholder="Stok awal (satuan pakai)"
                       className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                     />
-                    <input
+                    <LocalizedNumberInput
                       type="number"
                       min="0.1"
                       step="0.1"
