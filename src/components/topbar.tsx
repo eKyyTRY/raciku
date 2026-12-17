@@ -1,8 +1,10 @@
 "use client";
 
+import { useConfirm } from "@/components/confirmation-modal";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -65,6 +67,18 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const confirm = useConfirm();
+  const [loggingOut, startLogout] = useTransition();
+
+  async function requestLogout() {
+    if (loggingOut) return;
+    if (await confirm({
+      title: "Keluar dari akun?",
+      description: `Sesi ${user.name} di ${user.business} akan berakhir. Anda perlu masuk lagi untuk membuka workspace.`,
+      action: "Keluar",
+      icon: LogOut,
+    })) startLogout(logoutAction);
+  }
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const notifBoxRef = useRef<HTMLDivElement>(null);
@@ -107,32 +121,32 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
 
     const menuHits = canViewMenu
       ? menus
-          .filter(
-            (m) =>
-              m.name.toLowerCase().includes(q) ||
-              m.category.toLowerCase().includes(q),
-          )
-          .slice(0, 4)
-          .map((m) => ({
-            id: `m-${m.id}`,
-            title: m.name,
-            subtitle: `Menu · ${m.category} · ${rupiah(m.price)}`,
-            href: `/menu?id=${encodeURIComponent(m.id)}`,
-            kind: "menu" as const,
-          }))
+        .filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            m.category.toLowerCase().includes(q),
+        )
+        .slice(0, 4)
+        .map((m) => ({
+          id: `m-${m.id}`,
+          title: m.name,
+          subtitle: `Menu · ${m.category} · ${rupiah(m.price)}`,
+          href: `/menu?id=${encodeURIComponent(m.id)}`,
+          kind: "menu" as const,
+        }))
       : [];
 
     const ingHits = canViewStock
       ? ingredients
-          .filter((i) => i.name.toLowerCase().includes(q))
-          .slice(0, 3)
-          .map((i) => ({
-            id: `i-${i.id}`,
-            title: i.name,
-            subtitle: `Bahan · ${i.currentStock.toLocaleString("id-ID")} ${i.usageUnit} (${stockStatus(i)})`,
-            href: "/stok",
-            kind: "stock" as const,
-          }))
+        .filter((i) => i.name.toLowerCase().includes(q))
+        .slice(0, 3)
+        .map((i) => ({
+          id: `i-${i.id}`,
+          title: i.name,
+          subtitle: `Bahan · ${i.currentStock.toLocaleString("id-ID")} ${i.usageUnit} (${stockStatus(i)})`,
+          href: "/stok",
+          kind: "stock" as const,
+        }))
       : [];
 
     const pageHits = QUICK_ROUTES.filter(
@@ -262,7 +276,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
         {searchOpen && searchQuery.trim().length > 0 ? (
           <div className="absolute left-0 right-0 top-[50px] z-50 overflow-hidden rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)]">
             {searchResults.length === 0 ? (
-              <p className="px-3 py-4 text-center text-[11px] text-muted">
+              <p className="px-3 py-4 text-center text-[12px] text-muted">
                 Tidak ada menu atau bahan yang cocok.
               </p>
             ) : (
@@ -284,10 +298,10 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11.5px] font-bold text-ink">
+                      <span className="block truncate text-[12px] font-bold text-ink">
                         {hit.title}
                       </span>
-                      <span className="block truncate text-[10px] text-muted">
+                      <span className="block truncate text-[12px] text-muted">
                         {hit.subtitle}
                       </span>
                     </span>
@@ -305,7 +319,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
           href="/akses"
           aria-label={`Akun aktif: ${role === "owner" ? "Admin / Pemilik" : "Kasir"}. Klik untuk lihat hak akses.`}
           className={cn(
-            "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold transition sm:px-3.5",
+            "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-bold transition sm:px-3.5",
             role === "owner"
               ? "border-brand/30 bg-brand-tint text-brand-deep hover:bg-brand-soft"
               : "border-line bg-white/90 text-ink hover:bg-brand-tint",
@@ -331,25 +345,25 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
           >
             <Bell size={17} />
             {alerts.length > 0 ? (
-              <span className="tabular absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white">
+              <span className="tabular absolute right-1 top-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[12px] font-extrabold leading-none text-white ring-2 ring-white">
                 {alerts.length}
               </span>
             ) : null}
           </button>
 
           {notifOpen ? (
-            <div className="absolute right-0 top-[50px] z-50 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-3.5 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)]">
+            <div className="fixed inset-x-4 top-[68px] z-50 max-h-[70dvh] overflow-y-auto rounded-2xl border border-line bg-white p-3.5 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[50px] sm:w-[320px]">
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <p className="text-[12.5px] font-extrabold text-ink">
                   Peringatan Usaha
                 </p>
-                <span className="text-[10px] font-bold text-muted">
+                <span className="text-[12px] font-bold text-muted">
                   {alerts.length} aktif
                 </span>
               </div>
 
               {alerts.length === 0 ? (
-                <p className="py-6 text-center text-[11px] text-muted">
+                <p className="py-6 text-center text-[12px] text-muted">
                   Semua stok, verifikasi, dan proyeksi kas dalam kondisi aman.
                 </p>
               ) : (
@@ -372,10 +386,10 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
                         <AlertTriangle size={12} />
                       </span>
                       <span className="min-w-0">
-                        <span className="block text-[11px] font-bold text-ink">
+                        <span className="block text-[12px] font-bold text-ink">
                           {alert.title}
                         </span>
-                        <span className="mt-0.5 block text-[10px] leading-snug text-muted">
+                        <span className="mt-0.5 block text-[12px] leading-snug text-muted">
                           {alert.detail}
                         </span>
                       </span>
@@ -396,7 +410,7 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
             aria-expanded={userMenuOpen}
             className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white/85 md:hidden"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[11px] font-extrabold text-white">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[12px] font-extrabold text-white">
               {initials(user.name)}
             </span>
           </button>
@@ -404,51 +418,52 @@ export function Topbar({ onMenu, menuOpen, user }: TopbarProps) {
           {userMenuOpen ? (
             <div className="absolute right-0 top-[50px] z-50 w-56 rounded-2xl border border-line bg-white p-3 shadow-[0_24px_48px_-20px_rgba(28,20,16,0.35)] md:hidden">
               <p className="truncate text-[12px] font-bold text-ink">{user.name}</p>
-              <p className="truncate text-[10px] text-muted">{user.email}</p>
+              <p className="truncate text-[12px] text-muted">{user.email}</p>
               <Link
                 href="/akses"
                 onClick={() => setUserMenuOpen(false)}
-                className="mt-2.5 flex min-h-[44px] w-full items-center justify-center rounded-full border border-line bg-white text-[11px] font-bold text-ink transition hover:bg-brand-tint"
+                className="mt-2.5 flex min-h-[44px] w-full items-center justify-center rounded-full border border-line bg-white text-[12px] font-bold text-ink transition hover:bg-brand-tint"
               >
                 {role === "owner" ? "Kelola Tim & Hak Akses" : "Lihat Hak Akses Saya"}
               </Link>
-              <form action={logoutAction} className="mt-2">
-                <button
-                  type="submit"
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-brand-tint/60 text-[11px] font-bold text-brand-deep"
-                >
-                  <LogOut size={14} />
-                  Keluar
-                </button>
-              </form>
+              <button
+                type="button"
+                onClick={requestLogout}
+                disabled={loggingOut}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-brand-tint/60 text-[12px] font-bold text-brand-deep transition hover:bg-brand-soft"
+              >
+                <LogOut size={14} />
+                {loggingOut ? "Keluar…" : "Keluar"}
+              </button>
             </div>
           ) : null}
 
           <div className="hidden items-center gap-2 rounded-full border border-line bg-white/85 p-1 pr-1.5 md:flex">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[11px] font-extrabold text-white">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-deep text-[12px] font-extrabold text-white">
               {initials(user.name)}
             </span>
             <span className="text-left">
-              <span className="block max-w-[120px] truncate text-[11.5px] font-bold leading-tight text-ink">
+              <span className="block max-w-[152px] truncate text-[12px] font-bold leading-tight text-ink">
                 {user.name}
               </span>
-              <span className="block max-w-[120px] truncate text-[9.5px] font-medium leading-tight text-muted">
+              <span className="block max-w-[152px] truncate text-[12px] font-medium leading-tight text-muted">
                 {role === "owner" ? "Pemilik" : "Kasir"} · {user.business}
               </span>
             </span>
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                aria-label="Keluar"
-                title="Keluar"
-                className="grid h-9 w-9 place-items-center rounded-full text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand-deep"
-              >
-                <LogOut size={14} />
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={requestLogout}
+              disabled={loggingOut}
+              aria-label="Keluar"
+              title="Keluar"
+              className="grid h-9 w-9 place-items-center rounded-full text-[#6b5a50] transition hover:bg-brand-tint hover:text-brand-deep"
+            >
+              <LogOut size={14} />
+            </button>
           </div>
         </div>
       </div>
+
     </header>
   );
 }
