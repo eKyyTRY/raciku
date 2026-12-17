@@ -31,7 +31,7 @@ export function RoleGuard({ children }: { children: ReactNode }) {
           <ShieldAlert size={22} />
         </span>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-brand">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-brand">
             Pembatasan Hak Akses (RBAC)
           </p>
           <h1 className="mt-1 text-[22px] font-extrabold tracking-[-0.03em] text-ink">
@@ -45,7 +45,7 @@ export function RoleGuard({ children }: { children: ReactNode }) {
       </div>
 
       <div className="mt-5 rounded-2xl border border-line bg-[#fdfaf8] p-4">
-        <div className="flex items-center gap-2 text-[11px] font-bold text-ink">
+        <div className="flex items-center gap-2 text-[12px] font-bold text-ink">
           <ShieldCheck size={15} className="text-brand" />
           <span>Akses yang aktif pada akun Anda ({allowedItems.length} izin):</span>
         </div>
@@ -54,15 +54,15 @@ export function RoleGuard({ children }: { children: ReactNode }) {
             {allowedItems.map((item) => (
               <li
                 key={item.key}
-                className="rounded-xl border border-line/80 bg-white px-3 py-2 text-[11px]"
+                className="rounded-xl border border-line/80 bg-white px-3 py-2 text-[12px]"
               >
                 <p className="font-bold text-ink">{item.label}</p>
-                <p className="mt-0.5 text-[10px] text-[#6b5a50]">{item.href}</p>
+                <p className="mt-0.5 text-[12px] text-[#6b5a50]">{item.href}</p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-[11px] text-[#6b5a50]">
+          <p className="mt-2 text-[12px] text-[#6b5a50]">
             Belum ada modul operasional tambahan yang diaktifkan. Hubungi Admin toko Anda.
           </p>
         )}

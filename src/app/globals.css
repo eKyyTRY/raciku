@@ -11,11 +11,45 @@
   --color-brand-deep: #9a3412;
   --color-brand-soft: #ffe8d5;
   --color-brand-tint: #fff8f2;
+  --color-bestseller: #FFF1E2;
   --color-warm: #f59e0b;
 }
 
 :root {
   color-scheme: light;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (pointer: fine) and (forced-colors: none) {
+  /* Keep a wider drag target around the visible thumb. */
+  html::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  html::-webkit-scrollbar-thumb {
+    background: var(--color-muted) padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    min-height: 40px;
+  }
+
+  html::-webkit-scrollbar-thumb:hover,
+  html::-webkit-scrollbar-thumb:active {
+    background-color: var(--color-brand-deep);
+    border-width: 2px;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    html {
+      scrollbar-width: thin;
+    }
+  }
 }
 
 html,
@@ -143,7 +177,7 @@ body {
   }
 
   .fpr-meta {
-    font-size: 8.5pt;
+    font-size: 9pt;
     color: #7c685d;
     margin: 2px 0 0;
   }
@@ -158,7 +192,7 @@ body {
   .fpr-table th {
     background: #9a3412;
     color: #ffffff;
-    font-size: 8.5pt;
+    font-size: 9pt;
     font-weight: 700;
     text-align: left;
     padding: 7px 9px;
@@ -182,7 +216,7 @@ body {
 
   .fpr-code {
     color: #7c685d;
-    font-size: 8.5pt;
+    font-size: 9pt;
     white-space: nowrap;
   }
 
@@ -200,7 +234,7 @@ body {
     background: #fff7f2;
     color: #9a3412;
     font-weight: 800;
-    font-size: 8.5pt;
+    font-size: 9pt;
     letter-spacing: 0.03em;
     padding-top: 7px;
     padding-bottom: 7px;
@@ -294,7 +328,7 @@ body {
     border-top: 1px solid #e5d3c7;
     display: flex;
     justify-content: space-between;
-    font-size: 8pt;
+    font-size: 9pt;
     color: #7c685d;
   }
 

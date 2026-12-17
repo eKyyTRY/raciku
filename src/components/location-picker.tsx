@@ -417,7 +417,7 @@ export function LocationPicker({
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="block">
-        <span className="text-[11px] font-bold text-[#6b5a50]">Negara</span>
+        <span className="text-[12px] font-bold text-[#6b5a50]">Negara</span>
         <select
           value={country || "Indonesia"}
           onChange={(event) => onCountryChange(event.target.value)}
@@ -428,7 +428,7 @@ export function LocationPicker({
         </select>
       </label>
       <div className="block">
-        <span className="text-[11px] font-bold text-[#6b5a50]">Provinsi</span>
+        <span className="text-[12px] font-bold text-[#6b5a50]">Provinsi</span>
         <Combobox
           id="racik-province"
           value={province}
@@ -440,7 +440,7 @@ export function LocationPicker({
         />
       </div>
       <div className="block">
-        <span className="text-[11px] font-bold text-[#6b5a50]">Kabupaten / Kota</span>
+        <span className="text-[12px] font-bold text-[#6b5a50]">Kabupaten / Kota</span>
         <Combobox
           id="racik-city"
           value={city}
@@ -462,7 +462,7 @@ export function LocationPicker({
           }
         />
       </div>
-      {error ? <p className="text-[10px] font-medium text-amber-800 sm:col-span-3">{error}</p> : null}
+      {error ? <p className="text-[12px] font-medium text-amber-800 sm:col-span-3">{error}</p> : null}
     </div>
   );
 }

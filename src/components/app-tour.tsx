@@ -411,13 +411,13 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         className="fixed z-[102] max-h-[calc(100dvh-24px)] w-[min(340px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-line bg-white p-4 shadow-[0_28px_60px_-20px_rgba(28,20,16,0.5)]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-full bg-brand-tint px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-brand-deep">
+          <span className="inline-flex items-center rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-extrabold uppercase tracking-wide text-brand-deep">
             Langkah {stepIndex + 1} dari {STEPS.length}
           </span>
           <button
             type="button"
             onClick={finish}
-            className="min-h-[32px] shrink-0 rounded-lg px-2 text-[11.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink"
+            className="min-h-[32px] shrink-0 rounded-lg px-2 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink"
           >
             Lewati
           </button>
@@ -431,7 +431,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         </p>
 
         {requireClick ? (
-          <p className="mt-3 rounded-lg bg-brand-tint px-3 py-2 text-[11px] font-semibold leading-snug text-brand-deep">
+          <p className="mt-3 rounded-lg bg-brand-tint px-3 py-2 text-[12px] font-semibold leading-snug text-brand-deep">
             Klik menu yang disorot untuk membuka halamannya dan lanjut ke
             panduan berikutnya.
           </p>
@@ -449,21 +449,21 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
             type="button"
             onClick={prev}
             disabled={stepIndex === 0}
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-line bg-white px-3 text-[11.5px] font-semibold text-[#6b5a50] transition hover:bg-[#fdfaf8] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-line bg-white px-3 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-[#fdfaf8] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ArrowLeft size={13} />
             Kembali
           </button>
 
           {requireClick ? (
-            <span className="ml-auto text-[10.5px] font-semibold text-[#9b897d]">
+            <span className="ml-auto text-[12px] font-semibold text-[#9b897d]">
               Menunggu klik
             </span>
           ) : (
             <button
               type="button"
               onClick={next}
-              className="ml-auto inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3.5 text-[11.5px] font-bold text-white transition hover:bg-brand-deep active:scale-[0.99]"
+              className="ml-auto inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3.5 text-[12px] font-bold text-white transition hover:bg-brand-deep active:scale-[0.99]"
             >
               {stepIndex === STEPS.length - 1 ? "Selesai" : "Lanjut"}
               <ArrowRight size={13} />
