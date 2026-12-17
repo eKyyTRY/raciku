@@ -1,5 +1,8 @@
 "use client";
 
+import { KpiGrid } from "@/components/kpi-card";
+import { useMenuConfirmation } from "@/components/use-confirmed-actions";
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import {
@@ -15,7 +18,8 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
-import { AddMenuModal } from "@/components/add-menu-modal";
+import Link from "next/link";
+import { useMenuOptions } from "./use-menu-options";
 import { MenuImage, MenuImageInput } from "@/components/menu-image";
 import {
   daysLeft,
@@ -25,11 +29,8 @@ import {
 } from "@/lib/calc";
 import { calculateRecipeHpp, effectiveUnitCost } from "@/lib/engines";
 import {
-  categoriesFor,
   getRecommendedIngredientsForMenu,
-  getRecommendedMenusForContext,
   type RecommendedIngredientDraft,
-  type RecommendedMenuDraft,
 } from "@/lib/onboarding";
 import {
   PURCHASE_UNITS,
@@ -51,7 +52,7 @@ function StatusPill({ status }: { status: MenuItem["status"] }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold",
         status === "Aktif" && "bg-[#fff2e6] text-[#c2410c]",
         status === "Margin rendah" && "bg-[#fff4e5] text-[#b45309]",
         status === "Nonaktif" && "bg-[#f1f5f9] text-[#475569]",
@@ -109,6 +110,7 @@ function RecipeDetail({
   onDelete: () => void;
 }) {
   const [lines, setLines] = useState<RecipeLine[]>(recipe?.lines ?? []);
+  const ask = useMenuConfirmation();
   const [yieldPct, setYieldPct] = useState(recipe?.yieldPct ?? 100);
   const [wastePct, setWastePct] = useState(recipe?.wastePct ?? defaultWastePct);
   const [price, setPrice] = useState(menu.price);
@@ -357,7 +359,7 @@ function RecipeDetail({
             imageData={imageData}
             emoji={menu.emoji}
             tint={menu.tint}
-            className="h-14 w-14 rounded-2xl text-[26px]"
+            className="h-14 w-14 rounded-2xl text-[28px]"
           />
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -366,7 +368,7 @@ function RecipeDetail({
               </h2>
               <StatusPill status={menu.status} />
             </div>
-            <p className="mt-1 text-[10.5px] font-medium text-muted">
+            <p className="mt-1 text-[12px] font-medium text-muted">
               {menu.category} · Terjual {menu.sold.toLocaleString("id-ID")} porsi · Yield{" "}
               {yieldPct}% · Waste {wastePct}%
             </p>
@@ -375,7 +377,7 @@ function RecipeDetail({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {readOnly ? (
-            <span className="inline-flex min-h-[36px] items-center rounded-full border border-line bg-brand-tint/60 px-3 text-[10.5px] font-bold text-[#6b5a50]">
+            <span className="inline-flex min-h-[36px] items-center rounded-full border border-line bg-brand-tint/60 px-3 text-[12px] font-bold text-[#6b5a50]">
               Mode Baca Kasir
             </span>
           ) : editing ? (
@@ -383,7 +385,7 @@ function RecipeDetail({
               <button
                 type="button"
                 onClick={cancelEdit}
-                className="min-h-[44px] rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                className="min-h-[44px] rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 Batal
               </button>
@@ -391,7 +393,7 @@ function RecipeDetail({
                 type="button"
                 onClick={save}
                 disabled={imageProcessing}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-wait disabled:opacity-60"
               >
                 <Check size={14} />
                 Simpan Resep
@@ -402,7 +404,7 @@ function RecipeDetail({
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 <Pencil size={13} />
                 Edit menu &amp; resep
@@ -418,7 +420,9 @@ function RecipeDetail({
               </button>
               <button
                 type="button"
-                onClick={onToggleStatus}
+                onClick={async () => {
+                  if (await ask.toggle(menu)) onToggleStatus();
+                }}
                 aria-label={
                   menu.status === "Nonaktif" ? "Aktifkan menu" : "Nonaktifkan menu"
                 }
@@ -431,14 +435,8 @@ function RecipeDetail({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Hapus ${menu.name}? Riwayat transaksi tetap tersimpan.`,
-                    )
-                  ) {
-                    onDelete();
-                  }
+                onClick={async () => {
+                  if (await ask.remove(menu)) onDelete();
                 }}
                 aria-label="Hapus menu"
                 title="Hapus menu"
@@ -451,14 +449,15 @@ function RecipeDetail({
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {[
-                  { label: "Biaya bahan / porsi", value: rupiah(hpp) },
+      <KpiGrid
+        compact
+        items={[
+          { label: "Biaya bahan / porsi", value: rupiah(hpp) },
           {
             label: "Harga jual",
             value: editing ? (
               <span className="flex items-center gap-1">
-                <span className="text-[10px] text-muted">Rp</span>
+                <span className="text-[12px] text-muted">Rp</span>
                 <input
                   inputMode="numeric"
                   value={price}
@@ -467,7 +466,7 @@ function RecipeDetail({
                     setError("");
                   }}
                   aria-label="Harga jual menu"
-                  className="tabular h-8 w-[84px] rounded-lg border border-line bg-white px-2 text-right text-[12px] font-extrabold outline-none focus:border-[#f5c9a8]"
+                  className="tabular h-11 w-full min-w-0 rounded-lg border border-line bg-white px-2 text-right text-[12px] font-extrabold outline-none focus:border-[#f5c9a8]"
                 />
               </span>
             ) : (
@@ -475,26 +474,12 @@ function RecipeDetail({
             ),
           },
           { label: "Food cost", value: `${foodCost.toFixed(1).replace(".", ",")}%` },
-          {
-            label: "Margin",
-            value: (
-              <span className={margin < minMargin ? "text-amber-700" : ""}>
-                {margin.toFixed(1).replace(".", ",")}%
-              </span>
-            ),
-          },
-        ].map((item) => (
-          <div key={item.label} className="rounded-2xl bg-brand-tint/70 p-3">
-            <p className="text-[9.5px] font-semibold text-muted">{item.label}</p>
-            <p className="tabular mt-1 text-[13.5px] font-extrabold text-ink">
-              {item.value}
-            </p>
-          </div>
-        ))}
-      </div>
+          { label: "Margin", value: `${margin.toFixed(1).replace(".", ",")}%` },
+        ]}
+      />
 
       {margin < minMargin ? (
-        <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-[10.5px] font-semibold text-amber-800">
+        <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800">
           Margin {margin.toFixed(1).replace(".", ",")}% di bawah ambang usaha {minMargin}%. Menu
           tetap bisa dijual di kasir, tetapi ditandai untuk evaluasi harga.
         </p>
@@ -509,14 +494,14 @@ function RecipeDetail({
             <h3 className="mt-4 text-[15px] font-bold text-ink">
               Resep belum lengkap
             </h3>
-            <p className="mx-auto mt-1.5 max-w-[290px] text-[11px] leading-relaxed text-muted">
+            <p className="mx-auto mt-1.5 max-w-[290px] text-[12px] leading-relaxed text-muted">
               Tambahkan bahan dan takaran agar biaya bahan dihitung dan stok berkurang otomatis saat transaksi.
             </p>
             {!readOnly ? (
               <button
                 type="button"
                 onClick={startRecipe}
-                className="mt-4 min-h-[44px] rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white"
+                className="mt-4 min-h-[44px] rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white"
               >
                 Lengkapi Resep
               </button>
@@ -530,7 +515,7 @@ function RecipeDetail({
           {editing ? (
             <div className="mt-4 grid gap-2.5 rounded-2xl border border-line p-3 sm:grid-cols-2">
               <label className="block">
-                <span className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                   Bahan yang dapat dipakai (%)
                 </span>
                 <input
@@ -542,11 +527,11 @@ function RecipeDetail({
                     setYieldPct(Number(event.target.value) || 0);
                     setError("");
                   }}
-                  className="tabular mt-1 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[11.5px] font-semibold outline-none focus:border-[#f5c9a8]"
+                  className="tabular mt-1 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                 />
               </label>
               <label className="block">
-                <span className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8a7a6e]">
                   Cadangan bahan (%)
                 </span>
                 <input
@@ -558,7 +543,7 @@ function RecipeDetail({
                     setWastePct(Number(event.target.value) || 0);
                     setError("");
                   }}
-                  className="tabular mt-1 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[11.5px] font-semibold outline-none focus:border-[#f5c9a8]"
+                  className="tabular mt-1 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                 />
               </label>
             </div>
@@ -567,7 +552,7 @@ function RecipeDetail({
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[640px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
                   <th className="border-b border-line pb-2.5">Bahan</th>
                   <th className="border-b border-line pb-2.5 text-right">Takaran</th>
                   <th className="border-b border-line pb-2.5 text-right">
@@ -590,7 +575,7 @@ function RecipeDetail({
                   const days = ing ? daysLeft(ing) : null;
                   const status = ing ? stockStatus(ing) : null;
                   return (
-                    <tr key={`${line.ingredientId}-${index}`} className="text-[11px]">
+                    <tr key={`${line.ingredientId}-${index}`} className="text-[12px]">
                       <td className="border-b border-line/80 py-2.5 font-semibold text-ink">
                         {ing?.name ?? line.name}
                       </td>
@@ -610,9 +595,9 @@ function RecipeDetail({
                                 });
                               }}
                               aria-label={`Takaran ${ing?.name ?? line.name}`}
-                              className="tabular h-8 w-16 rounded-lg border border-line bg-white px-2 text-right text-[11px] font-semibold outline-none focus:border-[#f5c9a8] focus:ring-2 focus:ring-[#fbe0cc]/50"
+                              className="tabular h-8 w-[72px] rounded-lg border border-line bg-white px-2 text-right text-[12px] font-semibold outline-none focus:border-[#f5c9a8] focus:ring-2 focus:ring-[#fbe0cc]/50"
                             />
-                            <span className="text-[9.5px] text-muted">
+                            <span className="text-[12px] text-muted">
                               {ing?.usageUnit ?? line.unit}
                             </span>
                           </div>
@@ -632,7 +617,7 @@ function RecipeDetail({
                         {ing && status ? (
                           <span
                             className={cn(
-                              "text-[10px] font-semibold",
+                              "text-[12px] font-semibold",
                               status === "Aman"
                                 ? "text-[#6b5a50]"
                                 : status === "Menipis"
@@ -647,7 +632,7 @@ function RecipeDetail({
                                 : `${days} hari`}
                           </span>
                         ) : (
-                          <span className="text-[10px] text-[#b3a196]">—</span>
+                          <span className="text-[12px] text-[#b3a196]">—</span>
                         )}
                       </td>
                       {editing ? (
@@ -677,14 +662,14 @@ function RecipeDetail({
                     type="button"
                     aria-expanded={showRecipeSuggestions}
                     onClick={() => setShowRecipeSuggestions((shown) => !shown)}
-                    className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
+                    className="min-h-10 rounded-full border border-line bg-white px-3.5 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint"
                   >
                     <BookMarked size={12} className="mr-1.5 inline text-brand" />
                     {showRecipeSuggestions ? "Sembunyikan saran bahan" : "Lihat saran bahan"}
                   </button>
                   {showRecipeSuggestions ? (
                     <div className="mt-2 rounded-xl border border-[#f2dccb] bg-[#fff8f2] p-2.5">
-                      <p className="text-[10.5px] font-bold text-brand-deep">
+                      <p className="text-[12px] font-bold text-brand-deep">
                         Saran bahan dan takaran
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -699,7 +684,7 @@ function RecipeDetail({
                               disabled={already}
                               onClick={() => applyRecommendedIngredient(rec)}
                               className={cn(
-                                "min-h-[44px] rounded-full border px-3 text-[10.5px] font-bold transition",
+                                "min-h-[44px] rounded-full border px-3 text-[12px] font-bold transition",
                                 already
                                   ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                   : "border-line bg-white text-ink hover:border-brand hover:bg-brand-tint",
@@ -717,8 +702,8 @@ function RecipeDetail({
               ) : null}
 
               <div>
-                <p className="text-[10.5px] font-bold text-ink">Input resep sendiri</p>
-                <p className="text-[10px] text-muted">Pilih bahan, masukkan takaran per porsi, atau buat bahan baru bila belum ada di daftar.</p>
+                <p className="text-[12px] font-bold text-ink">Input resep sendiri</p>
+                <p className="text-[12px] text-muted">Pilih bahan, masukkan takaran per porsi, atau buat bahan baru bila belum ada di daftar.</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -726,7 +711,7 @@ function RecipeDetail({
                   value={newIngredientId}
                   onChange={(event) => setNewIngredientId(event.target.value)}
                   aria-label="Pilih bahan dari master"
-                  className="h-10 min-w-[190px] flex-1 rounded-xl border border-line bg-white px-3 text-[11px] font-semibold text-ink outline-none focus:border-[#f5c9a8]"
+                  className="h-10 min-w-[190px] flex-1 rounded-xl border border-line bg-white px-3 text-[12px] font-semibold text-ink outline-none focus:border-[#f5c9a8]"
                 >
                   <option value="">Pilih bahan dari master…</option>
                   {ingredients.map((item) => (
@@ -740,7 +725,7 @@ function RecipeDetail({
                   type="button"
                   onClick={addIngredientLine}
                   disabled={!newIngredientId}
-                  className="flex h-10 items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white disabled:opacity-40"
+                  className="flex h-10 items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white disabled:opacity-40"
                 >
                   <Plus size={13} />
                   Tambah bahan
@@ -748,7 +733,7 @@ function RecipeDetail({
                 <button
                   type="button"
                   onClick={() => setShowNewIng((prev) => !prev)}
-                  className="flex h-10 items-center gap-1 rounded-full border border-line bg-white px-3.5 text-[11px] font-bold text-brand-deep hover:bg-brand-tint"
+                  className="flex h-10 items-center gap-1 rounded-full border border-line bg-white px-3.5 text-[12px] font-bold text-brand-deep hover:bg-brand-tint"
                 >
                   <Plus size={13} />
                   {showNewIng ? "Tutup form bahan" : "Bahan baru"}
@@ -757,7 +742,7 @@ function RecipeDetail({
 
               {showNewIng ? (
                 <div className="rounded-xl border border-line bg-white p-3">
-                  <p className="text-[10.5px] font-bold text-ink">
+                  <p className="text-[12px] font-bold text-ink">
                     Tambah bahan baru ke master stok &amp; resep
                   </p>
                   <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
@@ -765,7 +750,7 @@ function RecipeDetail({
                       value={newIngName}
                       onChange={(e) => setNewIngName(e.target.value)}
                       placeholder="Nama bahan (mis. Sirup Vanila)"
-                      className="h-9 rounded-lg border border-line px-2.5 text-[11px] font-medium outline-none focus:border-[#f5c9a8] sm:col-span-2"
+                      className="h-9 rounded-lg border border-line px-2.5 text-[12px] font-medium outline-none focus:border-[#f5c9a8] sm:col-span-2"
                     />
                     <input
                       inputMode="numeric"
@@ -774,7 +759,7 @@ function RecipeDetail({
                         setNewIngPrice(e.target.value.replace(/[^\d]/g, ""))
                       }
                       placeholder="Harga beli (Rp)"
-                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[11px] font-semibold outline-none focus:border-[#f5c9a8]"
+                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                     />
                     <select
                       value={newIngPurchaseUnit}
@@ -789,7 +774,7 @@ function RecipeDetail({
                         }
                       }}
                       aria-label="Satuan beli bahan baru"
-                      className="h-9 rounded-lg border border-line bg-white px-2.5 text-[11px] font-medium outline-none focus:border-[#f5c9a8]"
+                      className="h-9 rounded-lg border border-line bg-white px-2.5 text-[12px] font-medium outline-none focus:border-[#f5c9a8]"
                     >
                       {PURCHASE_UNITS.map((u) => (
                         <option key={u} value={u}>
@@ -811,7 +796,7 @@ function RecipeDetail({
                         }
                       }}
                       aria-label="Satuan pakai bahan baru"
-                      className="h-9 rounded-lg border border-line bg-white px-2.5 text-[11px] font-medium outline-none focus:border-[#f5c9a8]"
+                      className="h-9 rounded-lg border border-line bg-white px-2.5 text-[12px] font-medium outline-none focus:border-[#f5c9a8]"
                     >
                       {USAGE_UNITS.map((u) => (
                         <option key={u} value={u}>
@@ -820,7 +805,7 @@ function RecipeDetail({
                       ))}
                     </select>
                     {inlineInferred.auto ? (
-                      <div className="flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-[10.5px] font-bold text-emerald-800">
+                      <div className="flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-[12px] font-bold text-emerald-800">
                         {inlineInferred.hint}
                       </div>
                     ) : (
@@ -830,7 +815,7 @@ function RecipeDetail({
                         value={newIngConversion}
                         onChange={(e) => setNewIngConversion(e.target.value)}
                         placeholder={`Isi ${newIngUsageUnit} / ${newIngPurchaseUnit}`}
-                        className="tabular h-9 rounded-lg border border-line px-2.5 text-[11px] font-semibold outline-none focus:border-[#f5c9a8]"
+                        className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                       />
                     )}
                     <input
@@ -839,7 +824,7 @@ function RecipeDetail({
                       value={newIngStock}
                       onChange={(e) => setNewIngStock(e.target.value)}
                       placeholder="Stok awal (satuan pakai)"
-                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[11px] font-semibold outline-none focus:border-[#f5c9a8]"
+                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                     />
                     <input
                       type="number"
@@ -848,12 +833,12 @@ function RecipeDetail({
                       value={newIngQtyInRecipe}
                       onChange={(e) => setNewIngQtyInRecipe(e.target.value)}
                       placeholder="Takaran resep"
-                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[11px] font-semibold outline-none focus:border-[#f5c9a8]"
+                      className="tabular h-9 rounded-lg border border-line px-2.5 text-[12px] font-semibold outline-none focus:border-[#f5c9a8]"
                     />
                     <button
                       type="button"
                       onClick={handleCreateInlineIngredient}
-                      className="h-9 rounded-full bg-brand px-3 text-[11px] font-bold text-white hover:bg-brand-deep"
+                      className="h-9 rounded-full bg-brand px-3 text-[12px] font-bold text-white hover:bg-brand-deep"
                     >
                       Simpan &amp; Pakai
                     </button>
@@ -865,11 +850,11 @@ function RecipeDetail({
 
           <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_250px]">
             <div className="rounded-2xl bg-brand-tint/60 p-3.5">
-              <div className="flex items-center gap-2 text-[10.5px] font-semibold text-brand-deep">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-brand-deep">
                 <BookMarked size={13} />
                 Biaya bahan &amp; hasil pakai
               </div>
-              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
                 Margin saat ini{" "}
                 <b className="text-ink">
                   {margin.toFixed(1).replace(".", ",")}%
@@ -878,25 +863,25 @@ function RecipeDetail({
               </p>
             </div>
             <div className="rounded-2xl border border-line p-3.5">
-              <div className="flex justify-between text-[10.5px] text-muted">
+              <div className="flex justify-between text-[12px] text-muted">
                 <span>Biaya sebelum susut ({yieldPct}%)</span>
                 <span className="tabular font-semibold text-ink">
                   {rupiah(Math.round(breakdown.baseCost))}
                 </span>
               </div>
-              <div className="mt-1.5 flex justify-between text-[10.5px] text-muted">
+              <div className="mt-1.5 flex justify-between text-[12px] text-muted">
                 <span>Cadangan waste {wastePct}%</span>
                 <span className="tabular font-semibold text-ink">
                   {rupiah(Math.round(breakdown.wasteCost))}
                 </span>
               </div>
-              <div className="mt-1.5 flex justify-between text-[10.5px] text-muted">
+              <div className="mt-1.5 flex justify-between text-[12px] text-muted">
                 <span>Potongan stok riil kasir</span>
                 <span className="tabular font-semibold text-ink">
                   {rupiah(breakdown.actualStockCostPerPortion)}
                 </span>
               </div>
-              <div className="mt-2 flex justify-between border-t border-line pt-2 text-[11.5px] font-bold">
+              <div className="mt-2 flex justify-between border-t border-line pt-2 text-[12px] font-bold">
                 <span>Biaya bahan / porsi</span>
                 <span className="tabular text-brand">{rupiah(hpp)}</span>
               </div>
@@ -916,7 +901,7 @@ function RecipeDetail({
       ) : null}
 
       {error ? (
-        <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+        <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
           {error}
         </p>
       ) : null}
@@ -935,7 +920,6 @@ function MenuPageInner() {
     businessContext,
     role,
     hydrated,
-    addMenu,
     updateMenu,
     toggleMenuStatus,
     updateRecipe,
@@ -946,42 +930,15 @@ function MenuPageInner() {
   const isOwner = role === "owner";
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Semua");
-  const [selectedId, setSelectedId] = useState("");
-  const [autoEditMenuId, setAutoEditMenuId] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [selectedDraft, setSelectedDraft] =
-    useState<RecommendedMenuDraft | null>(null);
-
-  const recommendedMenus = useMemo(
-    () =>
-      getRecommendedMenusForContext(
-        businessContext,
-        settings.category,
-        menus.map((m) => m.name),
-      ),
-    [businessContext, settings.category, menus],
-  );
-
-  const queryId = searchParams.get("id") ?? "";
-  const activeMenuId = selectedId || queryId || (menus[0]?.id ?? "");
+  const { categoryOptions, recommendedMenus } = useMenuOptions();
+  const activeMenuId = searchParams.get("id") ?? menus[0]?.id;
+  const autoEditMenuId = searchParams.get("edit") === "1" ? activeMenuId : null;
 
   function selectMenu(id: string) {
-    setSelectedId(id);
-    setAutoEditMenuId(null);
-    if (queryId && queryId !== id) {
-      router.replace(id ? `/menu?id=${encodeURIComponent(id)}` : "/menu", {
-        scroll: false,
-      });
-    }
+    router.replace(id ? `/menu?id=${encodeURIComponent(id)}` : "/menu", {
+      scroll: false,
+    });
   }
-
-  const categoryOptions = useMemo(() => {
-    const fromMenus = menus
-      .map((menu) => menu.category.trim())
-      .filter(Boolean);
-    const fromContext = categoriesFor(settings.category);
-    return [...new Set([...fromMenus, ...fromContext])];
-  }, [menus, settings.category]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -1003,31 +960,27 @@ function MenuPageInner() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#8a7a6e]">
             Resep → HPP Moving Average → Harga
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Menu &amp; Resep
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Kelola bahan, takaran, yield, waste, dan HPP per porsi.
           </p>
         </div>
 
         {isOwner ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedDraft(null);
-              setAddOpen(true);
-            }}
-            className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white shadow-[0_16px_30px_-18px_rgba(154,52,18,0.85)] transition hover:bg-[#7c2d12]"
+          <Link
+            href="/menu/tambah"
+            className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white shadow-[0_16px_30px_-18px_rgba(154,52,18,0.85)] transition hover:bg-[#7c2d12]"
           >
             <Plus size={16} strokeWidth={2.4} />
             Tambah Menu
-          </button>
+          </Link>
         ) : (
-          <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50]">
+          <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50]">
             Akses Kasir · Baca Saja
           </span>
         )}
@@ -1037,14 +990,14 @@ function MenuPageInner() {
         <section className="card mt-5 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-3 py-1 text-[10px] font-bold text-brand-deep">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-3 py-1 text-[12px] font-bold text-brand-deep">
                 <BookMarked size={12} />
                 Rekomendasi dari Konteks Usaha
               </span>
               <h2 className="mt-2 text-[17px] font-extrabold text-ink">
                 Mulai susun menu &amp; resep pertamamu
               </h2>
-              <p className="mt-1 max-w-[640px] text-[11.5px] leading-relaxed text-muted">
+              <p className="mt-1 max-w-[640px] text-[12px] leading-relaxed text-muted">
                 {businessContext?.story
                   ? `Berdasarkan deskripsi usahamu (“${businessContext.story}”), pilih template rekomendasi di bawah untuk menyusun takaran bahan secara cepat, atau klik Tambah Menu untuk input dari nol.`
                   : "Stok dan menu sengaja tidak diisi otomatis agar pembukuan riil. Pilih salah satu rekomendasi di bawah atau tambah menu dari nol."}
@@ -1053,7 +1006,7 @@ function MenuPageInner() {
           </div>
 
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {recommendedMenus.slice(0, 6).map((draft) => (
+            {recommendedMenus.map((draft) => (
               <div
                 key={draft.key}
                 className="flex flex-col justify-between rounded-2xl border border-line bg-[#fdfaf8] p-3.5"
@@ -1063,11 +1016,11 @@ function MenuPageInner() {
                     <p className="text-[13px] font-extrabold text-ink">
                       {draft.name}
                     </p>
-                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[9.5px] font-bold text-brand-deep">
+                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[12px] font-bold text-brand-deep">
                       {draft.category}
                     </span>
                   </div>
-                  <p className="mt-1 text-[10.5px] text-[#6b5a50]">
+                  <p className="mt-1 text-[12px] text-[#6b5a50]">
                     Saran bahan:{" "}
                     {draft.ingredients
                       .map((i) => `${i.name} (${i.qtyUsage} ${i.usageUnit})`)
@@ -1075,19 +1028,15 @@ function MenuPageInner() {
                   </p>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-2.5">
-                  <span className="tabular text-[11px] font-bold text-ink">
+                  <span className="tabular text-[12px] font-bold text-ink">
                     Ref jual {rupiah(draft.suggestedPrice)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedDraft(draft);
-                      setAddOpen(true);
-                    }}
-                    className="min-h-[44px] rounded-full bg-brand-deep px-3.5 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                  <Link
+                    href={{ pathname: "/menu/tambah", query: { template: draft.key } }}
+                    className="inline-flex min-h-[44px] items-center rounded-full bg-brand-deep px-3.5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                   >
                     Susun Resep
-                  </button>
+                  </Link>
                 </div>
               </div>
             ))}
@@ -1107,7 +1056,7 @@ function MenuPageInner() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Cari menu..."
               aria-label="Cari menu"
-              className="h-10 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[11.5px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60"
+              className="h-10 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-[#f5c9a8] focus:bg-white focus:ring-2 focus:ring-[#fbe0cc]/60"
             />
           </div>
 
@@ -1118,7 +1067,7 @@ function MenuPageInner() {
                 type="button"
                 onClick={() => setCategory(item)}
                 className={cn(
-                  "min-h-[44px] rounded-full px-3.5 py-1.5 text-[10.5px] font-bold transition",
+                  "min-h-[44px] rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
                   category === item
                     ? "bg-brand-deep text-white"
                     : "bg-brand-tint text-[#6b5a50] hover:bg-brand-soft",
@@ -1131,7 +1080,7 @@ function MenuPageInner() {
 
           {menus.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-dashed border-line px-4 py-10 text-center">
-              <p className="text-[11px] leading-relaxed text-muted">
+              <p className="text-[12px] leading-relaxed text-muted">
                 Belum ada menu. Tambahkan menu pertamamu lewat tombol di atas
                 untuk mulai menghitung HPP.
               </p>
@@ -1171,7 +1120,7 @@ function MenuPageInner() {
                     </span>
                     <span
                       className={cn(
-                        "mt-0.5 block text-[10px] font-medium",
+                        "mt-0.5 block text-[12px] font-medium",
                         active ? "text-white/75" : "text-muted",
                       )}
                     >
@@ -1186,7 +1135,7 @@ function MenuPageInner() {
                   ) : (
                     <span
                       className={cn(
-                        "text-[9.5px] font-bold",
+                        "text-[12px] font-bold",
                         active ? "text-white/70" : "text-amber-700",
                       )}
                     >
@@ -1203,7 +1152,7 @@ function MenuPageInner() {
                   size={22}
                   className="mx-auto text-[#c9b8ad]"
                 />
-                <p className="mt-2 text-[11px] font-bold text-ink">
+                <p className="mt-2 text-[12px] font-bold text-ink">
                   Menu tidak ditemukan
                 </p>
               </div>
@@ -1234,40 +1183,12 @@ function MenuPageInner() {
               }}
             />
           ) : (
-            <div className="grid min-h-[420px] place-items-center text-[11px] text-muted">
+            <div className="grid min-h-[420px] place-items-center text-[12px] text-muted">
               Pilih menu untuk melihat atau menyusun resep.
             </div>
           )}
         </section>
       </div>
-
-      {isOwner ? (
-        <AddMenuModal
-          key={
-            addOpen
-              ? `open-${selectedDraft?.key ?? "blank"}`
-              : "closed"
-          }
-          open={addOpen}
-          onClose={() => {
-            setAddOpen(false);
-            setSelectedDraft(null);
-          }}
-          onAdd={(menu, recipe) => {
-            addMenu(menu, recipe);
-            setSelectedId(menu.id);
-          }}
-          categories={categoryOptions}
-          ingredients={ingredients}
-          defaultWastePct={settings.wastePct}
-          minMargin={settings.minMargin}
-          initialDraft={selectedDraft}
-          onCreatedAndOpenRecipe={(menuId) => {
-            setSelectedId(menuId);
-            setAutoEditMenuId(menuId);
-          }}
-        />
-      ) : null}
     </>
   );
 }
