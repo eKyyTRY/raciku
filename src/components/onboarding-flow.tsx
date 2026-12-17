@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { RacikLogo } from "@/components/racik-logo";
+import { BusinessStoryInput } from "@/components/business-story-input";
 import { demoSettings } from "@/lib/data";
 import {
   PRESET_OPTIONS,
@@ -123,7 +124,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
   }
 
   const previewContext = useMemo(() => {
-    if (!story.trim() && !result) return null;
+    if (step !== 2 || !result) return null;
     return buildBusinessContext(story || categoryLabel, {
       presetKey: customSelected ? undefined : presetKey,
       detectedCategory: categoryLabel.trim() || "Lainnya",
@@ -137,6 +138,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
       salesModel,
     });
   }, [
+    step,
     story,
     result,
     presetKey,
@@ -233,7 +235,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
             </span>
           </div>
 
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/75">
             Konteks Awal Usaha
           </p>
         </aside>
@@ -264,7 +266,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
           <div className="my-auto py-3 sm:py-4">
             {step === 1 ? (
               <div>
-                <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
+                <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[32px]">
                   Deskripsikan usahamu
                 </h1>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b5a50]">
@@ -272,9 +274,10 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   pada langkah berikutnya. Stok dan menu tetap mulai dari 0.
                 </p>
 
-                <textarea
+                <BusinessStoryInput
                   value={story}
-                  onChange={(event) => setStory(event.target.value)}
+                  onChange={setStory}
+                  disabled={analyzing}
                   placeholder="Contoh: Kedai kopi dengan kopi susu gula aren dan pastry, buka 08.00–22.00, 2 barista untuk dine in dan ojol."
                   rows={4}
                   aria-label="Deskripsi usaha"
@@ -282,14 +285,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                 />
                 <p
                   className={cn(
-                    "mt-1.5 text-[11px] font-medium",
+                    "mt-1.5 text-[12px] font-medium",
                     story.trim().length >= 10
                       ? "text-emerald-700"
                       : "text-[#6b5a50]",
                   )}
                 >
                   {story.trim().length >= 10
-                    ? "Deskripsi sudah cukup. Klik Lanjut untuk melanjutkan."
+                    ? "Deskripsi sudah cukup."
                     : `Tulis minimal 10 karakter agar tombol Lanjut aktif (${story.trim().length}/10).`}
                 </p>
 
@@ -299,7 +302,8 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                       key={example.label}
                       type="button"
                       onClick={() => setStory(example.text)}
-                      className="min-h-[44px] rounded-lg border border-line bg-[#fdfaf8] px-3.5 text-[11.5px] font-semibold text-[#6b5a50] transition hover:border-brand/50 hover:bg-brand-tint hover:text-ink"
+                      disabled={analyzing}
+                      className="min-h-[44px] rounded-lg border border-line bg-[#fdfaf8] px-3.5 text-[12px] font-semibold text-[#6b5a50] transition hover:border-brand/50 hover:bg-brand-tint hover:text-ink"
                     >
                       {example.label}
                     </button>
@@ -310,7 +314,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
             {step === 2 && result ? (
               <div>
-                <h1 className="text-[24px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[26px]">
+                <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-brand sm:text-[28px]">
                   Konfirmasi konteks
                 </h1>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-[#6b5a50]">
@@ -321,7 +325,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   <div className="block">
                     <label
                       htmlFor="onboarding-category"
-                      className="text-[11px] font-bold text-[#6b5a50]"
+                      className="text-[12px] font-bold text-[#6b5a50]"
                     >
                       Kategori
                     </label>
@@ -353,7 +357,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                           className="mt-2 h-10 w-full rounded-lg border border-[#d9c8bc] bg-white px-3 text-[12.5px] font-medium text-ink outline-none transition placeholder:text-[#9b897d] focus:border-brand focus:ring-2 focus:ring-brand/15"
                         />
                         {categoryError ? (
-                          <p role="alert" className="mt-1 text-[10px] font-semibold text-rose-700">
+                          <p role="alert" className="mt-1 text-[12px] font-semibold text-rose-700">
                             {categoryError}
                           </p>
                         ) : null}
@@ -382,14 +386,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                       }}
                     />
                     {locationError ? (
-                      <p role="alert" className="mt-1 text-[10px] font-semibold text-rose-700">
+                      <p role="alert" className="mt-1 text-[12px] font-semibold text-rose-700">
                         {locationError}
                       </p>
                     ) : null}
                   </div>
 
                   <label className="block">
-                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                    <span className="text-[12px] font-bold text-[#6b5a50]">
                       Skala harian
                     </span>
                     <input
@@ -402,7 +406,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                   </label>
 
                   <label className="block">
-                    <span className="text-[11px] font-bold text-[#6b5a50]">
+                    <span className="text-[12px] font-bold text-[#6b5a50]">
                       Staf
                     </span>
                     <input
@@ -417,7 +421,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
 
                   <div className="grid grid-cols-2 gap-2.5 sm:col-span-2">
                     <label className="block">
-                      <span className="text-[11px] font-bold text-[#6b5a50]">
+                      <span className="text-[12px] font-bold text-[#6b5a50]">
                         Buka
                       </span>
                       <input
@@ -428,7 +432,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                       />
                     </label>
                     <label className="block">
-                      <span className="text-[11px] font-bold text-[#6b5a50]">
+                      <span className="text-[12px] font-bold text-[#6b5a50]">
                         Tutup
                       </span>
                       <input
@@ -442,7 +446,7 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                 </div>
 
                 <div className="mt-2.5">
-                  <span className="text-[11px] font-bold text-[#6b5a50]">
+                  <span className="text-[12px] font-bold text-[#6b5a50]">
                     Saluran jualan
                   </span>
                   <div className="mt-1.5 flex flex-wrap gap-2">
@@ -468,14 +472,14 @@ export function OnboardingFlow({ user }: OnboardingFlowProps) {
                 </div>
 
                 <div className="mt-2.5 rounded-xl border border-line bg-[#fdfaf8] p-2.5">
-                  <p className="text-[11px] font-bold text-ink">
+                  <p className="text-[12px] font-bold text-ink">
                     Contoh rekomendasi resep nanti (stok tetap 0):
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {previewRecommendations.map((rec) => (
                       <span
                         key={rec.key}
-                        className="rounded-md border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink"
+                        className="rounded-md border border-line bg-white px-2.5 py-1 text-[12px] font-medium text-ink"
                       >
                         {rec.name}{" "}
                         <span className="tabular text-[#6b5a50]">
