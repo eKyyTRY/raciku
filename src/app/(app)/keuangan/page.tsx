@@ -1,5 +1,11 @@
 "use client";
 
+import { SegmentedControl, periodOptions } from "@/components/segmented-control";
+import { FormDialog } from "@/components/modal-dialog";
+import { useDraftGuard } from "@/components/use-draft-guard";
+
+import { useDeleteRecurringExpense, useSettlePayable } from "@/components/use-confirmed-actions";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -35,6 +41,7 @@ import {
   X,
 } from "lucide-react";
 import { FinancialPrintReport } from "@/components/financial-print-report";
+import { KpiGrid } from "@/components/kpi-card";
 import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
 import { COA, forecastCashflow, generateFinancialStatements } from "@/lib/engines";
 import { type FinancialReportTab } from "@/lib/financial-export";
@@ -165,20 +172,14 @@ function ExpenseModal({
     onClose();
   }
 
+  const { dismiss } = useDraftGuard(onClose, category, amountStr, paymentType, supplierName, dueDate, note);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="expense-modal-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="expense-modal-title" onDismiss={dismiss}>
       <div className="max-h-[92vh] w-full max-w-[450px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Operasional Harian
             </p>
             <h2
@@ -190,7 +191,7 @@ function ExpenseModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50]"
           >
@@ -201,7 +202,7 @@ function ExpenseModal({
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Kategori
               </span>
               <select
@@ -226,7 +227,7 @@ function ExpenseModal({
               </select>
             </label>
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Nominal (Rp)
               </span>
               <input
@@ -243,7 +244,7 @@ function ExpenseModal({
           </div>
 
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Pembayaran
             </span>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
@@ -251,7 +252,7 @@ function ExpenseModal({
                 type="button"
                 onClick={() => setPaymentType("tunai")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "tunai"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50]",
@@ -263,7 +264,7 @@ function ExpenseModal({
                 type="button"
                 onClick={() => setPaymentType("bank")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "bank"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50]",
@@ -275,7 +276,7 @@ function ExpenseModal({
                 type="button"
                 onClick={() => setPaymentType("tempo")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "tempo"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50]",
@@ -289,7 +290,7 @@ function ExpenseModal({
           {paymentType === "tempo" ? (
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                   Vendor / Penerima
                 </span>
                 <input
@@ -300,7 +301,7 @@ function ExpenseModal({
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                   Jatuh Tempo
                 </span>
                 <input
@@ -314,7 +315,7 @@ function ExpenseModal({
           ) : null}
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Keterangan
             </span>
             <input
@@ -326,7 +327,7 @@ function ExpenseModal({
           </label>
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -334,22 +335,22 @@ function ExpenseModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50]"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50]"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               Simpan Biaya
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -366,19 +367,13 @@ function PayablesModal({
   const unpaidExpenses = expenses.filter((e) => e.status === "belum_lunas");
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="payables-modal-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+  const { dismiss } = useDraftGuard(onClose, paymentAccount);
+
+    <FormDialog titleId="payables-modal-title" onDismiss={dismiss}>
       <div className="max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Tagihan Usaha
             </p>
             <h2
@@ -390,7 +385,7 @@ function PayablesModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50]"
           >
@@ -401,17 +396,17 @@ function PayablesModal({
         <div className="mt-4 space-y-3">
           {(unpaidPurchases.length > 0 || unpaidExpenses.length > 0) ? (
             <fieldset>
-              <legend className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <legend className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Bayar dari
               </legend>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
-                {([ ["1100", "Kas"], ["1110", "Bank"] ] as const).map(([account, label]) => (
+                {([["1100", "Kas"], ["1110", "Bank"]] as const).map(([account, label]) => (
                   <button
                     key={account}
                     type="button"
                     onClick={() => setPaymentAccount(account)}
                     className={cn(
-                      "h-11 rounded-xl border text-[11px] font-bold transition",
+                      "h-11 rounded-xl border text-[12px] font-bold transition",
                       paymentAccount === account
                         ? "border-brand bg-brand-deep text-white"
                         : "border-line bg-white text-[#6b5a50]",
@@ -424,7 +419,7 @@ function PayablesModal({
             </fieldset>
           ) : null}
           {unpaidPurchases.length === 0 && unpaidExpenses.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[11px] text-muted">
+            <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[12px] text-muted">
               Semua utang supplier &amp; biaya tempo sudah lunas.
             </div>
           ) : (
@@ -440,7 +435,7 @@ function PayablesModal({
                       <p className="text-[12px] font-bold text-ink">
                         {pur.supplierName} · {pur.ingredientName}
                       </p>
-                      <p className="text-[10px] text-muted">
+                      <p className="text-[12px] text-muted">
                         Belanja stok ·{" "}
                         {pur.dueDate
                           ? `Jatuh tempo ${jakartaDateLabel(pur.dueDate)}`
@@ -476,7 +471,7 @@ function PayablesModal({
                       <p className="text-[12px] font-bold text-ink">
                         {exp.supplierName || exp.category} · {exp.note}
                       </p>
-                      <p className="text-[10px] text-muted">
+                      <p className="text-[12px] text-muted">
                         Biaya {exp.category} ·{" "}
                         {exp.dueDate
                           ? `Jatuh tempo ${jakartaDateLabel(exp.dueDate)}`
@@ -504,7 +499,7 @@ function PayablesModal({
           )}
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -540,6 +535,8 @@ function OwnerTxModal({
       paymentAccount,
       note:
         note.trim() ||
+  const { dismiss } = useDraftGuard(onClose, txType, paymentAccount, amountStr, note);
+
         (txType === "setor_modal"
           ? "Setor modal pemilik"
           : txType === "prive"
@@ -554,19 +551,11 @@ function OwnerTxModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="owner-tx-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="owner-tx-title" onDismiss={dismiss}>
       <div className="max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Modal, Prive &amp; Aset Tetap
             </p>
             <h2
@@ -578,7 +567,7 @@ function OwnerTxModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50]"
           >
@@ -600,7 +589,7 @@ function OwnerTxModal({
                 type="button"
                 onClick={() => setTxType(id)}
                 className={cn(
-                  "h-11 rounded-xl border px-2 text-[10.5px] font-bold transition",
+                  "h-11 rounded-xl border px-2 text-[12px] font-bold transition",
                   txType === id
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50]",
@@ -612,17 +601,17 @@ function OwnerTxModal({
           </div>
 
           <fieldset>
-            <legend className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <legend className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Masuk atau keluar dari
             </legend>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
-              {([ ["1100", "Kas"], ["1110", "Bank"] ] as const).map(([account, label]) => (
+              {([["1100", "Kas"], ["1110", "Bank"]] as const).map(([account, label]) => (
                 <button
                   key={account}
                   type="button"
                   onClick={() => setPaymentAccount(account)}
                   className={cn(
-                    "h-11 rounded-xl border text-[11px] font-bold transition",
+                    "h-11 rounded-xl border text-[12px] font-bold transition",
                     paymentAccount === account
                       ? "border-brand bg-brand-deep text-white"
                       : "border-line bg-white text-[#6b5a50]",
@@ -635,7 +624,7 @@ function OwnerTxModal({
           </fieldset>
 
           {txType === "prive" ? (
-            <div className="rounded-2xl bg-amber-50/80 p-3 text-[10.5px] text-[#9a3412]">
+            <div className="rounded-2xl bg-amber-50/80 p-3 text-[12px] text-[#9a3412]">
               Batas tarik uang yang disarankan (14 hari):{" "}
               <b className="tabular">{rupiah(safePriveLimit)}</b> agar saldo
               agar biaya tiga hari ke depan tetap tersedia.
@@ -643,7 +632,7 @@ function OwnerTxModal({
           ) : null}
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Nominal (Rp)
             </span>
             <input
@@ -659,7 +648,7 @@ function OwnerTxModal({
           </label>
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Catatan
             </span>
             <input
@@ -677,7 +666,7 @@ function OwnerTxModal({
           </label>
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -685,22 +674,22 @@ function OwnerTxModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50]"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50]"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               Simpan Transaksi
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -723,11 +712,14 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
+    setInitial(["", category, "", frequency, dayStr]);
       setError("Nominal harus lebih dari 0.");
       return;
     }
     const dayNum = Math.max(1, Math.min(31, Number(dayStr) || 1));
     upsertRecurringExpense({
+  const { dismiss, setInitial } = useDraftGuard(onClose, name, category, amountStr, frequency, dayStr);
+
       name: name.trim(),
       category,
       amount: Math.round(amount),
@@ -742,19 +734,11 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="recurring-modal-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="recurring-modal-title" onDismiss={dismiss}>
       <div className="max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Jadwal Prediksi Arus Kas
             </p>
             <h2
@@ -766,7 +750,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50]"
           >
@@ -781,8 +765,8 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
               className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-brand-tint/40 p-3"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-[11.5px] font-bold text-ink">{rec.name}</p>
-                <p className="text-[10px] text-muted">
+                <p className="text-[12px] font-bold text-ink">{rec.name}</p>
+                <p className="text-[12px] text-muted">
                   {rec.category} · {rupiah(rec.amount)} ·{" "}
                   {rec.frequency === "bulanan"
                     ? `Tiap tgl ${rec.dayOfMonth ?? 1}`
@@ -796,7 +780,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
                     upsertRecurringExpense({ ...rec, active: !rec.active })
                   }
                   className={cn(
-                    "h-11 rounded-full px-3 text-[10px] font-bold",
+                    "h-11 rounded-full px-3 text-[12px] font-bold",
                     rec.active
                       ? "bg-emerald-50 text-emerald-700"
                       : "bg-slate-100 text-slate-600",
@@ -818,7 +802,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="mt-4 rounded-2xl border border-line p-4">
-          <p className="text-[11px] font-bold text-ink">
+          <p className="text-[12px] font-bold text-ink">
             Tambah Jadwal Biaya Rutin
           </p>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
@@ -861,7 +845,7 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) =>
                   setFrequency(e.target.value as "bulanan" | "mingguan")
                 }
-                className="h-11 rounded-xl border border-line bg-brand-tint/40 px-2.5 text-[11.5px] font-semibold outline-none"
+                className="h-11 rounded-xl border border-line bg-brand-tint/40 px-2.5 text-[12px] font-semibold outline-none"
               >
                 <option value="bulanan">Bulanan</option>
                 <option value="mingguan">Mingguan</option>
@@ -878,20 +862,20 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           {error ? (
-            <p className="mt-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="mt-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
           <button
             type="button"
             onClick={addItem}
-            className="mt-3 h-11 w-full rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            className="mt-3 h-11 w-full rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
           >
             + Tambah Jadwal
           </button>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -1047,10 +1031,10 @@ export default function KeuanganPage() {
 
   const activePrintableTab: FinancialReportTab | null =
     tab === "laba_rugi" ||
-    tab === "perubahan_ekuitas" ||
-    tab === "neraca" ||
-    tab === "arus_kas" ||
-    tab === "calk"
+      tab === "perubahan_ekuitas" ||
+      tab === "neraca" ||
+      tab === "arus_kas" ||
+      tab === "calk"
       ? tab
       : null;
 
@@ -1067,7 +1051,7 @@ export default function KeuanganPage() {
       incomeStatement.cogs + incomeStatement.cogsAdjustment,
     );
     return [
-              { name: "Biaya bahan", value: cogsVal, color: "#ea580c" },
+      { name: "Biaya bahan", value: cogsVal, color: "#ea580c" },
       ...incomeStatement.opexBreakdown.map((op, idx) => ({
         name: op.label,
         value: Math.max(0, op.amount),
@@ -1161,13 +1145,13 @@ export default function KeuanganPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {periodLabel} · {settings.name}
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Keuangan
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Laporan usaha dan prediksi kas dari transaksi yang tercatat.
           </p>
         </div>
@@ -1177,7 +1161,7 @@ export default function KeuanganPage() {
             type="button"
             onClick={() => void exportXlsx()}
             disabled={exportingXlsx}
-            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-wait disabled:opacity-50"
+            className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint disabled:cursor-wait disabled:opacity-50"
           >
             <Download size={15} />
             {exportingXlsx ? "Menyiapkan Excel…" : "Unduh Laporan Excel (.xlsx)"}
@@ -1186,7 +1170,7 @@ export default function KeuanganPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               <FileText size={15} />
               Cetak / Simpan PDF
@@ -1212,7 +1196,7 @@ export default function KeuanganPage() {
       ) : null}
 
       {notice ? (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800 print:hidden">
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800 print:hidden">
           {notice}
         </div>
       ) : null}
@@ -1222,10 +1206,10 @@ export default function KeuanganPage() {
         {isOwner ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11.5px] font-bold text-ink">
+              <p className="text-[12px] font-bold text-ink">
                 Catat Transaksi Keuangan Harian
               </p>
-              <p className="text-[10px] text-muted">
+              <p className="text-[12px] text-muted">
                 Transaksi yang dicatat akan memperbarui laporan secara otomatis.
               </p>
             </div>
@@ -1233,7 +1217,7 @@ export default function KeuanganPage() {
               <button
                 type="button"
                 onClick={() => setModal("expense")}
-                className="flex h-11 items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                className="flex h-11 items-center gap-1.5 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
               >
                 <Plus size={14} />
                 Catat Biaya
@@ -1241,12 +1225,12 @@ export default function KeuanganPage() {
               <button
                 type="button"
                 onClick={() => setModal("payables")}
-                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 <Receipt size={14} />
                 Bayar Utang Supplier
                 {unpaidCount > 0 ? (
-                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[12px] font-bold text-rose-700">
                     {unpaidCount}
                   </span>
                 ) : null}
@@ -1254,7 +1238,7 @@ export default function KeuanganPage() {
               <button
                 type="button"
                 onClick={() => setModal("owner_tx")}
-                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 <Landmark size={14} />
                 Tarik / Setor Uang Pemilik
@@ -1262,7 +1246,7 @@ export default function KeuanganPage() {
               <button
                 type="button"
                 onClick={() => setModal("recurring")}
-                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
               >
                 <CalendarClock size={14} />
                 Atur Biaya Rutin
@@ -1270,7 +1254,7 @@ export default function KeuanganPage() {
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2.5 text-[11px] font-semibold text-amber-800">
+          <div className="flex items-center gap-2.5 text-[12px] font-semibold text-amber-800">
             <ShieldAlert size={16} className="shrink-0 text-amber-600" />
             <span>
               Mode Kasir aktif — pencatatan biaya tempo, pelunasan utang,
@@ -1282,65 +1266,42 @@ export default function KeuanganPage() {
 
       {/* Period selector & summary KPIs */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex flex-wrap gap-1.5 rounded-full border border-line bg-white/80 p-1">
-          {(
-            [
-              ["7d", "7 Hari"],
-              ["30d", "30 Hari"],
-              ["month", "Bulan Ini"],
-              ["all", "Semua"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setPeriod(id)}
-              className={cn(
-                "h-11 rounded-full px-3.5 text-[11px] font-bold transition",
-                period === id
-                  ? "bg-brand-deep text-white"
-                  : "text-[#6b5a50] hover:bg-brand-tint",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Periode keuangan"
+          value={period}
+          onChange={setPeriod}
+          options={[...periodOptions, ["month", "Bulan Ini"], ["all", "Semua"]]}
+        />
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[
+      <KpiGrid
+        items={[
           {
-            label: "Penjualan Bersih",
+            label: "Pendapatan",
             value: compactRupiah(incomeStatement.revenueNet),
             note: `${incomeStatement.unitsSold.toLocaleString("id-ID")} porsi terjual`,
             icon: Wallet,
-            tint: "bg-brand-tint text-brand",
-            up: true,
           },
           {
             label: "Laba Bersih",
             value: compactRupiah(incomeStatement.netProfit),
             note: `Margin ${incomeStatement.marginPct.toFixed(1).replace(".", ",")}%`,
             icon: ArrowUpRight,
-            tint: "bg-emerald-50 text-emerald-600",
-            up: incomeStatement.netProfit >= 0,
+            warning: incomeStatement.netProfit < 0,
           },
           {
             label: "Kas",
             value: compactRupiah(balanceSheet.assets.cash),
             note: "Saldo akhir periode",
             icon: Landmark,
-            tint: "bg-sky-50 text-sky-600",
-            up: balanceSheet.assets.cash >= 0,
+            warning: balanceSheet.assets.cash < 0,
           },
           {
             label: "Bank",
             value: compactRupiah(balanceSheet.assets.bank),
             note: "Saldo akhir periode",
             icon: Landmark,
-            tint: "bg-stone-100 text-stone-600",
-            up: balanceSheet.assets.bank >= 0,
+            warning: balanceSheet.assets.bank < 0,
           },
           {
             label: "Utang Supplier",
@@ -1349,36 +1310,10 @@ export default function KeuanganPage() {
               ? "Neraca seimbang"
               : "Perlu cek jurnal",
             icon: ArrowDownRight,
-            tint: "bg-amber-50 text-amber-600",
-            up: balanceSheet.liabilities.accountsPayable === 0,
+            warning: balanceSheet.liabilities.accountsPayable > 0,
           },
-        ].map((item) => (
-          <div key={item.label} className="card p-4">
-            <div
-              className={cn(
-                "grid h-9 w-9 place-items-center rounded-xl",
-                item.tint,
-              )}
-            >
-              <item.icon size={16} />
-            </div>
-            <p className="mt-3 text-[10px] font-semibold text-muted">
-              {item.label}
-            </p>
-            <p className="tabular mt-1 text-[15px] font-extrabold text-ink">
-              {item.value}
-            </p>
-            <p
-              className={cn(
-                "mt-0.5 text-[9.5px] font-medium",
-                item.up ? "text-brand" : "text-amber-700",
-              )}
-            >
-              {item.note}
-            </p>
-          </div>
-        ))}
-      </div>
+        ]}
+      />
 
       {/* Navigation Tabs */}
       <div className="mt-5 flex flex-wrap gap-2 print:hidden">
@@ -1399,7 +1334,7 @@ export default function KeuanganPage() {
             type="button"
             onClick={() => setTab(id)}
             className={cn(
-              "h-11 rounded-full border px-4 text-[11px] font-bold transition",
+              "h-11 rounded-full border px-4 text-[12px] font-bold transition",
               tab === id
                 ? "border-brand-deep bg-brand-deep text-white"
                 : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -1419,11 +1354,11 @@ export default function KeuanganPage() {
                 <h2 className="text-[16px] font-bold text-ink">
                   Laporan Laba Rugi
                 </h2>
-                <p className="mt-0.5 text-[10px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   Menggunakan harga jual dan biaya bahan saat transaksi.
                 </p>
               </div>
-              <span className="rounded-full bg-brand-tint px-3 py-1 text-[9.5px] font-bold text-brand">
+              <span className="rounded-full bg-brand-tint px-3 py-1 text-[12px] font-bold text-brand">
                 {periodLabel}
               </span>
             </div>
@@ -1431,7 +1366,7 @@ export default function KeuanganPage() {
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                     <th className="border-b border-line px-2 py-2">Uraian</th>
                     <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
                   </tr>
@@ -1445,7 +1380,7 @@ export default function KeuanganPage() {
                       <td className="border-b border-line/80 px-2 py-3">
                         <p
                           className={cn(
-                            "text-[11.5px]",
+                            "text-[12px]",
                             row.isTotal
                               ? "font-extrabold text-ink"
                               : "font-semibold text-[#5c4a40]",
@@ -1471,7 +1406,7 @@ export default function KeuanganPage() {
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-brand-tint p-3.5">
               <div>
-                <p className="text-[10px] font-semibold text-muted">
+                <p className="text-[12px] font-semibold text-muted">
                   Titik Impas
                 </p>
                 <p className="tabular text-[13px] font-extrabold text-ink">
@@ -1482,7 +1417,7 @@ export default function KeuanganPage() {
                       : `${incomeStatement.bepUnits.toLocaleString("id-ID")} porsi (${incomeStatement.bepPerDay ?? 0} porsi/hari)`}
                 </p>
               </div>
-              <p className="tabular text-[10px] font-bold text-brand">
+              <p className="tabular text-[12px] font-bold text-brand">
                 Biaya bahan {incomeStatement.foodCostPct.toFixed(1).replace(".", ",")}%
               </p>
             </div>
@@ -1493,7 +1428,7 @@ export default function KeuanganPage() {
               Biaya Bahan &amp; Biaya Usaha
             </h2>
             {costComposition.length === 0 ? (
-              <div className="mt-4 grid h-[220px] place-items-center rounded-2xl border border-dashed border-line px-4 text-center text-[11px] text-muted">
+              <div className="mt-4 grid h-[220px] place-items-center rounded-2xl border border-dashed border-line px-4 text-center text-[12px] text-muted">
                 Belum ada biaya bahan atau biaya usaha pada periode ini.
               </div>
             ) : (
@@ -1524,7 +1459,7 @@ export default function KeuanganPage() {
                   {costComposition.map((item) => (
                     <div
                       key={item.name}
-                      className="flex items-center gap-2 text-[10.5px]"
+                      className="flex items-center gap-2 text-[12px]"
                     >
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1556,11 +1491,11 @@ export default function KeuanganPage() {
                 <h2 className="text-[16px] font-bold text-ink">
                   Laporan Arus Kas (Metode Langsung)
                 </h2>
-                <p className="mt-0.5 text-[10px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   Uang yang benar-benar masuk dan keluar selama periode ini.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[9.5px] font-bold text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[12px] font-bold text-emerald-700">
                 <CheckCircle2 size={12} />
                 Saldo Awal + Bersih ={" "}
                 {rupiah(cashFlowStatement.closingCash)}
@@ -1570,7 +1505,7 @@ export default function KeuanganPage() {
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                     <th className="border-b border-line px-2 py-2">Uraian</th>
                     <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
                   </tr>
@@ -1584,7 +1519,7 @@ export default function KeuanganPage() {
                       <td className="border-b border-line/80 px-2 py-3">
                         <p
                           className={cn(
-                            "text-[11.5px]",
+                            "text-[12px]",
                             row.isTotal
                               ? "font-extrabold text-ink"
                               : "font-semibold text-[#5c4a40]",
@@ -1613,7 +1548,7 @@ export default function KeuanganPage() {
             <h2 className="text-[16px] font-bold text-ink">
               Ringkasan 3 Aktivitas Arus Kas
             </h2>
-            <p className="mt-0.5 text-[10px] text-muted">
+            <p className="mt-0.5 text-[12px] text-muted">
               Perbandingan kas bersih dari Operasi, Investasi, dan Pendanaan.
             </p>
             <div className="mt-4 h-[250px]">
@@ -1631,13 +1566,13 @@ export default function KeuanganPage() {
                     dataKey="name"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#6b5a50", fontSize: 10.5 }}
+                    tick={{ fill: "#6b5a50", fontSize: 12 }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
                     width={48}
-                    tick={{ fill: "#6b5a50", fontSize: 9.5 }}
+                    tick={{ fill: "#6b5a50", fontSize: 12 }}
                     tickFormatter={(v: number) =>
                       v === 0 ? "0" : compactRupiah(v).replace("Rp ", "")
                     }
@@ -1670,13 +1605,13 @@ export default function KeuanganPage() {
               <h2 className="text-[16px] font-bold text-ink">
                 Neraca · {jakartaDateLabel(balanceSheet.asOfDate)}
               </h2>
-              <p className="mt-0.5 text-[10px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Ringkasan aset, tagihan, dan modal usaha.
               </p>
             </div>
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-bold",
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold",
                 balanceSheet.isBalanced
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-rose-50 text-rose-700",
@@ -1690,7 +1625,7 @@ export default function KeuanganPage() {
           </div>
 
           {balanceSheet.hasNegativeInventory ? (
-            <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[10.5px] text-[#9a3412]">
+            <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[12px] text-[#9a3412]">
               <TriangleExclamationPoint size={16} className="mt-0.5 shrink-0" />
               <span>
                 Sebagian stok tercatat minus. Periksa dan sesuaikan jumlah bahan di{" "}
@@ -1705,7 +1640,7 @@ export default function KeuanganPage() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[480px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line px-2 py-2">Uraian</th>
                   <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
                 </tr>
@@ -1719,7 +1654,7 @@ export default function KeuanganPage() {
                     <td className="border-b border-line/80 px-2 py-3">
                       <p
                         className={cn(
-                          "text-[11.5px]",
+                          "text-[12px]",
                           row.isTotal
                             ? "font-extrabold text-ink"
                             : "font-semibold text-[#5c4a40]",
@@ -1749,12 +1684,12 @@ export default function KeuanganPage() {
         <section className="card mt-4 p-5">
           <div>
             <h2 className="text-[16px] font-bold text-ink">Laporan Perubahan Ekuitas</h2>
-            <p className="mt-1 text-[11px] text-muted">Perubahan hak pemilik selama {periodLabel}.</p>
+            <p className="mt-1 text-[12px] text-muted">Perubahan hak pemilik selama {periodLabel}.</p>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[460px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line px-2 py-2">Uraian</th>
                   <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
                 </tr>
@@ -1780,12 +1715,12 @@ export default function KeuanganPage() {
         <section className="card mt-4 p-5">
           <div>
             <h2 className="text-[16px] font-bold text-ink">Catatan atas Laporan Keuangan</h2>
-            <p className="mt-1 text-[11px] text-muted">Rincian singkat untuk membantu membaca angka laporan.</p>
+            <p className="mt-1 text-[12px] text-muted">Rincian singkat untuk membantu membaca angka laporan.</p>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[540px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line px-2 py-2">Catatan</th>
                   <th className="border-b border-line px-2 py-2">Keterangan</th>
                   <th className="border-b border-line px-2 py-2 text-right">Jumlah (Rp)</th>
@@ -1794,9 +1729,9 @@ export default function KeuanganPage() {
               <tbody>
                 {calkRows.map((row, index) => (
                   <tr key={row.section} className={index % 2 === 1 ? "bg-brand-tint/30" : ""}>
-                    <td className="border-b border-line/80 px-2 py-3 align-top text-[11.5px] font-semibold text-ink">{index + 1}. {row.section}</td>
-                    <td className="border-b border-line/80 px-2 py-3 text-[11px] leading-relaxed text-[#5c4a40]">{row.detail}</td>
-                    <td className="tabular border-b border-line/80 px-2 py-3 text-right text-[11.5px] font-semibold text-ink">{row.amount === undefined ? "—" : rupiah(row.amount)}</td>
+                    <td className="border-b border-line/80 px-2 py-3 align-top text-[12px] font-semibold text-ink">{index + 1}. {row.section}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[12px] leading-relaxed text-[#5c4a40]">{row.detail}</td>
+                    <td className="tabular border-b border-line/80 px-2 py-3 text-right text-[12px] font-semibold text-ink">{row.amount === undefined ? "—" : rupiah(row.amount)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1810,7 +1745,7 @@ export default function KeuanganPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-bold text-ink">Daftar Akun</h2>
-              <p className="mt-1 max-w-[620px] text-[11px] leading-relaxed text-muted">
+              <p className="mt-1 max-w-[620px] text-[12px] leading-relaxed text-muted">
                 Akun bawaan dan akun tambahan usaha. Akun tambahan dibuat di bawah kelompok akun yang sesuai agar laporan tetap rapi.
               </p>
             </div>
@@ -1821,24 +1756,24 @@ export default function KeuanganPage() {
                   setAccountError("");
                   setAccountFormOpen((open) => !open);
                 }}
-                className="flex min-h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                className="flex min-h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
               >
                 <Plus size={15} /> Tambah akun
               </button>
             ) : null}
           </div>
 
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-[10.5px] leading-relaxed text-amber-900">
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-[12px] leading-relaxed text-amber-900">
             Akun tambahan disimpan sebagai subakun. Jurnal otomatis dan saldo laporan tetap tercatat pada kelompok akun induknya.
           </div>
 
           {accountFormOpen && isOwner ? (
             <div className="mt-4 rounded-2xl border border-line bg-brand-tint/40 p-4">
               <h3 className="text-[12px] font-bold text-ink">Tambah akun baru</h3>
-              <p className="mt-1 text-[10.5px] text-muted">Pilih kelompok yang paling sesuai; kode akun dibuat otomatis.</p>
+              <p className="mt-1 text-[12px] text-muted">Pilih kelompok yang paling sesuai; kode akun dibuat otomatis.</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <label>
-                  <span className="text-[10.5px] font-semibold text-[#6b5a50]">Nama akun</span>
+                  <span className="text-[12px] font-semibold text-[#6b5a50]">Nama akun</span>
                   <input
                     value={accountName}
                     maxLength={60}
@@ -1847,15 +1782,15 @@ export default function KeuanganPage() {
                       setAccountError("");
                     }}
                     placeholder="Contoh: Promosi media sosial"
-                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[11.5px] outline-none focus:border-brand"
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[12px] outline-none focus:border-brand"
                   />
                 </label>
                 <label>
-                  <span className="text-[10.5px] font-semibold text-[#6b5a50]">Kelompok akun</span>
+                  <span className="text-[12px] font-semibold text-[#6b5a50]">Kelompok akun</span>
                   <select
                     value={accountParentCode}
                     onChange={(event) => setAccountParentCode(event.target.value as AccountCode)}
-                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[11.5px] outline-none focus:border-brand"
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-[12px] outline-none focus:border-brand"
                   >
                     {ACCOUNT_PARENT_OPTIONS.map((option) => (
                       <option key={option.code} value={option.code}>{option.label}</option>
@@ -1865,19 +1800,19 @@ export default function KeuanganPage() {
                 <button
                   type="button"
                   onClick={saveAccount}
-                  className="min-h-11 rounded-full bg-brand-deep px-5 text-[11px] font-bold text-white"
+                  className="min-h-11 rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white"
                 >
                   Simpan akun
                 </button>
               </div>
-              {accountError ? <p role="alert" className="mt-2 text-[10.5px] font-semibold text-rose-700">{accountError}</p> : null}
+              {accountError ? <p role="alert" className="mt-2 text-[12px] font-semibold text-rose-700">{accountError}</p> : null}
             </div>
           ) : null}
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line px-2 py-2">Kode</th>
                   <th className="border-b border-line px-2 py-2">Nama akun</th>
                   <th className="border-b border-line px-2 py-2">Kelompok</th>
@@ -1887,13 +1822,13 @@ export default function KeuanganPage() {
               <tbody>
                 {accountRows.map((account) => (
                   <tr key={account.code}>
-                    <td className="tabular border-b border-line/80 px-2 py-3 text-[11px] font-semibold text-muted">{account.code}</td>
-                    <td className="border-b border-line/80 px-2 py-3 text-[11.5px] font-semibold text-ink">
+                    <td className="tabular border-b border-line/80 px-2 py-3 text-[12px] font-semibold text-muted">{account.code}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[12px] font-semibold text-ink">
                       {account.name}
-                      {account.kind === "Tambahan" ? <span className="mt-0.5 block text-[10px] font-normal text-muted">Induk: {account.parent}</span> : null}
+                      {account.kind === "Tambahan" ? <span className="mt-0.5 block text-[12px] font-normal text-muted">Induk: {account.parent}</span> : null}
                     </td>
-                    <td className="border-b border-line/80 px-2 py-3 text-[11px] text-[#5c4a40]">{account.group}</td>
-                    <td className="border-b border-line/80 px-2 py-3 text-[10.5px] text-muted">{account.kind}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[12px] text-[#5c4a40]">{account.group}</td>
+                    <td className="border-b border-line/80 px-2 py-3 text-[12px] text-muted">{account.kind}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1911,32 +1846,22 @@ export default function KeuanganPage() {
                 <h2 className="text-[16px] font-bold text-ink">
                   Prediksi Arus Kas {horizon} Hari ke Depan
                 </h2>
-                <p className="mt-0.5 text-[10.5px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   Menggabungkan pola omzet harian, estimasi restock mendekati
                   belanja stok, biaya rutin, dan tagihan jatuh tempo.
                 </p>
               </div>
-              <div className="flex gap-1.5 rounded-full border border-line bg-brand-tint/40 p-1">
-                {([7, 14, 30] as const).map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => setHorizon(h)}
-                    className={cn(
-                      "h-11 rounded-full px-3.5 text-[11px] font-bold transition",
-                      horizon === h
-                        ? "bg-brand-deep text-white"
-                        : "text-[#6b5a50] hover:bg-white",
-                    )}
-                  >
-                    {h} Hari
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Rentang prediksi kas"
+                value={horizon}
+                onChange={setHorizon}
+                tinted
+                options={[[7, "7 Hari"], [14, "14 Hari"], [30, "30 Hari"]]}
+              />
             </div>
 
             {forecast.usedExpenseFallback ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[10.5px] text-[#9a3412]">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12px] text-[#9a3412]">
                 <span>
                   Jadwal Biaya Rutin belum diisi — prediksi memakai rata-rata
                   biaya operasional historis.
@@ -1945,7 +1870,7 @@ export default function KeuanganPage() {
                   <button
                     type="button"
                     onClick={() => setModal("recurring")}
-                    className="min-h-[44px] rounded-full bg-white px-4 text-[10.5px] font-bold text-brand-deep shadow-xs"
+                    className="min-h-[44px] rounded-full bg-white px-4 text-[12px] font-bold text-brand-deep shadow-xs"
                   >
                     Atur Biaya Rutin
                   </button>
@@ -1956,7 +1881,7 @@ export default function KeuanganPage() {
             {forecast.cashCrunchWarning.hasRisk ? (
               <div
                 className={cn(
-                  "mt-3 flex items-start gap-2.5 rounded-2xl border p-3.5 text-[11px]",
+                  "mt-3 flex items-start gap-2.5 rounded-2xl border p-3.5 text-[12px]",
                   forecast.cashCrunchWarning.isCritical
                     ? "border-rose-300 bg-rose-50 text-rose-900"
                     : "border-amber-300 bg-amber-50 text-amber-900",
@@ -1978,8 +1903,8 @@ export default function KeuanganPage() {
                     <b>
                       {forecast.cashCrunchWarning.firstCrunchDate
                         ? jakartaDateLabel(
-                            forecast.cashCrunchWarning.firstCrunchDate,
-                          )
+                          forecast.cashCrunchWarning.firstCrunchDate,
+                        )
                         : "periode ini"}
                     </b>{" "}
                     dengan selisih{" "}
@@ -1992,8 +1917,9 @@ export default function KeuanganPage() {
               </div>
             ) : null}
 
-            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {[
+            <KpiGrid
+              compact
+              items={[
                 {
                   label: "Saldo Kas Awal",
                   value: rupiah(forecast.startingCash),
@@ -2014,21 +1940,8 @@ export default function KeuanganPage() {
                   value: rupiah(forecast.safePriveLimit),
                   note: "Maksimal tarik prive yang aman",
                 },
-              ].map((card) => (
-                <div
-                  key={card.label}
-                  className="rounded-2xl border border-line bg-brand-tint/40 p-3.5"
-                >
-                  <p className="text-[10px] font-semibold text-muted">
-                    {card.label}
-                  </p>
-                  <p className="tabular mt-1 text-[14.5px] font-extrabold text-ink">
-                    {card.value}
-                  </p>
-                  <p className="mt-0.5 text-[9.5px] text-muted">{card.note}</p>
-                </div>
-              ))}
-            </div>
+              ]}
+            />
 
             <div className="mt-5 h-[260px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -2046,13 +1959,13 @@ export default function KeuanganPage() {
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`}
-                    tick={{ fill: "#6b5a50", fontSize: 9.5 }}
+                    tick={{ fill: "#6b5a50", fontSize: 12 }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
                     width={52}
-                    tick={{ fill: "#6b5a50", fontSize: 9.5 }}
+                    tick={{ fill: "#6b5a50", fontSize: 12 }}
                     tickFormatter={(v: number) =>
                       v === 0 ? "0" : compactRupiah(v).replace("Rp ", "")
                     }
@@ -2064,7 +1977,7 @@ export default function KeuanganPage() {
                     label={{
                       value: "Buffer 3 Hari",
                       fill: "#b45309",
-                      fontSize: 9.5,
+                      fontSize: 12,
                       position: "insideTopRight",
                     }}
                   />
@@ -2100,7 +2013,7 @@ export default function KeuanganPage() {
             <h3 className="text-[15px] font-bold text-ink">
               Opsi Konsultan &amp; Simulasi Trade-off
             </h3>
-            <p className="mt-0.5 text-[10.5px] text-muted">
+            <p className="mt-0.5 text-[12px] text-muted">
               Pilih skenario yang paling sesuai dengan kondisi kas dan target
               penjualan toko Anda.
             </p>
@@ -2114,10 +2027,10 @@ export default function KeuanganPage() {
                     <p className="text-[12px] font-extrabold text-ink">
                       {opt.title}
                     </p>
-                    <p className="tabular mt-1.5 text-[11px] font-bold text-brand">
+                    <p className="tabular mt-1.5 text-[12px] font-bold text-brand">
                       Estimasi dampak kas: {rupiah(opt.impactRp)}
                     </p>
-                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
                       Trade-off: {opt.tradeoff}
                     </p>
                   </div>
@@ -2125,14 +2038,14 @@ export default function KeuanganPage() {
                     {opt.id === "opt-menu-margin" ? (
                       <Link
                         href="/pricing"
-                        className="inline-flex h-11 w-full items-center justify-center rounded-full border border-line bg-white px-3 text-[10.5px] font-bold text-brand-deep transition hover:bg-brand-tint"
+                        className="inline-flex h-11 w-full items-center justify-center rounded-full border border-line bg-white px-3 text-[12px] font-bold text-brand-deep transition hover:bg-brand-tint"
                       >
                         {opt.actionLabel}
                       </Link>
                     ) : opt.id === "opt-stagger-restock" ? (
                       <Link
                         href="/stok"
-                        className="inline-flex h-11 w-full items-center justify-center rounded-full border border-line bg-white px-3 text-[10.5px] font-bold text-brand-deep transition hover:bg-brand-tint"
+                        className="inline-flex h-11 w-full items-center justify-center rounded-full border border-line bg-white px-3 text-[12px] font-bold text-brand-deep transition hover:bg-brand-tint"
                       >
                         {opt.actionLabel}
                       </Link>
@@ -2140,7 +2053,7 @@ export default function KeuanganPage() {
                       <button
                         type="button"
                         onClick={() => setModal("owner_tx")}
-                        className="h-11 w-full rounded-full border border-line bg-white px-3 text-[10.5px] font-bold text-brand-deep transition hover:bg-brand-tint"
+                        className="h-11 w-full rounded-full border border-line bg-white px-3 text-[12px] font-bold text-brand-deep transition hover:bg-brand-tint"
                       >
                         {opt.actionLabel}
                       </button>
@@ -2157,9 +2070,9 @@ export default function KeuanganPage() {
               Rincian Proyeksi Harian
             </h3>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left text-[11px]">
+              <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left text-[12px]">
                 <thead>
-                  <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                     <th className="border-b border-line pb-2">Tanggal</th>
                     <th className="border-b border-line pb-2 text-right">
                       Kas Masuk
@@ -2215,7 +2128,7 @@ export default function KeuanganPage() {
                       >
                         {rupiah(day.endingCash)}
                       </td>
-                      <td className="border-b border-line/70 py-2.5 pl-4 text-[10px] text-muted">
+                      <td className="border-b border-line/70 py-2.5 pl-4 text-[12px] text-muted">
                         {day.events.length > 0 ? day.events.join(", ") : "—"}
                       </td>
                     </tr>
@@ -2235,51 +2148,21 @@ export default function KeuanganPage() {
               <h2 className="text-[16px] font-bold text-ink">
                 Lihat Catatan Transaksi &amp; Stok
               </h2>
-              <p className="mt-0.5 text-[10.5px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Catatan transaksi, perubahan stok, dan aktivitas pengguna.
               </p>
             </div>
-            <div className="flex gap-1.5 rounded-full border border-line bg-brand-tint/40 p-1">
-              <button
-                type="button"
-                onClick={() => setAuditSubTab("jurnal")}
-                className={cn(
-                  "flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold transition",
-                  auditSubTab === "jurnal"
-                    ? "bg-brand-deep text-white"
-                    : "text-[#6b5a50]",
-                )}
-              >
-                <BookOpen size={13} />
-                Jurnal ({journals.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuditSubTab("kartu_stok")}
-                className={cn(
-                  "flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold transition",
-                  auditSubTab === "kartu_stok"
-                    ? "bg-brand-deep text-white"
-                    : "text-[#6b5a50]",
-                )}
-              >
-                <Receipt size={13} />
-                Kartu Stok ({stockMovements.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuditSubTab("aktivitas")}
-                className={cn(
-                  "flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-bold transition",
-                  auditSubTab === "aktivitas"
-                    ? "bg-brand-deep text-white"
-                    : "text-[#6b5a50]",
-                )}
-              >
-                <ShieldAlert size={13} />
-                Aktivitas ({snapshot.activityLog?.length ?? 0})
-              </button>
-            </div>
+            <SegmentedControl
+              label="Jurnal dan aktivitas"
+              value={auditSubTab}
+              onChange={setAuditSubTab}
+              tinted
+              options={[
+                ["jurnal", <><BookOpen size={13} className="hidden sm:block" /> Jurnal ({journals.length})</>],
+                ["kartu_stok", <><Receipt size={13} className="hidden sm:block" /> Kartu Stok ({stockMovements.length})</>],
+                ["aktivitas", <><ShieldAlert size={13} className="hidden sm:block" /> Aktivitas ({snapshot.activityLog?.length ?? 0})</>],
+              ]}
+            />
           </div>
 
           {auditSubTab === "jurnal" ? (
@@ -2294,14 +2177,14 @@ export default function KeuanganPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[9.5px] font-bold uppercase text-brand">
+                        <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[12px] font-bold uppercase text-brand">
                           {JOURNAL_SOURCE_LABELS[entry.sourceType]}
                         </span>
-                        <span className="ml-2 text-[11.5px] font-bold text-ink">
+                        <span className="ml-2 text-[12px] font-bold text-ink">
                           {entry.summary}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] text-muted">
+                      <div className="flex items-center gap-2 text-[12px] text-muted">
                         <span>
                           {jakartaDateLabel(entry.occurredAt)}{" "}
                           {jakartaTimeLabel(entry.occurredAt)}
@@ -2319,9 +2202,9 @@ export default function KeuanganPage() {
                       </div>
                     </div>
                     <div className="mt-2 overflow-x-auto">
-                      <table className="w-full min-w-[420px] text-[10.5px]">
+                      <table className="w-full min-w-[420px] text-[12px]">
                         <thead>
-                          <tr className="border-b border-line text-[9px] uppercase text-[#6b5a50]">
+                          <tr className="border-b border-line text-[12px] uppercase text-[#6b5a50]">
                             <th className="pb-1 text-left">Akun</th>
                             <th className="pb-1 text-right">Debit</th>
                             <th className="pb-1 text-right">Kredit</th>
@@ -2331,7 +2214,7 @@ export default function KeuanganPage() {
                           {entry.lines.map((line, i) => (
                             <tr key={`${entry.id}-${i}`}>
                               <td className="py-1 text-[#5c4a40]">
-                                <span className="font-mono text-[10px] font-bold text-ink">
+                                <span className="font-mono text-[12px] font-bold text-ink">
                                   {line.accountCode}
                                 </span>{" "}
                                 {line.accountName}
@@ -2351,16 +2234,16 @@ export default function KeuanganPage() {
                 );
               })}
               {journals.length > 40 ? (
-                <p className="text-center text-[10.5px] text-muted">
+                <p className="text-center text-[12px] text-muted">
                   Menampilkan 40 jurnal terbaru dari {journals.length} entri.
                 </p>
               ) : null}
             </div>
           ) : auditSubTab === "kartu_stok" ? (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-[11px]">
+              <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-[12px]">
                 <thead>
-                  <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                     <th className="border-b border-line pb-2">Waktu</th>
                     <th className="border-b border-line pb-2">Bahan</th>
                     <th className="border-b border-line pb-2">Tipe</th>
@@ -2392,7 +2275,7 @@ export default function KeuanganPage() {
                         <td className="border-b border-line/70 py-2 font-semibold text-ink">
                           {ing?.name ?? mov.ingredientId}
                         </td>
-                        <td className="border-b border-line/70 py-2 uppercase text-[9.5px] font-bold text-brand">
+                        <td className="border-b border-line/70 py-2 uppercase text-[12px] font-bold text-brand">
                           {mov.type}
                         </td>
                         <td
@@ -2427,13 +2310,13 @@ export default function KeuanganPage() {
           ) : (
             <div className="mt-4 overflow-x-auto">
               {(snapshot.activityLog ?? []).length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[11px] text-muted">
+                <p className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[12px] text-muted">
                   Aktivitas per akun akan tercatat mulai dari transaksi berikutnya.
                 </p>
               ) : (
-                <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-[11px]">
+                <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-[12px]">
                   <thead>
-                    <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                    <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                       <th className="border-b border-line pb-2">Waktu</th>
                       <th className="border-b border-line pb-2">Akun</th>
                       <th className="border-b border-line pb-2">Aktivitas</th>
@@ -2468,7 +2351,7 @@ export default function KeuanganPage() {
                           <td className="border-b border-line/70 py-2.5 text-[#6b5a50]">
                             {entry.description}
                           </td>
-                          <td className="border-b border-line/70 py-2.5 font-mono text-[9.5px] text-muted">
+                          <td className="border-b border-line/70 py-2.5 font-mono text-[12px] text-muted">
                             {entry.entityId}
                           </td>
                         </tr>
@@ -2478,7 +2361,7 @@ export default function KeuanganPage() {
                 </table>
               )}
               {(snapshot.activityLog?.length ?? 0) > 500 ? (
-                <p className="mt-3 text-center text-[10.5px] text-muted">
+                <p className="mt-3 text-center text-[12px] text-muted">
                   Menampilkan 500 aktivitas terbaru.
                 </p>
               ) : null}
