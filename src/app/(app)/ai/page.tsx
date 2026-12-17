@@ -280,7 +280,7 @@ export default function AiPage() {
             <h1 className="truncate text-[15px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[17px]">
               Konsultan Bisnis
             </h1>
-            <p className="truncate text-[11px] font-medium text-muted">
+            <p className="truncate text-[12px] font-medium text-muted">
               {settings.name}
             </p>
           </div>
@@ -288,7 +288,7 @@ export default function AiPage() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!online ? (
-            <span className="inline-flex h-9 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[10.5px] font-semibold text-amber-800">
+            <span className="inline-flex h-9 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[12px] font-semibold text-amber-800">
               <WifiOff size={13} />
               <span className="hidden sm:inline">Offline</span>
             </span>
@@ -299,7 +299,7 @@ export default function AiPage() {
             onClick={() => setContextOpen((v) => !v)}
             aria-expanded={contextOpen}
             className={cn(
-              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition sm:px-3.5",
+              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition sm:px-3.5",
               contextOpen
                 ? "border-brand bg-brand-tint text-brand-deep"
                 : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint hover:text-ink",
@@ -315,7 +315,7 @@ export default function AiPage() {
               type="button"
               onClick={() => setChatMessages([])}
               aria-label="Mulai percakapan baru"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[11px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink sm:px-3.5"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[12px] font-semibold text-[#6b5a50] transition hover:bg-brand-tint hover:text-ink sm:px-3.5"
             >
               <RotateCcw size={13} />
               <span className="hidden sm:inline">Baru</span>
@@ -343,39 +343,39 @@ export default function AiPage() {
           <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {(isOwner
               ? [
-                  ["Menu aktif", `${activeMenuCount} menu`],
-                  ["Bahan baku", `${ingredients.length} SKU`],
-                  ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
-                  ["Omzet bersih (30h)", rupiah(statements.incomeStatement.revenueNet)],
-                  [
-                    "Kas & Bank",
-                    rupiah(
-                      statements.balanceSheet.assets.cash +
-                        statements.balanceSheet.assets.bank,
-                    ),
-                  ],
-                  ["Verifikasi stok", `${openVerifCount} item`],
-                ]
+                ["Menu aktif", `${activeMenuCount} menu`],
+                ["Bahan baku", `${ingredients.length} SKU`],
+                ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
+                ["Omzet bersih (30h)", rupiah(statements.incomeStatement.revenueNet)],
+                [
+                  "Kas & Bank",
+                  rupiah(
+                    statements.balanceSheet.assets.cash +
+                    statements.balanceSheet.assets.bank,
+                  ),
+                ],
+                ["Verifikasi stok", `${openVerifCount} item`],
+              ]
               : [
-                  ["Menu aktif", `${activeMenuCount} menu`],
-                  ["Bahan baku", `${ingredients.length} SKU`],
-                  ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
-                  ["Verifikasi stok", `${openVerifCount} item`],
-                  ["Cakupan", "Stok & Jam Ramai"],
-                ]
+                ["Menu aktif", `${activeMenuCount} menu`],
+                ["Bahan baku", `${ingredients.length} SKU`],
+                ["Transaksi", activeSalesCount.toLocaleString("id-ID")],
+                ["Verifikasi stok", `${openVerifCount} item`],
+                ["Cakupan", "Stok & Jam Ramai"],
+              ]
             ).map(([label, value]) => (
               <div
                 key={label}
                 className="rounded-xl border border-line/70 bg-[#fdfaf8] px-3 py-2"
               >
-                <p className="text-[10px] font-medium text-muted">{label}</p>
+                <p className="text-[12px] font-medium text-muted">{label}</p>
                 <p className="tabular mt-0.5 text-[12px] font-bold text-ink">
                   {value}
                 </p>
               </div>
             ))}
           </div>
-          <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
+          <p className="mt-3 text-[12px] leading-relaxed text-muted">
             Semua angka internal diambil dari kalkulasi Moving Average, buku besar
             SAK EMKM, dan prediktor kas. Referensi harga pasar eksternal selalu
             ditandai terpisah.
@@ -391,7 +391,7 @@ export default function AiPage() {
               <div className="mx-auto grid h-10 w-10 place-items-center rounded-2xl bg-brand-tint sm:h-12 sm:w-12">
                 <RacikLogo tone="brand" size={22} />
               </div>
-              <h2 className="mt-3 text-[19px] font-extrabold leading-snug tracking-[-0.03em] text-ink sm:mt-4 sm:text-[25px]">
+              <h2 className="mt-3 text-[19px] font-extrabold leading-snug tracking-[-0.03em] text-ink sm:mt-4 sm:text-[26px]">
                 Mau bahas apa untuk {settings.name}?
               </h2>
               <p className="mx-auto mt-1.5 max-w-[420px] text-[12px] leading-relaxed text-muted sm:text-[12.5px]">
@@ -402,7 +402,7 @@ export default function AiPage() {
             </div>
 
             {activeSalesCount === 0 ? (
-              <p className="mx-auto mt-3 max-w-[500px] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-medium text-amber-900 sm:mt-4">
+              <p className="mx-auto mt-3 max-w-[500px] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[12px] font-medium text-amber-900 sm:mt-4">
                 Belum ada transaksi kasir. Konsultan tetap bisa bantu cek stok
                 atau panduan awal.
               </p>
@@ -426,7 +426,7 @@ export default function AiPage() {
                       <span className="block text-[12px] font-bold text-ink">
                         {item.title}
                       </span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                      <span className="mt-0.5 block text-[12px] leading-snug text-muted">
                         {item.question}
                       </span>
                     </span>
@@ -456,7 +456,7 @@ export default function AiPage() {
                     <div className="whitespace-pre-line">{message.content}</div>
 
                     {message.externalReferencesUsed ? (
-                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] leading-snug text-[#9a3412]">
+                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] leading-snug text-[#9a3412]">
                         <Globe2 size={14} className="mt-0.5 shrink-0" />
                         <span>
                           <strong>Referensi Eksternal Pasar:</strong> Harga
@@ -467,7 +467,7 @@ export default function AiPage() {
                     ) : null}
 
                     {message.mode === "gemini" ? (
-                      <p className="mt-2.5 text-[10px] font-medium text-muted">
+                      <p className="mt-2.5 text-[12px] font-medium text-muted">
                         Dijawab dengan Gemini AI
                       </p>
                     ) : null}
@@ -524,7 +524,7 @@ export default function AiPage() {
             <ArrowUp size={17} />
           </button>
         </form>
-        <p className="mt-1.5 text-center text-[10px] text-muted sm:text-[10.5px]">
+        <p className="mt-1.5 text-center text-[12px] text-muted">
           Berdasarkan catatan toko Anda. Keputusan akhir tetap di tangan Anda.
         </p>
       </div>
