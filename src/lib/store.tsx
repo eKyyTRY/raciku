@@ -1,5 +1,7 @@
 "use client";
 
+import { assignGroups, groupsFor, quote, sameModifiers, validGroup, type Assignments, type ModifierGroup, type SoldModifier } from "@/lib/modifiers";
+
 import {
   createContext,
   useCallback,
@@ -87,7 +89,7 @@ type UserIdentity = {
 };
 
 export type SaleInput = {
-  items: Array<{ menuId: string; qty: number; note?: string }>;
+  items: Array<{ menuId: string; qty: number; note?: string; modifiers?: SoldModifier[]; expectedPrice?: number }>;
   channel: string;
   paymentMethod?: PaymentMethod;
   mdrPct?: number;
@@ -415,9 +417,10 @@ export type DataContextValue = {
   ) => void;
   deleteRecurringExpense: (id: string) => void;
 
-  addMenu: (menu: MenuItem, recipe?: Recipe) => void;
+  saveModifierGroup: (group: ModifierGroup) => void;
+  addMenu: (menu: MenuItem, recipe?: Recipe, changes?: Assignments) => void;
   addCustomAccount: (input: AddCustomAccountInput) => ActionResult<CustomAccount>;
-  updateMenu: (id: string, patch: Partial<MenuItem>) => void;
+  updateMenu: (id: string, patch: Partial<MenuItem>, changes?: Assignments) => void;
   toggleMenuStatus: (id: string) => void;
   deleteMenu: (id: string) => void;
   duplicateMenu: (id: string) => void;
@@ -587,7 +590,21 @@ export function DataProvider({
       let deduction;
       try {
         deduction = deductStockForSale({
-          items: cart,
+          items: cart.map(item => {
+            const menu = current.menus.find(m => m.id === item.menuId);
+            if (!menu) throw new Error("Menu tidak tersedia. Periksa keranjang.");
+            const groups = groupsFor(current.modifierGroups ?? [], menu);
+            const result = quote(menu, groups, item.modifiers ?? []);
+            if (result.error) throw new Error(menu.name + ": " + result.error);
+            if ((item.expectedPrice !== undefined && item.expectedPrice !== result.unitPrice) ||
+              !sameModifiers(result.modifiers, item.modifiers ?? [])) {
+              throw new Error("Harga atau pilihan " + menu.name + " berubah. Periksa kembali keranjang.");
+            }
+            if (result.modifiers.some(m => m.ingredientId && !current.ingredients.some(i => i.id === m.ingredientId))) {
+              throw new Error("Bahan tambahan tidak tersedia. Periksa pilihan " + menu.name + ".");
+            }
+            return { menuId: menu.id, qty: item.qty, note: item.note, unitPrice: result.unitPrice, modifiers: result.modifiers };
+          }),
           menus: current.menus,
           recipes: current.recipes,
           ingredients: current.ingredients,
@@ -1281,8 +1298,17 @@ export function DataProvider({
     [sessionRole],
   );
 
+  const saveModifierGroup = useCallback((group: ModifierGroup) => {
+    if (sessionRole !== "owner" || !validGroup(group)) return;
+    dispatch({ type: "updateSnapshot", updater: prev => {
+      const groups = prev.modifierGroups ?? [];
+      return { ...prev, modifierGroups: groups.some(g => g.id === group.id)
+        ? groups.map(g => g.id === group.id ? group : g) : [...groups, group] };
+    }});
+  }, [sessionRole]);
+
   const addMenu = useCallback(
-    (menu: MenuItem, recipe?: Recipe) => {
+    (menu: MenuItem, recipe?: Recipe, changes: Assignments = {}) => {
       if (sessionRole !== "owner") return;
       dispatch({
         type: "updateSnapshot",
@@ -1305,6 +1331,7 @@ export function DataProvider({
           return {
             ...prev,
             menus: [nextMenu, ...prev.menus],
+            modifierGroups: assignGroups(prev.modifierGroups ?? [], menu.id, changes),
             recipes: syncedRecipe
               ? { ...prev.recipes, [nextMenu.id]: syncedRecipe }
               : prev.recipes,
@@ -1363,13 +1390,14 @@ export function DataProvider({
   );
 
   const updateMenu = useCallback(
-    (id: string, patch: Partial<MenuItem>) => {
+    (id: string, patch: Partial<MenuItem>, changes: Assignments = {}) => {
       if (sessionRole !== "owner") return;
       const safePatch = sanitizeMenuPatch(patch);
     dispatch({
       type: "updateSnapshot",
       updater: (prev) => ({
         ...prev,
+        modifierGroups: assignGroups(prev.modifierGroups ?? [], id, changes),
         menus: prev.menus.map((menu) => {
           if (menu.id !== id) return menu;
           const merged = { ...menu, ...safePatch };
@@ -1755,6 +1783,7 @@ export function DataProvider({
       addOwnerTransaction,
       upsertRecurringExpense,
       deleteRecurringExpense,
+      saveModifierGroup,
       addMenu,
       addCustomAccount,
       updateMenu,
@@ -1790,6 +1819,7 @@ export function DataProvider({
       addOwnerTransaction,
       upsertRecurringExpense,
       deleteRecurringExpense,
+      saveModifierGroup,
       addMenu,
       addCustomAccount,
       updateMenu,
