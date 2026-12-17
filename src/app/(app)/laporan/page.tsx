@@ -1,5 +1,6 @@
 "use client";
 
+import { SegmentedControl, periodOptions } from "@/components/segmented-control";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -22,6 +23,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { resolveSnapshotAnchorDate } from "@/lib/ai/tools";
+import { KpiGrid } from "@/components/kpi-card";
 import { MenuImage } from "@/components/menu-image";
 import {
   historicalMenuEconomics,
@@ -353,45 +355,28 @@ export default function LaporanPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {periodLabel} · {settings.name}
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Laporan Penjualan
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Tren aktual, profitabilitas channel setelah MDR, jam ramai, dan
             matriks menu dari transaksi non-void.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-line bg-white/80 p-1">
-          {(
-            [
-              ["7d", "7 Hari"],
-              ["30d", "30 Hari"],
-              ["all", "Semua"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setRange(id)}
-              className={cn(
-                "h-11 rounded-full px-3.5 text-[11px] font-bold transition",
-                range === id
-                  ? "bg-brand-deep text-white"
-                  : "text-[#6b5a50] hover:bg-brand-tint",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Periode laporan"
+          value={range}
+          onChange={setRange}
+          options={[...periodOptions, ["all", "Semua"]]}
+        />
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
+      <KpiGrid
+        items={[
           {
             label: "Omzet Bersih",
             value: compactRupiah(kpis.netRevenue),
@@ -399,7 +384,6 @@ export default function LaporanPage() {
               ? `Kas masuk ${compactRupiah(kpis.netCashIn)} (stlh MDR)`
               : "Belum ada transaksi",
             icon: Wallet,
-            tint: "bg-brand-tint text-brand",
           },
           {
             label: "Transaksi",
@@ -409,7 +393,6 @@ export default function LaporanPage() {
                 ? `Rata-rata ${rupiah(Math.round(kpis.avgTicket))}`
                 : "Belum ada transaksi",
             icon: ReceiptText,
-            tint: "bg-sky-50 text-sky-600",
           },
           {
             label: "Porsi Terjual",
@@ -419,7 +402,6 @@ export default function LaporanPage() {
                 ? `Rata-rata ${(kpis.totalUnits / Math.max(1, periodDays)).toFixed(1).replace(".", ",")}/hari`
                 : "Belum ada penjualan",
             icon: TrendingUp,
-            tint: "bg-emerald-50 text-emerald-600",
           },
           {
             label: "Food Cost Aktual",
@@ -431,30 +413,9 @@ export default function LaporanPage() {
                   ? "Di atas target 30–40%"
                   : "Dalam target 30–40%",
             icon: ArrowUpRight,
-            tint: "bg-amber-50 text-amber-600",
           },
-        ].map((item) => (
-          <div key={item.label} className="card p-4">
-            <div
-              className={cn(
-                "grid h-9 w-9 place-items-center rounded-xl",
-                item.tint,
-              )}
-            >
-              <item.icon size={16} />
-            </div>
-            <p className="mt-3 text-[10px] font-semibold text-muted">
-              {item.label}
-            </p>
-            <p className="tabular mt-1 text-[15px] font-extrabold text-ink">
-              {item.value}
-            </p>
-            <p className="mt-1 text-[9.5px] font-medium text-brand">
-              {item.note}
-            </p>
-          </div>
-        ))}
-      </div>
+        ]}
+      />
 
       {!hasSales ? (
         <section className="card mt-4 flex flex-col items-center px-6 py-12 text-center">
@@ -464,13 +425,13 @@ export default function LaporanPage() {
           <h2 className="mt-3 text-[15px] font-bold text-ink">
             Belum ada penjualan tercatat pada periode ini
           </h2>
-          <p className="mt-1.5 max-w-[380px] text-[11px] leading-relaxed text-muted">
+          <p className="mt-1.5 max-w-[380px] text-[12px] leading-relaxed text-muted">
             Semua grafik tren, channel, jam ramai, keranjang belanja, dan
             profitabilitas dihitung murni dari transaksi Kasir yang aktif.
           </p>
           <Link
             href="/kasir"
-            className="mt-4 inline-flex h-11 items-center rounded-full bg-brand-deep px-5 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+            className="mt-4 inline-flex h-11 items-center rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
           >
             Buka Kasir
           </Link>
@@ -483,7 +444,7 @@ export default function LaporanPage() {
                 <h2 className="text-[15px] font-bold text-ink">
                   Tren Penjualan Harian
                 </h2>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold text-muted">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted">
                   <Clock3 size={12} className="text-brand" />
                   {dailySeries.length} hari · Zona Asia/Jakarta
                 </span>
@@ -504,13 +465,13 @@ export default function LaporanPage() {
                       axisLine={false}
                       tickLine={false}
                       dy={6}
-                      tick={{ fill: "#6b5a50", fontSize: 9.5 }}
+                      tick={{ fill: "#6b5a50", fontSize: 12 }}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
                       width={46}
-                      tick={{ fill: "#6b5a50", fontSize: 9.5 }}
+                      tick={{ fill: "#6b5a50", fontSize: 12 }}
                       tickFormatter={(value: number) =>
                         value === 0 ? "0" : compactRupiah(value).replace("Rp ", "")
                       }
@@ -541,7 +502,7 @@ export default function LaporanPage() {
               <h2 className="text-[15px] font-bold text-ink">
                 Profitabilitas Channel
               </h2>
-              <p className="mt-0.5 text-[10px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Memisahkan Gross, Diskon, komisi MDR, dan Kas Bersih Masuk.
               </p>
               <div className="mt-1 h-[160px]">
@@ -567,9 +528,9 @@ export default function LaporanPage() {
                 </ResponsiveContainer>
               </div>
               <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[300px] text-left text-[10px]">
+                <table className="w-full min-w-[300px] text-left text-[12px]">
                   <thead>
-                    <tr className="border-b border-line text-[9px] font-bold uppercase text-[#6b5a50]">
+                    <tr className="border-b border-line text-[12px] font-bold uppercase text-[#6b5a50]">
                       <th className="pb-1.5">Channel</th>
                       <th className="pb-1.5 text-right">Gross</th>
                       <th className="pb-1.5 text-right">Diskon</th>
@@ -588,7 +549,7 @@ export default function LaporanPage() {
                             />
                             {ch.name}
                           </span>
-                          <span className="block text-[9px] font-normal text-muted">
+                          <span className="block text-[12px] font-normal text-muted">
                             {ch.txCount} tx ({ch.sharePct}%)
                           </span>
                         </td>
@@ -618,17 +579,17 @@ export default function LaporanPage() {
                 <h2 className="text-[15px] font-bold text-ink">
                   Heatmap Jam Ramai (7×14)
                 </h2>
-                <span className="text-[10px] font-semibold text-brand">
+                <span className="text-[12px] font-semibold text-brand">
                   {peakHourText}
                 </span>
               </div>
               <div className="mt-3 overflow-x-auto">
-                <div className="min-w-[700px]">
-                  <div className="flex items-center gap-1 pl-10">
+                <div className="min-w-[760px]">
+                  <div className="flex items-center gap-1 pl-11">
                     {heatmap[0].cells.map((hour) => (
                       <span
                         key={hour.hour}
-                        className="w-[42px] text-center text-[8.5px] font-bold text-[#6b5a50]"
+                        className="w-[46px] text-center text-[12px] font-bold text-[#6b5a50]"
                       >
                         {hour.hour}
                       </span>
@@ -636,7 +597,7 @@ export default function LaporanPage() {
                   </div>
                   {heatmap.map((row) => (
                     <div key={row.day} className="mt-1 flex items-center gap-1">
-                      <span className="w-9 text-[9.5px] font-bold text-[#6b5a50]">
+                      <span className="w-10 text-[12px] font-bold text-[#6b5a50]">
                         {row.day}
                       </span>
                       {row.cells.map((cell) => {
@@ -646,7 +607,7 @@ export default function LaporanPage() {
                           <div
                             key={`${row.day}-${cell.hour}`}
                             title={`${row.day} ${cell.hour}.00 · ${cell.value} porsi`}
-                            className="tabular grid h-7 w-[42px] place-items-center rounded-md text-[8.5px] font-bold"
+                            className="tabular grid h-7 w-[46px] place-items-center rounded-md text-[12px] font-bold"
                             style={{
                               backgroundColor: `rgba(234, 88, 12, ${alpha})`,
                               color: intensity > 0.55 ? "#ffffff" : "#9a3412",
@@ -660,7 +621,7 @@ export default function LaporanPage() {
                   ))}
                 </div>
               </div>
-              <div className="mt-3 flex items-center gap-2 text-[9px] text-muted">
+              <div className="mt-3 flex items-center gap-2 text-[12px] text-muted">
                 <span>Sepi</span>
                 <span className="h-2 w-24 rounded-full bg-[linear-gradient(90deg,#fff3ea,#ea580c)]" />
                 <span>Ramai</span>
@@ -675,7 +636,7 @@ export default function LaporanPage() {
                 <h2 className="text-[15px] font-bold text-ink">
                   Menu Terlaris
                 </h2>
-                <span className="text-[10px] font-semibold text-muted">
+                <span className="text-[12px] font-semibold text-muted">
                   Dari sale_items periode ini
                 </span>
               </div>
@@ -685,25 +646,25 @@ export default function LaporanPage() {
                     key={row.menu.id}
                     className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-brand-tint/70"
                   >
-                    <span className="w-4 text-[10px] font-bold text-[#6b5a50]">
+                    <span className="w-4 text-[12px] font-bold text-[#6b5a50]">
                       {index + 1}
                     </span>
                     <MenuImage
                       imageData={row.menu.imageData}
                       emoji={row.menu.emoji}
-                      tint={row.menu.tint}
+                      tint="var(--color-bestseller)"
                       className="h-8 w-8 rounded-lg text-[14px]"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11px] font-bold text-ink">
+                      <p className="truncate text-[12px] font-bold text-ink">
                         {row.menu.name}
                       </p>
-                      <p className="text-[9.5px] text-muted">
+                      <p className="text-[12px] text-muted">
                         {row.unitsSold.toLocaleString("id-ID")} porsi terjual ·
                         margin {row.margin.toFixed(1).replace(".", ",")}%
                       </p>
                     </div>
-                    <p className="tabular text-[11px] font-extrabold text-ink">
+                    <p className="tabular text-[12px] font-extrabold text-ink">
                       {compactRupiah(row.netRevenue)}
                     </p>
                   </div>
@@ -716,12 +677,12 @@ export default function LaporanPage() {
                 <h2 className="text-[15px] font-bold text-ink">
                   Analisis Keranjang
                 </h2>
-                <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[9px] font-bold text-brand">
+                <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-bold text-brand">
                   Sering dibeli bersama
                 </span>
               </div>
               {basketPairs.length === 0 ? (
-                <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[10.5px] text-muted">
+                <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[12px] text-muted">
                   Belum ada transaksi dengan kombinasi 2+ menu berbeda pada
                   periode ini.
                 </p>
@@ -732,17 +693,17 @@ export default function LaporanPage() {
                       key={entry.pair}
                       className="flex items-center gap-2 rounded-xl bg-brand-tint/50 px-3 py-2.5"
                     >
-                      <span className="min-w-0 flex-1 text-[10.5px] font-semibold text-[#5c4a40]">
+                      <span className="min-w-0 flex-1 text-[12px] font-semibold text-[#5c4a40]">
                         {entry.pair}
                       </span>
-                      <span className="tabular rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-brand">
+                      <span className="tabular rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-brand">
                         {entry.count}×
                       </span>
                     </div>
                   ))}
                 </div>
               )}
-              <p className="mt-3 text-[9.5px] leading-relaxed text-muted">
+              <p className="mt-3 text-[12px] leading-relaxed text-muted">
                 Rekomendasi bundling: pasangkan menu terlaris dengan menu
                 bermargin tinggi atau snack pendamping.
               </p>
@@ -757,7 +718,7 @@ export default function LaporanPage() {
             <h2 className="text-[15px] font-bold text-ink">
               Matriks Profitabilitas &amp; Menu Engineering
             </h2>
-            <p className="mt-0.5 text-[10px] text-muted">
+            <p className="mt-0.5 text-[12px] text-muted">
               Dihitung dari harga jual &amp; HPP Average yang terkunci pada tiap
               baris sale_items (ambang margin {settings.minMargin}%).
             </p>
@@ -766,7 +727,7 @@ export default function LaporanPage() {
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[880px] border-separate border-spacing-0 text-left">
             <thead>
-              <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+              <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                 <th className="border-b border-line pb-2.5">Menu</th>
                 <th className="border-b border-line pb-2.5 text-right">
                   HPP Avg
@@ -799,7 +760,7 @@ export default function LaporanPage() {
                   settings.minMargin,
                 );
                 return (
-                  <tr key={entry.menu.id} className="text-[11px]">
+                  <tr key={entry.menu.id} className="text-[12px]">
                     <td className="border-b border-line/80 py-2.5">
                       <div className="flex items-center gap-2">
                         <MenuImage
@@ -837,7 +798,7 @@ export default function LaporanPage() {
                         <span className="tabular font-semibold text-ink">
                           {compactRupiah(entry.totalProfit)}
                         </span>
-                        <span className="text-[9.5px] text-muted">
+                        <span className="text-[12px] text-muted">
                           {entry.contributionPct.toFixed(0)}%
                         </span>
                       </div>
@@ -848,7 +809,7 @@ export default function LaporanPage() {
                     <td className="border-b border-line/80 py-2.5 pl-4">
                       <span
                         className={cn(
-                          "inline-block rounded-full px-2.5 py-0.5 text-[9px] font-bold",
+                          "inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold",
                           badge.tone,
                         )}
                       >
@@ -862,7 +823,7 @@ export default function LaporanPage() {
                 <tr>
                   <td
                     colSpan={8}
-                    className="py-8 text-center text-[11px] text-muted"
+                    className="py-8 text-center text-[12px] text-muted"
                   >
                     Belum ada menu terdaftar.
                   </td>
