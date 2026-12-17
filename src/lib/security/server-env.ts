@@ -107,11 +107,11 @@ export function getSmtpConfig(): SmtpConfig | null {
   };
 }
 
-export function isTurnstileConfigured(): boolean {
+export function isCaptchaConfigured(): boolean {
   assertServerContext();
   return Boolean(
-    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() &&
-      process.env.TURNSTILE_SECRET_KEY?.trim(),
+    process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY?.trim() &&
+      process.env.HCAPTCHA_SECRET_KEY?.trim(),
   );
 }
 
@@ -174,7 +174,7 @@ export interface ProductionReadinessStatus {
   sessionSecretConfigured: boolean;
   supabaseConfigured: boolean;
   smtpConfigured: boolean;
-  turnstileConfigured: boolean;
+  captchaConfigured: boolean;
   redisConfigured: boolean;
   geminiConfigured: boolean;
   publicSecretWarnings: string[];
@@ -194,7 +194,7 @@ export function getProductionReadinessStatus(): ProductionReadinessStatus {
     MIN_PROD_SESSION_SECRET_LEN;
   const supabaseConfigured = getSupabaseConfig() !== null;
   const smtpConfigured = getSmtpConfig() !== null;
-  const turnstileConfigured = isTurnstileConfigured();
+  const captchaConfigured = isCaptchaConfigured();
   const redisConfigured = getUpstashRedisConfig() !== null;
   const geminiConfigured = getGeminiApiKey() !== undefined;
   const publicSecretWarnings = assertNoPublicSecrets();
@@ -205,7 +205,7 @@ export function getProductionReadinessStatus(): ProductionReadinessStatus {
       (sessionSecretConfigured &&
         supabaseConfigured &&
         smtpConfigured &&
-        turnstileConfigured &&
+        captchaConfigured &&
         redisConfigured));
 
   return {
@@ -214,7 +214,7 @@ export function getProductionReadinessStatus(): ProductionReadinessStatus {
     sessionSecretConfigured,
     supabaseConfigured,
     smtpConfigured,
-    turnstileConfigured,
+    captchaConfigured,
     redisConfigured,
     geminiConfigured,
     publicSecretWarnings,

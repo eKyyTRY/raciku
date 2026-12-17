@@ -7,7 +7,7 @@ import {
   resetPasswordAction,
 } from "@/app/actions/auth";
 import { PasswordRequirements } from "@/components/password-requirements";
-import { TurnstileWidget } from "@/components/turnstile-widget";
+import { CaptchaWidget } from "@/components/captcha-widget";
 import { useLocationHash } from "@/hooks/use-location-hash";
 
 export function RequestPasswordResetForm() {
@@ -27,7 +27,7 @@ export function RequestPasswordResetForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const captchaToken = String(formData.get("turnstileToken") ?? "");
+    const captchaToken = String(formData.get("captchaToken") ?? "");
     setMessage("");
     setError("");
     setPending(true);
@@ -67,7 +67,7 @@ export function RequestPasswordResetForm() {
           className="field mt-1.5 normal-case tracking-normal"
         />
       </label>
-      <TurnstileWidget key={widgetVersion} />
+      <CaptchaWidget key={widgetVersion} />
       {error ? (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">
           {error}
@@ -110,7 +110,7 @@ export function ResetPasswordForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const captchaToken = String(formData.get("turnstileToken") ?? "");
+    const captchaToken = String(formData.get("captchaToken") ?? "");
     setMessage("");
     setError("");
     setPending(true);
@@ -170,7 +170,7 @@ export function ResetPasswordForm() {
         />
       </label>
       <PasswordRequirements password={newPassword} compact />
-      <TurnstileWidget key={widgetVersion} />
+      <CaptchaWidget key={widgetVersion} />
       <label
         htmlFor="reset-confirm-password"
         className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"

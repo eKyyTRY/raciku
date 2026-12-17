@@ -28,9 +28,9 @@ import {
 import { cleanSingleLineText } from "@/lib/security/sanitize";
 import { getSmtpConfig, getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
 import {
-  turnstileErrorMessage,
-  verifyTurnstileToken,
-} from "@/lib/security/turnstile";
+  captchaErrorMessage,
+  verifyCaptchaToken,
+} from "@/lib/security/captcha";
 import {
   SESSION_COOKIE,
   encodeSession,
@@ -127,8 +127,8 @@ export async function loginAction(
     };
   }
 
-  const captcha = await verifyTurnstileToken(formData.get("turnstileToken"));
-  if (!captcha.ok) return { error: turnstileErrorMessage(captcha.reason) };
+  const captcha = await verifyCaptchaToken(formData.get("captchaToken"));
+  if (!captcha.ok) return { error: captchaErrorMessage(captcha.reason) };
 
   await syncAccountStoreWithSupabase();
   const result = authenticateAccount(email, password);
@@ -170,8 +170,8 @@ export async function registerAction(
     };
   }
 
-  const captcha = await verifyTurnstileToken(formData.get("turnstileToken"));
-  if (!captcha.ok) return { error: turnstileErrorMessage(captcha.reason) };
+  const captcha = await verifyCaptchaToken(formData.get("captchaToken"));
+  if (!captcha.ok) return { error: captchaErrorMessage(captcha.reason) };
 
   if (password !== confirm) {
     return { error: "Konfirmasi kata sandi belum sama." };
@@ -244,8 +244,8 @@ export async function resendEmailVerificationAction(emailInput: string, captchaT
   const email = cleanSingleLineText(emailInput, 120).toLowerCase();
   const ip = await resolveClientIp();
   const hashed = emailRateKey(email || "anon");
-  const captcha = await verifyTurnstileToken(captchaToken);
-  if (!captcha.ok) return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+  const captcha = await verifyCaptchaToken(captchaToken);
+  if (!captcha.ok) return { ok: false, message: captchaErrorMessage(captcha.reason) };
   const cooldown = await claimAuthCooldownDistributed(`verify:${hashed}`, 60_000);
   const daily = await checkAuthRateLimitDistributed(`verify:day:${hashed}`, 5, 86_400_000);
   const ipLimit = await checkAuthRateLimitDistributed(`verify:ip:${ip}`, 10, 3_600_000);
@@ -277,8 +277,8 @@ export async function verifyEmailAction(emailInput: string, codeInput: string, c
   const code = String(codeInput).replace(/\D/g, "").slice(0, 6);
   const ip = await resolveClientIp();
   const hashed = emailRateKey(email || "anon");
-  const captcha = await verifyTurnstileToken(captchaToken);
-  if (!captcha.ok) return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+  const captcha = await verifyCaptchaToken(captchaToken);
+  if (!captcha.ok) return { ok: false, message: captchaErrorMessage(captcha.reason) };
   const emailLimit = await checkAuthRateLimitDistributed(`verify-attempt:email:${hashed}`, 5, 10 * 60_000);
   const ipLimit = await checkAuthRateLimitDistributed(`verify-attempt:ip:${ip}`, 20, 10 * 60_000);
   if (!emailLimit.allowed || !ipLimit.allowed) return { ok: false, message: "Terlalu banyak percobaan. Coba lagi beberapa menit." };
@@ -361,9 +361,9 @@ export async function requestPasswordResetAction(
     };
   }
 
-  const captcha = await verifyTurnstileToken(rawCaptchaToken);
+  const captcha = await verifyCaptchaToken(rawCaptchaToken);
   if (!captcha.ok) {
-    return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+    return { ok: false, message: captchaErrorMessage(captcha.reason) };
   }
 
   const cooldown = await claimAuthCooldownDistributed(`password-reset:${hashedEmail}`, 60_000);
@@ -462,9 +462,9 @@ export async function resetPasswordAction(input: {
       message: "Terlalu banyak percobaan. Coba lagi sekitar 1 menit.",
     };
   }
-  const captcha = await verifyTurnstileToken(input.captchaToken);
+  const captcha = await verifyCaptchaToken(input.captchaToken);
   if (!captcha.ok) {
-    return { ok: false, message: turnstileErrorMessage(captcha.reason) };
+    return { ok: false, message: captchaErrorMessage(captcha.reason) };
   }
   if (input.newPassword !== input.confirmPassword) {
     return { ok: false, message: "Konfirmasi kata sandi belum sama." };

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { loginAction, type AuthState } from "@/app/actions/auth";
 import { AuthFoldShell } from "@/components/auth-fold-shell";
-import { TurnstileWidget } from "@/components/turnstile-widget";
+import { CaptchaWidget } from "@/components/captcha-widget";
 
 const initialState: AuthState = {};
 
@@ -93,7 +93,7 @@ export default function LoginPage() {
           Kata sandi membedakan huruf besar dan kecil.
         </p>
 
-        <TurnstileWidget key={pending ? "pending" : "ready"} />
+        <CaptchaWidget key={pending ? "pending" : "ready"} />
 
         {state.error ? (
           <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">

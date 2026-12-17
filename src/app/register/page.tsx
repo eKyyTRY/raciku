@@ -15,7 +15,7 @@ import {
 import { registerAction, type AuthState } from "@/app/actions/auth";
 import { AuthFoldShell } from "@/components/auth-fold-shell";
 import { PasswordRequirements } from "@/components/password-requirements";
-import { TurnstileWidget } from "@/components/turnstile-widget";
+import { CaptchaWidget } from "@/components/captcha-widget";
 import { evaluatePassword } from "@/lib/security/password-policy";
 
 const initialState: AuthState = {};
@@ -239,7 +239,7 @@ export default function RegisterPage() {
           </span>
         </label>
 
-        <TurnstileWidget key={pending ? "pending" : "ready"} />
+        <CaptchaWidget key={pending ? "pending" : "ready"} />
 
         {state.error ? (
           <p

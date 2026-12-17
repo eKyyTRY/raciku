@@ -2,48 +2,49 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type TurnstileOptions = {
+type HCaptchaOptions = {
   sitekey: string;
+  hl?: string;
   callback: (token: string) => void;
   "expired-callback": () => void;
   "error-callback": () => void;
 };
 
-type TurnstileApi = {
-  render: (container: HTMLElement, options: TurnstileOptions) => string;
-  remove: (widgetId: string) => void;
+type HCaptchaApi = {
+  render: (container: HTMLElement, options: HCaptchaOptions) => string;
 };
 
 declare global {
   interface Window {
-    turnstile?: TurnstileApi;
+    hcaptcha?: HCaptchaApi;
+    racikHCaptchaReady?: () => void;
   }
 }
 
-export function TurnstileWidget({
-  name = "turnstileToken",
-}: {
-  name?: string;
-}) {
+const READY_EVENT = "racik-hcaptcha-ready";
+
+export function CaptchaWidget({ name = "captchaToken" }: { name?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [token, setToken] = useState("");
   const [loadError, setLoadError] = useState(false);
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
+  const siteKey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY?.trim() ?? "";
 
   useEffect(() => {
-    if (!siteKey || !containerRef.current) return;
+    const container = containerRef.current;
+    if (!siteKey || !container) return;
     let widgetId: string | undefined;
     let disposed = false;
     let script = document.querySelector<HTMLScriptElement>(
-      "script[data-racik-turnstile]",
+      "script[data-racik-hcaptcha]",
     );
 
     const renderWidget = () => {
-      if (disposed || !window.turnstile || !containerRef.current || widgetId) {
+      if (disposed || !window.hcaptcha || widgetId) {
         return;
       }
-      widgetId = window.turnstile.render(containerRef.current, {
+      widgetId = window.hcaptcha.render(container, {
         sitekey: siteKey,
+        hl: "id",
         callback: setToken,
         "expired-callback": () => setToken(""),
         "error-callback": () => {
@@ -54,25 +55,28 @@ export function TurnstileWidget({
       setLoadError(false);
     };
 
+    const onReady = () => renderWidget();
+    window.addEventListener(READY_EVENT, onReady);
+
     if (!script) {
+      window.racikHCaptchaReady = () =>
+        window.dispatchEvent(new Event(READY_EVENT));
       script = document.createElement("script");
       script.src =
-        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        "https://js.hcaptcha.com/1/api.js?onload=racikHCaptchaReady&render=explicit&recaptchacompat=off";
       script.async = true;
       script.defer = true;
-      script.dataset.racikTurnstile = "true";
-      script.addEventListener("load", renderWidget);
+      script.dataset.racikHcaptcha = "true";
       script.addEventListener("error", () => setLoadError(true), { once: true });
       document.head.appendChild(script);
-    } else {
-      script.addEventListener("load", renderWidget);
+    } else if (window.hcaptcha) {
       renderWidget();
     }
 
     return () => {
       disposed = true;
-      script?.removeEventListener("load", renderWidget);
-      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
+      window.removeEventListener(READY_EVENT, onReady);
+      container.replaceChildren();
     };
   }, [siteKey]);
 
@@ -84,7 +88,7 @@ export function TurnstileWidget({
       <input type="hidden" name={name} value={token} />
       {loadError ? (
         <p role="alert" className="text-[12px] font-semibold text-rose-700">
-          Verifikasi tidak dapat dimuat. Muat ulang halaman lalu coba lagi.
+          Verifikasi tidak dapat dimuat. Periksa koneksi lalu coba lagi.
         </p>
       ) : null}
     </div>

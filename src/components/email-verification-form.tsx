@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { resendEmailVerificationAction, verifyEmailAction } from "@/app/actions/auth";
-import { TurnstileWidget } from "@/components/turnstile-widget";
+import { CaptchaWidget } from "@/components/captcha-widget";
 import { useLocationHash } from "@/hooks/use-location-hash";
 
 export function EmailVerificationForm() {
@@ -29,7 +29,7 @@ export function EmailVerificationForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const captchaToken = String(new FormData(event.currentTarget).get("turnstileToken") ?? "");
+    const captchaToken = String(new FormData(event.currentTarget).get("captchaToken") ?? "");
     setPending(true); setError(""); setMessage("");
     try {
       const result = await verifyEmailAction(activeEmail, activeCode, captchaToken);
@@ -41,7 +41,7 @@ export function EmailVerificationForm() {
 
   async function resend() {
     const form = document.querySelector<HTMLFormElement>("#email-verification-form");
-    const captchaToken = String(new FormData(form ?? undefined).get("turnstileToken") ?? "");
+    const captchaToken = String(new FormData(form ?? undefined).get("captchaToken") ?? "");
     setPending(true); setError(""); setMessage("");
     try {
       const result = await resendEmailVerificationAction(activeEmail, captchaToken);
@@ -59,7 +59,7 @@ export function EmailVerificationForm() {
     <label htmlFor="verify-code" className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">Kode verifikasi
       <input id="verify-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={activeCode} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" className="field mt-1.5 text-center font-mono text-xl tracking-[0.45em]" />
     </label>
-    <TurnstileWidget key={widgetVersion} />
+    <CaptchaWidget key={widgetVersion} />
     {error ? <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">{error}</p> : null}
     {message ? <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">{message}</p> : null}
     <button type="submit" disabled={pending || activeCode.length !== 6} className="min-h-11 w-full rounded-lg bg-brand px-4 text-[12px] font-bold text-white disabled:opacity-60">{pending ? "Memeriksa…" : "Verifikasi email"}</button>
