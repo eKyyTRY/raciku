@@ -42,7 +42,7 @@ import {
   migrateToStoreSnapshot,
   supabaseSyncAdapter,
 } from "@/lib/repository";
-import { normalizePermissions } from "@/lib/security/rbac";
+import { normalizePermissions, saleVoidError } from "@/lib/security/rbac";
 import {
   sanitizeCustomAccountRecord,
   sanitizeMenuPatch,
@@ -711,34 +711,15 @@ export function DataProvider({
 
   const voidSale = useCallback(
     (id: string): SaleResult => {
-      if (sessionRole !== "owner" && !permissions.posVoidRecent) {
-        return {
-          ok: false,
-          error: "Akun Kasir ini tidak diizinkan melakukan void transaksi.",
-        };
-      }
       const current = snapshotRef.current;
       const sale = current.sales.find((entry) => entry.id === id);
-      if (!sale) {
-        return { ok: false, error: "Transaksi tidak ditemukan." };
-      }
-      if (sale.status === "voided" || sale.voidedAt) {
-        return { ok: false, error: "Transaksi sudah dibatalkan." };
-      }
+      if (!sale) return { ok: false, error: "Transaksi tidak ditemukan." };
 
-      if (sessionRole === "cashier") {
-        const ageMinutes =
-          (Date.now() - new Date(sale.occurredAt).getTime()) / 60_000;
-        if (ageMinutes > 5) {
-          return {
-            ok: false,
-            error:
-              "Kasir hanya bisa void dalam 5 menit. Minta Admin/Pemilik untuk membatalkan transaksi lama.",
-          };
-        }
-      }
+      const now = Date.now();
+      const error = saleVoidError(sale, sessionRole, permissions.posVoidRecent, now);
+      if (error) return { ok: false, error };
 
-      const occurredAt = new Date().toISOString();
+      const occurredAt = new Date(now).toISOString();
       const restored = restoreStockForVoid({
         sale,
         movements: current.movements,

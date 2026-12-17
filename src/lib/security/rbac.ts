@@ -1,4 +1,20 @@
-import type { StaffPermissions, UserRole } from "@/types/racik";
+import type { SaleRecord, StaffPermissions, UserRole } from "@/types/racik";
+
+export const CASHIER_VOID_WINDOW_MS = 5 * 60_000;
+
+export function saleVoidError(
+  sale: Pick<SaleRecord, "status" | "voidedAt" | "occurredAt">,
+  role: UserRole,
+  canVoidRecent: boolean,
+  now: number,
+): string | null {
+  if (sale.status === "voided" || sale.voidedAt) return "Transaksi sudah dibatalkan.";
+  if (role === "owner") return null;
+  if (!canVoidRecent) return "Akun ini tidak diizinkan melakukan void.";
+  const age = now - Date.parse(sale.occurredAt);
+  if (!Number.isFinite(age) || age < 0) return "Waktu transaksi tidak valid.";
+  return age > CASHIER_VOID_WINDOW_MS ? "Setelah 5 menit, hanya Admin yang bisa membatalkan transaksi." : null;
+}
 
 export const OWNER_PERMISSIONS: StaffPermissions = {
   posCheckout: true,
