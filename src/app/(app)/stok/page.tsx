@@ -1,5 +1,12 @@
 "use client";
 
+import { FormDialog } from "@/components/modal-dialog";
+import { useDraftGuard } from "@/components/use-draft-guard";
+
+import { useSettlePayable } from "@/components/use-confirmed-actions";
+
+import { useConfirm } from "@/components/confirmation-modal";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -33,6 +40,7 @@ import {
   defaultUsageUnitForPurchase,
   inferUnitConversion,
 } from "@/lib/units";
+import { KpiGrid } from "@/components/kpi-card";
 import { useData } from "@/lib/store";
 import {
   cn,
@@ -45,7 +53,7 @@ import type { Ingredient, StockMovement } from "@/types/racik";
 
 type ModalState =
   | { mode: "purchase"; item: Ingredient; reconcileHint?: number }
-  | { mode: "opname"; item: Ingredient }
+  | { mode: "opname"; ingredientId?: string }
   | { mode: "waste"; item: Ingredient }
   | { mode: "price"; item: Ingredient }
   | { mode: "add" }
@@ -80,7 +88,7 @@ function StatusPill({
     <div className="flex flex-wrap items-center gap-1">
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold",
+          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold",
           status === "Aman" && "bg-[#fff2e6] text-[#ea580c]",
           status === "Menipis" && "bg-[#fff4e5] text-[#b45309]",
           status === "Kritis" && "bg-rose-50 text-rose-600",
@@ -99,7 +107,7 @@ function StatusPill({
         {status}
       </span>
       {needsVerification ? (
-        <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+        <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[12px] font-bold text-rose-700">
           Verifikasi
         </span>
       ) : null}
@@ -142,7 +150,7 @@ function StockCardDrawer({
       <div className="flex h-full w-full max-w-[720px] flex-col bg-white shadow-[-20px_0_60px_-20px_rgba(28,20,16,0.35)]">
         <div className="flex items-start justify-between gap-4 border-b border-line p-5">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Riwayat perubahan stok
             </p>
             <h2
@@ -152,7 +160,7 @@ function StockCardDrawer({
               <span>{ingredient.emoji}</span>
               <span>{ingredient.name}</span>
             </h2>
-            <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+            <div className="mt-2 flex flex-wrap gap-2 text-[12px]">
               <span className="rounded-full bg-brand-tint px-3 py-1 font-semibold text-ink">
                 Stok:{" "}
                 <b className="tabular">
@@ -184,14 +192,14 @@ function StockCardDrawer({
 
         <div className="flex-1 overflow-y-auto p-5">
           {rows.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line px-4 py-12 text-center text-[11px] text-muted">
+            <div className="rounded-2xl border border-dashed border-line px-4 py-12 text-center text-[12px] text-muted">
               Belum ada mutasi tercatat untuk bahan ini.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                  <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                     <th className="border-b border-line pb-2.5">Tanggal</th>
                     <th className="border-b border-line pb-2.5">Tipe</th>
                     <th className="border-b border-line pb-2.5 text-right">
@@ -215,31 +223,31 @@ function StockCardDrawer({
                   {rows.map((mov) => (
                     <tr
                       key={mov.id}
-                      className="text-[11px] hover:bg-brand-tint/40"
+                      className="text-[12px] hover:bg-brand-tint/40"
                     >
                       <td className="border-b border-line/70 py-2.5 align-top">
                         <p className="font-semibold text-ink">
                           {jakartaDateLabel(mov.occurredAt)}
                         </p>
-                        <p className="text-[9.5px] text-muted">
+                        <p className="text-[12px] text-muted">
                           {jakartaTimeLabel(mov.occurredAt)}
                         </p>
                       </td>
                       <td className="border-b border-line/70 py-2.5 align-top">
                         <span
                           className={cn(
-                            "inline-block rounded-full px-2 py-0.5 text-[9.5px] font-bold",
+                            "inline-block rounded-full px-2 py-0.5 text-[12px] font-bold",
                             MOVEMENT_TONE[mov.type],
                           )}
                         >
                           {MOVEMENT_LABEL[mov.type]}
                         </span>
-                        <p className="mt-1 max-w-[180px] text-[10px] leading-snug text-muted">
+                        <p className="mt-1 max-w-[180px] text-[12px] leading-snug text-muted">
                           {mov.note}
                         </p>
                         {mov.priceVariance !== undefined &&
                         mov.priceVariance !== 0 ? (
-                          <p className="mt-0.5 text-[9.5px] font-bold text-brand-deep">
+                          <p className="mt-0.5 text-[12px] font-bold text-brand-deep">
                             Penyesuaian biaya bahan:{" "}
                             {mov.priceVariance > 0 ? "+" : ""}
                             {rupiah(mov.priceVariance)}
@@ -411,20 +419,14 @@ function PurchaseModal({
     onClose();
   }
 
+  const { dismiss } = useDraftGuard(onClose, qtyStr, totalCostStr, paymentType, supplierName, dueDate, note);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="purchase-modal-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="purchase-modal-title" onDismiss={dismiss}>
       <div className="max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               {item.name}
             </p>
             <h2
@@ -433,7 +435,7 @@ function PurchaseModal({
             >
               Belanja Stok{item.currentStock < 0 ? " & Rekonsiliasi" : ""}
             </h2>
-            <p className="mt-1 text-[10.5px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               Stok sekarang:{" "}
               <b className="tabular text-ink">
                 {item.currentStock.toLocaleString("id-ID")} {item.usageUnit}
@@ -443,7 +445,7 @@ function PurchaseModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
           >
@@ -454,7 +456,7 @@ function PurchaseModal({
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Jumlah ({item.purchaseUnit})
               </span>
               <input
@@ -465,7 +467,7 @@ function PurchaseModal({
               />
             </label>
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Total Nota (Rp)
               </span>
               <input
@@ -481,7 +483,7 @@ function PurchaseModal({
           </div>
 
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Cara Pembayaran
             </span>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
@@ -489,7 +491,7 @@ function PurchaseModal({
                 type="button"
                 onClick={() => setPaymentType("tunai")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "tunai"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -501,7 +503,7 @@ function PurchaseModal({
                 type="button"
                 onClick={() => setPaymentType("bank")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "bank"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -513,7 +515,7 @@ function PurchaseModal({
                 type="button"
                 onClick={() => setPaymentType("tempo")}
                 className={cn(
-                  "h-11 rounded-xl border text-[11px] font-bold transition",
+                  "h-11 rounded-xl border text-[12px] font-bold transition",
                   paymentType === "tempo"
                     ? "border-brand bg-brand-deep text-white"
                     : "border-line bg-white text-[#6b5a50] hover:bg-brand-tint",
@@ -527,7 +529,7 @@ function PurchaseModal({
           {paymentType === "tempo" ? (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                   Nama Supplier
                 </span>
                 <input
@@ -541,7 +543,7 @@ function PurchaseModal({
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                   Jatuh Tempo
                 </span>
                 <input
@@ -557,7 +559,7 @@ function PurchaseModal({
             </div>
           ) : (
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Supplier (opsional)
               </span>
               <input
@@ -570,7 +572,7 @@ function PurchaseModal({
           )}
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Catatan
             </span>
             <input
@@ -584,7 +586,7 @@ function PurchaseModal({
           {preview ? (
             <div
               className={cn(
-                "rounded-2xl border p-3.5 text-[10.5px]",
+                "rounded-2xl border p-3.5 text-[12px]",
                 item.currentStock < 0
                   ? "border-amber-200 bg-amber-50/70 text-[#7c2d12]"
                   : "border-line bg-brand-tint/60 text-ink",
@@ -595,7 +597,7 @@ function PurchaseModal({
                   ? "Simulasi Rekonsiliasi Stok Minus"
                   : "Ringkasan biaya bahan"}
               </p>
-              <div className="mt-1.5 space-y-1 text-[10px]">
+              <div className="mt-1.5 space-y-1 text-[12px]">
                 <div className="flex justify-between">
                   <span>Tambahan stok</span>
                   <span className="tabular font-bold">
@@ -643,7 +645,7 @@ function PurchaseModal({
           ) : null}
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -651,39 +653,110 @@ function PurchaseModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.4] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="h-11 flex-[1.4] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               Simpan Belanja
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
 function OpnameModal({
+  initialId,
+  onClose,
+  onSaved,
+}: {
+  initialId?: string;
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const { ingredients } = useData();
+  const [edited, setEdited] = useState(false);
+  const [selectedId, setSelectedId] = useState(initialId ?? "");
+  const options = useMemo(
+    () => [...ingredients].sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [ingredients],
+  );
+  const item = options.find((ingredient) => ingredient.id === selectedId);
+
+  const { dismiss, discard } = useDraftGuard(onClose, edited);
+
+  return (
+    <FormDialog titleId="opname-modal-title" onDismiss={dismiss}>
+      <div className="max-h-[90dvh] w-full max-w-[430px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="opname-modal-title" className="text-[19px] font-extrabold tracking-[-0.03em] text-ink">
+            Opname Fisik Stok
+          </h2>
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="Tutup"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <label className="mt-3 block">
+          <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-muted">
+            Bahan
+          </span>
+          <select
+            value={item?.id ?? ""}
+            onChange={async (event) => {
+              const nextId = event.target.value;
+              if (await discard()) {
+                setEdited(false);
+                setSelectedId(nextId);
+              }
+            }}
+            disabled={!options.length}
+            className="mt-1.5 h-11 w-full truncate rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[13px] font-semibold text-ink outline-none focus:border-brand focus:bg-white"
+          >
+            <option value="" disabled>Pilih bahan</option>
+            {options.map((ingredient) => (
+              <option key={ingredient.id} value={ingredient.id}>
+                {ingredient.name} ({ingredient.usageUnit})
+              </option>
+            ))}
+          </select>
+        </label>
+        {!options.length && (
+          <p className="mt-3 text-sm text-muted">Tambahkan bahan terlebih dahulu untuk melakukan opname.</p>
+        )}
+        {item && (
+          <div onChangeCapture={() => setEdited(true)}>
+            <OpnameForm key={item.id} item={item} onClose={onClose} onCancel={dismiss} onSaved={onSaved} />
+          </div>
+        )}
+      </div>
+    </FormDialog>
+  );
+}
+
+function OpnameForm({
   item,
   onClose,
-  onSubmit,
+  onCancel,
+  onSaved,
 }: {
   item: Ingredient;
+  onCancel: () => void;
   onClose: () => void;
-  onSubmit: (
-    ingredientId: string,
-    countedQty: number,
-    actualUnitCost?: number,
-    note?: string,
-  ) => { ok: boolean; error?: string };
+  onSaved: (name: string) => void;
 }) {
+  const { recordOpname } = useData();
   const [countedStr, setCountedStr] = useState(
     String(Math.max(0, item.currentStock)),
   );
@@ -693,9 +766,10 @@ function OpnameModal({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
-  function submit() {
+  const confirm = useConfirm();
+  async function submit() {
     const counted = Number(countedStr);
-    if (!Number.isFinite(counted) || counted < 0) {
+    if (!countedStr.trim() || !Number.isFinite(counted) || counted < 0) {
       setError("Hasil hitung fisik harus 0 atau lebih.");
       return;
     }
@@ -703,125 +777,98 @@ function OpnameModal({
       item.currentStock < 0 && Number(unitCostStr) > 0
         ? Number(unitCostStr)
         : undefined;
-    const res = onSubmit(item.id, counted, costNum, note.trim() || undefined);
+    if (counted !== item.currentStock && !await confirm({
+      title: "Sesuaikan stok fisik?",
+      description: `Stok ${item.name} berubah dari ${item.currentStock} menjadi ${counted} ${item.usageUnit}. Selisih akan dicatat dalam jurnal.`,
+      action: "Simpan opname",
+      tone: "warning",
+    })) return;
+    const res = recordOpname(item.id, counted, costNum, note.trim() || undefined);
     if (!res.ok) {
       setError(res.error ?? "Gagal mencatat opname.");
       return;
     }
+    onSaved(item.name);
     onClose();
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="opname-modal-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
-      <div className="w-full max-w-[430px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
-              {item.name}
-            </p>
-            <h2
-              id="opname-modal-title"
-              className="mt-1 text-[19px] font-extrabold tracking-[-0.03em] text-ink"
-            >
-              Opname Fisik Stok
-            </h2>
-            <p className="mt-1 text-[10.5px] text-muted">
-              Stok sistem saat ini:{" "}
-              <b className="tabular text-ink">
-                {item.currentStock.toLocaleString("id-ID")} {item.usageUnit}
-              </b>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <div className="mt-3 space-y-3">
+      <p className="text-[12px] text-muted">
+        Stok sistem saat ini{" "}
+        <b className="tabular text-ink">
+          {item.currentStock.toLocaleString("id-ID")} {item.usageUnit}
+        </b>
+      </p>
+      <label className="block">
+        <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+          Hasil Hitung Fisik ({item.usageUnit})
+        </span>
+        <input
+          inputMode="decimal"
+          value={countedStr}
+          onChange={(e) => {
+            setCountedStr(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""));
+            setError("");
+          }}
+          className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+        />
+        <span className="mt-1 block text-[12px] text-muted">
+          {item.currentStock < 0
+            ? "Menyesuaikan stok dan biaya bahan setelah pemeriksaan."
+            : "Selisih kurang dicatat sebagai bahan susut; selisih lebih mengurangi biaya bahan."}
+        </span>
+      </label>
 
-        <div className="mt-4 space-y-3">
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
-              Hasil Hitung Fisik ({item.usageUnit})
-            </span>
-            <input
-              inputMode="decimal"
-              value={countedStr}
-              onChange={(e) => {
-                setCountedStr(e.target.value.replace(/[^\d.]/g, ""));
-                setError("");
-              }}
-              className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="mt-1 block text-[10px] text-muted">
-              {item.currentStock < 0
-                ? "Menyesuaikan stok dan biaya bahan setelah pemeriksaan."
-                : "Selisih kurang dicatat sebagai bahan susut; selisih lebih mengurangi biaya bahan."}
-            </span>
-          </label>
+      {item.currentStock < 0 ? (
+        <label className="block">
+          <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            Estimasi Harga Satuan (Rp/{item.usageUnit})
+          </span>
+          <input
+            inputMode="numeric"
+            value={unitCostStr}
+            onChange={(e) =>
+              setUnitCostStr(e.target.value.replace(/[^\d.]/g, ""))
+            }
+            className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+          />
+        </label>
+      ) : null}
 
-          {item.currentStock < 0 ? (
-            <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
-                Estimasi Harga Satuan (Rp/{item.usageUnit})
-              </span>
-              <input
-                inputMode="numeric"
-                value={unitCostStr}
-                onChange={(e) =>
-                  setUnitCostStr(e.target.value.replace(/[^\d.]/g, ""))
-                }
-                className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
-              />
-            </label>
-          ) : null}
+      <label className="block">
+        <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+          Catatan Opname
+        </span>
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Misal: Hitung ulang gudang sore"
+          className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
+        />
+      </label>
 
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
-              Catatan Opname
-            </span>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Misal: Hitung ulang gudang sore"
-              className="mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
-            />
-          </label>
+      {error ? (
+        <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
+          {error}
+        </p>
+      ) : null}
 
-          {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="flex gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
-            >
-              Simpan Opname
-            </button>
-          </div>
-        </div>
+      <div className="flex gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
+        >
+          Simpan Opname
+        </button>
       </div>
     </div>
   );
@@ -850,11 +897,18 @@ function WasteModal({
       ? Math.round(qtyNum * effectiveUnitCost(item))
       : 0;
 
-  function submit() {
+  const confirm = useConfirm();
+  async function submit() {
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
       setError("Jumlah bahan rusak atau susut harus lebih dari 0.");
       return;
     }
+    if (!await confirm({
+      title: "Catat bahan rusak atau susut?",
+      description: `Stok ${item.name} berkurang ${qtyNum} ${item.usageUnit}. Estimasi kerugian ${rupiah(estLoss)}.`,
+      action: "Catat kerugian",
+      tone: "warning",
+    })) return;
     const res = onSubmit(item.id, qtyNum, note.trim() || undefined);
     if (!res.ok) {
       setError(res.error ?? "Gagal mencatat bahan rusak.");
@@ -863,20 +917,14 @@ function WasteModal({
     onClose();
   }
 
+  const { dismiss } = useDraftGuard(onClose, qtyStr, note);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="waste-modal-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="waste-modal-title" onDismiss={dismiss}>
       <div className="w-full max-w-[420px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               {item.name}
             </p>
             <h2
@@ -885,13 +933,13 @@ function WasteModal({
             >
               Catat Waste / Susut
             </h2>
-            <p className="mt-1 text-[10.5px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               Nilai bahan rusak/tumpah dicatat ke Beban Susut &amp; Waste (6500).
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
           >
@@ -901,7 +949,7 @@ function WasteModal({
 
         <div className="mt-4 space-y-3">
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Jumlah Susut ({item.usageUnit})
             </span>
             <input
@@ -917,7 +965,7 @@ function WasteModal({
           </label>
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Alasan / Catatan
             </span>
             <input
@@ -929,14 +977,14 @@ function WasteModal({
           </label>
 
           {estLoss > 0 ? (
-            <div className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[10.5px] font-semibold text-rose-700">
+            <div className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-700">
               Estimasi nilai susut:{" "}
               <span className="tabular font-extrabold">{rupiah(estLoss)}</span>
             </div>
           ) : null}
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -944,22 +992,22 @@ function WasteModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-rose-600 text-[11px] font-bold text-white transition hover:bg-rose-700"
+              className="h-11 flex-[1.3] rounded-full bg-rose-600 text-[12px] font-bold text-white transition hover:bg-rose-700"
             >
               Catat Waste
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -985,20 +1033,14 @@ function PriceRefModal({
     onClose();
   }
 
+  const { dismiss } = useDraftGuard(onClose, priceStr);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="price-modal-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="price-modal-title" onDismiss={dismiss}>
       <div className="w-full max-w-[420px] rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               {item.name}
             </p>
             <h2
@@ -1010,7 +1052,7 @@ function PriceRefModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
           >
@@ -1020,7 +1062,7 @@ function PriceRefModal({
 
         <div className="mt-4 space-y-3">
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Harga Referensi per {item.purchaseUnit} (Rp)
             </span>
             <input
@@ -1032,7 +1074,7 @@ function PriceRefModal({
               }}
               className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3.5 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
             />
-            <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
+            <span className="mt-1.5 block text-[12px] leading-relaxed text-muted">
               Digunakan sebagai estimasi saran belanja berikutnya. Nilai stok
               Biaya rata-rata yang sudah tercatat tetap terjaga hingga pembelian baru
               dicatat.
@@ -1040,7 +1082,7 @@ function PriceRefModal({
           </label>
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -1048,22 +1090,22 @@ function PriceRefModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               Simpan Harga
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -1157,20 +1199,14 @@ function AddIngredientModal({
     onClose();
   }
 
+  const { dismiss } = useDraftGuard(onClose, name, purchaseUnit, usageUnit, customConversionStr, priceStr, stockPurchaseStr, minStr);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-ing-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-brand-deep/35 p-3 backdrop-blur-sm sm:items-center sm:p-5"
-    >
+    <FormDialog titleId="add-ing-title" onDismiss={dismiss}>
       <div className="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-[26px] border border-line bg-white p-5 shadow-[0_30px_80px_-30px_rgba(28,20,16,0.55)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+            <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
               Master Bahan Baku
             </p>
             <h2
@@ -1182,7 +1218,7 @@ function AddIngredientModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             aria-label="Tutup"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[#6b5a50] transition hover:bg-brand-soft"
           >
@@ -1192,7 +1228,7 @@ function AddIngredientModal({
 
         <div className="mt-4 space-y-3.5">
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Nama Bahan
             </span>
             <input
@@ -1208,7 +1244,7 @@ function AddIngredientModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Satuan Beli
               </span>
               <select
@@ -1225,7 +1261,7 @@ function AddIngredientModal({
             </label>
 
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Satuan Pakai di Resep
               </span>
               <select
@@ -1244,12 +1280,12 @@ function AddIngredientModal({
 
           <div className="rounded-2xl border border-line bg-[#fdfaf8] p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] font-bold text-ink">
+              <span className="text-[12px] font-bold text-ink">
                 Konversi Satuan
               </span>
               <span
                 className={cn(
-                  "rounded-full px-2.5 py-0.5 text-[9.5px] font-bold",
+                  "rounded-full px-2.5 py-0.5 text-[12px] font-bold",
                   inferred.auto
                     ? "bg-emerald-50 text-emerald-700"
                     : "bg-amber-50 text-amber-800",
@@ -1259,12 +1295,12 @@ function AddIngredientModal({
               </span>
             </div>
             {inferred.auto ? (
-              <p className="mt-1.5 text-[11.5px] font-semibold text-brand-deep">
+              <p className="mt-1.5 text-[12px] font-semibold text-brand-deep">
                 {inferred.hint}
               </p>
             ) : (
               <div className="mt-2 flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-[#6b5a50]">
+                <span className="text-[12px] font-semibold text-[#6b5a50]">
                   1 {purchaseUnit} =
                 </span>
                 <input
@@ -1279,7 +1315,7 @@ function AddIngredientModal({
                   placeholder="Misal: 500"
                   className="tabular h-10 w-24 rounded-xl border border-line bg-white px-3 text-right text-[12px] font-bold text-ink outline-none focus:border-brand"
                 />
-                <span className="text-[11px] font-semibold text-[#6b5a50]">
+                <span className="text-[12px] font-semibold text-[#6b5a50]">
                   {usageUnit}
                 </span>
               </div>
@@ -1288,7 +1324,7 @@ function AddIngredientModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Harga per {purchaseUnit} (Rp)
               </span>
               <input
@@ -1303,7 +1339,7 @@ function AddIngredientModal({
               />
             </label>
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+              <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
                 Stok Awal ({purchaseUnit})
               </span>
               <input
@@ -1315,7 +1351,7 @@ function AddIngredientModal({
                 placeholder="0"
                 className="tabular mt-1.5 h-11 w-full rounded-xl border border-line bg-brand-tint/40 px-3 text-[12px] font-semibold outline-none focus:border-brand focus:bg-white"
               />
-              <span className="mt-1 block text-[10px] text-muted">
+              <span className="mt-1 block text-[12px] text-muted">
                 Masuk kartu stok:{" "}
                 <b className="tabular text-ink">
                   {convertedStockPreview.toLocaleString("id-ID")} {usageUnit}
@@ -1325,7 +1361,7 @@ function AddIngredientModal({
           </div>
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]">
               Batas Peringatan Stok Menipis ({usageUnit}) — Opsional
             </span>
             <input
@@ -1337,7 +1373,7 @@ function AddIngredientModal({
             />
           </label>
 
-          <div className="rounded-xl border border-line bg-brand-tint/40 px-3 py-2.5 text-[10.5px] leading-relaxed text-[#6b5a50]">
+          <div className="rounded-xl border border-line bg-brand-tint/40 px-3 py-2.5 text-[12px] leading-relaxed text-[#6b5a50]">
             <strong className="font-bold text-ink">
               Pemakaian harian dihitung otomatis:
             </strong>{" "}
@@ -1346,7 +1382,7 @@ function AddIngredientModal({
           </div>
 
           {error ? (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[10.5px] font-semibold text-rose-600">
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
               {error}
             </p>
           ) : null}
@@ -1354,22 +1390,22 @@ function AddIngredientModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
-              className="h-11 flex-1 rounded-full border border-line bg-white text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+              onClick={dismiss}
+              className="h-11 flex-1 rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={submit}
-              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              className="h-11 flex-[1.3] rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               Tambah Bahan
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </FormDialog>
   );
 }
 
@@ -1563,13 +1599,13 @@ export default function StokPage() {
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {ingredients.length} bahan · batas margin {settings.minMargin}%
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Stok &amp; Pembelian
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Pantau biaya bahan, periksa stok, catat pembelian, dan lihat riwayatnya.
           </p>
         </div>
@@ -1579,7 +1615,7 @@ export default function StokPage() {
             <button
               type="button"
               onClick={() => setModal({ mode: "add" })}
-              className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+              className="flex h-11 items-center gap-2 rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
             >
               <Plus size={15} />
               Tambah Bahan
@@ -1588,18 +1624,15 @@ export default function StokPage() {
           {canOpnameOrWaste ? (
             <button
               type="button"
-              onClick={() => {
-                const first = ingredients[0];
-                if (first) setModal({ item: first, mode: "opname" });
-              }}
-              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+              onClick={() => setModal({ mode: "opname" })}
+              className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
             >
               <PackageCheck size={15} />
               Opname Fisik
             </button>
           ) : null}
           {!isOwner && !canPurchase && !canOpnameOrWaste ? (
-            <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50]">
+            <span className="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-[12px] font-bold text-[#6b5a50]">
               Akses Kasir · Baca Saja
             </span>
           ) : null}
@@ -1607,7 +1640,7 @@ export default function StokPage() {
       </div>
 
       {notice ? (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800">
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800">
           {notice}
         </div>
       ) : null}
@@ -1623,7 +1656,7 @@ export default function StokPage() {
                 <h2 className="text-[15px] font-extrabold text-rose-900">
                   Perlu Verifikasi Nota/Opname ({verificationQueue.length} bahan)
                 </h2>
-                <p className="mt-0.5 text-[11px] text-rose-800">
+                <p className="mt-0.5 text-[12px] text-rose-800">
                   Kasir tetap berjalan saat stok sistem minus memakai estimasi{" "}
                   <span className="font-bold">last valid average cost</span>.
                   Rekonsiliasi nota belanja atau opname fisik untuk menutup
@@ -1659,7 +1692,7 @@ export default function StokPage() {
                         <p className="text-[12px] font-bold text-ink">
                           {entry.ingredient.name}
                         </p>
-                        <p className="text-[10px] text-rose-700">
+                        <p className="text-[12px] text-rose-700">
                           Stok sistem:{" "}
                           <b className="tabular">
                             {entry.ingredient.currentStock.toLocaleString(
@@ -1677,7 +1710,7 @@ export default function StokPage() {
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[12px] font-bold text-rose-700">
                       {entry.openItems.length} antrean
                     </span>
                   </div>
@@ -1693,7 +1726,7 @@ export default function StokPage() {
                             reconcileHint: suggestedPacks,
                           })
                         }
-                        className="h-11 flex-1 rounded-full bg-brand-deep px-3.5 text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                        className="h-11 flex-1 rounded-full bg-brand-deep px-3.5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                       >
                         Rekonsiliasi Nota Belanja
                       </button>
@@ -1702,9 +1735,9 @@ export default function StokPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setModal({ mode: "opname", item: entry.ingredient })
+                          setModal({ mode: "opname", ingredientId: entry.ingredient.id })
                         }
-                        className="h-11 rounded-full border border-line bg-white px-3.5 text-[10.5px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
+                        className="h-11 rounded-full border border-line bg-white px-3.5 text-[12px] font-bold text-[#6b5a50] transition hover:bg-brand-tint"
                       >
                         Opname Fisik
                       </button>
@@ -1717,56 +1750,34 @@ export default function StokPage() {
         </section>
       ) : null}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
+      <KpiGrid
+        items={[
           {
             label: "Total bahan",
             value: `${ingredients.length} bahan`,
             note: `${verificationQueue.length} perlu verifikasi`,
             icon: Boxes,
-            tint: "bg-brand-tint text-brand",
           },
           {
             label: "Perlu perhatian",
             value: `${critical.length} bahan`,
             note: "Mendekati batas minimum",
             icon: TriangleExclamationPoint,
-            tint: "bg-amber-50 text-amber-600",
           },
           {
             label: "Valuasi Persediaan",
             value: rupiah(totalValue),
             note: "Dari harga pembelian",
             icon: Wallet,
-            tint: "bg-sky-50 text-sky-600",
           },
           {
             label: "Utang Supplier",
             value: rupiah(totalUnpaidPayables),
             note: `${unpaidPurchases.length} nota belum lunas`,
             icon: ShoppingCart,
-            tint: "bg-emerald-50 text-emerald-600",
           },
-        ].map((card) => (
-          <div key={card.label} className="card p-4">
-            <div
-              className={cn(
-                "grid h-9 w-9 place-items-center rounded-xl",
-                card.tint,
-              )}
-            >
-              <card.icon size={16} />
-            </div>
-            <p className="mt-3 text-[10px] font-semibold text-muted">
-              {card.label}
-            </p>
-            <p className="tabular mt-1 text-[15px] font-extrabold text-ink">
-              {card.value}
-            </p>
-            <p className="mt-0.5 text-[9.5px] text-muted">{card.note}</p>
-          </div>
-        ))}
-      </div>
+        ]}
+      />
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_320px]">
         <section className="card min-w-0 p-5">
@@ -1775,7 +1786,7 @@ export default function StokPage() {
               <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">
                 Daftar Bahan &amp; Nilai Persediaan
               </h2>
-              <p className="mt-0.5 text-[10px] text-muted">
+              <p className="mt-0.5 text-[12px] text-muted">
                 Klik ikon kartu stok pada tiap baris untuk melihat mutasi
                                 sebelumnya.
               </p>
@@ -1789,7 +1800,7 @@ export default function StokPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Cari bahan..."
-                className="h-11 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[11.5px] font-medium text-ink outline-none transition placeholder:text-[#8a7a6e] focus:border-brand focus:bg-white"
+                className="h-11 w-full rounded-full border border-line bg-brand-tint/60 pl-9 pr-3 text-[12px] font-medium text-ink outline-none transition placeholder:text-[#8a7a6e] focus:border-brand focus:bg-white"
               />
             </div>
           </div>
@@ -1797,7 +1808,7 @@ export default function StokPage() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[9.5px] font-bold uppercase tracking-[0.06em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#6b5a50]">
                   <th className="border-b border-line pb-2.5 pr-2">Bahan</th>
                   <th className="border-b border-line px-2 pb-2.5 text-right">
                     Stok
@@ -1834,7 +1845,7 @@ export default function StokPage() {
                   return (
                     <tr
                       key={item.id}
-                      className="text-[11px] transition hover:bg-brand-tint/50"
+                      className="text-[12px] transition hover:bg-brand-tint/50"
                     >
                       <td className="border-b border-line/80 py-3">
                         <div className="flex items-center gap-2.5">
@@ -1845,10 +1856,10 @@ export default function StokPage() {
                             {item.emoji}
                           </span>
                           <div>
-                            <p className="text-[11.5px] font-bold text-ink">
+                            <p className="text-[12px] font-bold text-ink">
                               {item.name}
                             </p>
-                            <p className="mt-0.5 text-[9.5px] text-muted">
+                            <p className="mt-0.5 text-[12px] text-muted">
                               1 {item.purchaseUnit} = {item.conversionFactor}{" "}
                               {item.usageUnit} · Ref {rupiah(item.purchasePrice)} ·{" "}
                               {item.dailyUsage > 0
@@ -1869,7 +1880,7 @@ export default function StokPage() {
                       </td>
                       <td className="tabular border-b border-line/80 py-3 text-right text-[#6b5a50]">
                         <span>{rupiah(Math.round(unitAvg))}</span>
-                        <span className="block text-[9px] text-muted">
+                        <span className="block text-[12px] text-muted">
                           {item.currentStock > 0 ? "Avg" : "Last valid"}
                         </span>
                       </td>
@@ -1888,7 +1899,7 @@ export default function StokPage() {
                           className={cn(
                             "tabular font-bold",
                             days === null
-                              ? "text-[10px] font-medium text-muted"
+                              ? "text-[12px] font-medium text-muted"
                               : days <= 2
                                 ? "text-rose-600"
                                 : "text-[#6b5a50]",
@@ -1899,7 +1910,7 @@ export default function StokPage() {
                       </td>
                       <td className="tabular border-b border-line/80 py-3 text-right text-[#6b5a50]">
                         {item.dailyUsage <= 0 && reorderPoint(item) === 0 ? (
-                          <span className="text-[10px] font-medium text-muted">
+                          <span className="text-[12px] font-medium text-muted">
                             Menunggu data
                           </span>
                         ) : (
@@ -1921,7 +1932,7 @@ export default function StokPage() {
                                 setOpenAction(null);
                                 setModal({ mode: "purchase", item });
                               }}
-                              className="h-8 rounded-full bg-brand-deep px-2.5 text-[10px] font-bold text-white transition hover:bg-[#7c2d12]"
+                              className="h-8 rounded-full bg-brand-deep px-3 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                             >
                               Belanja
                             </button>
@@ -1968,7 +1979,7 @@ export default function StokPage() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="py-10 text-center text-[11px] text-muted"
+                      className="py-10 text-center text-[12px] text-muted"
                     >
                       Belum ada bahan baku. Klik &ldquo;Tambah Bahan&rdquo;
                       untuk mulai mencatat stok.
@@ -1986,7 +1997,7 @@ export default function StokPage() {
               <h2 className="text-[15px] font-bold text-ink">
                 Saran Beli Besok
               </h2>
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[9.5px] font-bold text-amber-700">
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[12px] font-bold text-amber-700">
                 {suggestions.length} bahan
               </span>
             </div>
@@ -1997,7 +2008,7 @@ export default function StokPage() {
                 <p className="mt-2 text-[12px] font-bold text-emerald-800">
                   Pembelian batch dicatat
                 </p>
-                <p className="mt-1 text-[10px] text-emerald-700">
+                <p className="mt-1 text-[12px] text-emerald-700">
                   Biaya bahan, catatan transaksi, dan biaya resep diperbarui.
                 </p>
               </div>
@@ -2013,14 +2024,14 @@ export default function StokPage() {
                         <span className="text-[15px]">
                           {entry.item.emoji}
                         </span>
-                        <p className="flex-1 text-[11px] font-bold text-ink">
+                        <p className="flex-1 text-[12px] font-bold text-ink">
                           {entry.item.name}
                         </p>
-                        <p className="text-[10px] font-bold text-brand">
+                        <p className="text-[12px] font-bold text-brand">
                           {entry.qty} {entry.item.purchaseUnit}
                         </p>
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted">
+                      <div className="mt-1.5 flex items-center justify-between text-[12px] text-muted">
                         <span>Estimasi nota</span>
                         <span className="tabular font-semibold text-ink">
                           {rupiah(entry.cost)}
@@ -2036,7 +2047,7 @@ export default function StokPage() {
                               reconcileHint: entry.qty,
                             })
                           }
-                          className="mt-2 h-11 w-full rounded-full border border-line bg-white text-[10px] font-bold text-[#6b5a50] transition hover:border-brand/40 hover:text-brand"
+                          className="mt-2 h-11 w-full rounded-full border border-line bg-white text-[12px] font-bold text-[#6b5a50] transition hover:border-brand/40 hover:text-brand"
                         >
                           Atur Nota / Belanja Tempo
                         </button>
@@ -2044,13 +2055,13 @@ export default function StokPage() {
                     </div>
                   ))}
                   {suggestions.length === 0 ? (
-                    <p className="rounded-2xl bg-emerald-50 px-3 py-4 text-center text-[10.5px] font-semibold text-emerald-700">
+                    <p className="rounded-2xl bg-emerald-50 px-3 py-4 text-center text-[12px] font-semibold text-emerald-700">
                       Semua bahan masih cukup.
                     </p>
                   ) : null}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px]">
+                <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[12px]">
                   <span className="font-semibold text-muted">
                     Total estimasi
                   </span>
@@ -2064,7 +2075,7 @@ export default function StokPage() {
                     type="button"
                     onClick={recordAllPurchases}
                     disabled={suggestions.length === 0}
-                    className="mt-3 h-11 w-full rounded-full bg-brand-deep text-[11px] font-bold text-white transition hover:bg-[#7c2d12] disabled:opacity-40"
+                    className="mt-3 h-11 w-full rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:opacity-40"
                   >
                     Catat Semua Belanja (Tunai)
                   </button>
@@ -2072,7 +2083,7 @@ export default function StokPage() {
               </>
             )}
 
-            <div className="mt-4 rounded-2xl bg-[#fff7ed] p-3 text-[10px] leading-relaxed text-[#9a3412]">
+            <div className="mt-4 rounded-2xl bg-[#fff7ed] p-3 text-[12px] leading-relaxed text-[#9a3412]">
               Saran belanja memakai pemakaian harian, waktu pengiriman, dan
               stok cadangan. Belanja tempo masuk daftar tagihan.
             </div>
@@ -2083,18 +2094,18 @@ export default function StokPage() {
               <h2 className="text-[15px] font-bold text-ink">
                 Utang Supplier
               </h2>
-              <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[9.5px] font-bold text-brand">
+              <span className="rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-bold text-brand">
                 {unpaidPurchases.length} nota
               </span>
             </div>
 
             {unpaidPurchases.length > 0 ? (
-              <label className="mt-3 flex items-center justify-between gap-3 text-[10px] font-semibold text-[#6b5a50]">
+              <label className="mt-3 flex items-center justify-between gap-3 text-[12px] font-semibold text-[#6b5a50]">
                 Bayar dari
                 <select
                   value={paymentAccount}
                   onChange={(event) => setPaymentAccount(event.target.value as "1100" | "1110")}
-                  className="h-10 rounded-xl border border-line bg-white px-3 text-[11px] text-ink"
+                  className="h-10 rounded-xl border border-line bg-white px-3 text-[12px] text-ink"
                 >
                   <option value="1100">Kas</option>
                   <option value="1110">Bank</option>
@@ -2103,7 +2114,7 @@ export default function StokPage() {
             ) : null}
 
             {unpaidPurchases.length === 0 ? (
-              <p className="mt-3 rounded-2xl border border-dashed border-line px-3 py-6 text-center text-[10.5px] text-muted">
+              <p className="mt-3 rounded-2xl border border-dashed border-line px-3 py-6 text-center text-[12px] text-muted">
                 Tidak ada utang belanja stok yang belum lunas.
               </p>
             ) : (
@@ -2117,17 +2128,17 @@ export default function StokPage() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-[11px] font-bold text-ink">
+                          <p className="text-[12px] font-bold text-ink">
                             {pur.supplierName}
                           </p>
-                          <p className="text-[10px] text-muted">
+                          <p className="text-[12px] text-muted">
                             {pur.ingredientName} ·{" "}
                             {pur.dueDate
                               ? `Jatuh tempo ${jakartaDateLabel(pur.dueDate)}`
                               : "Tanpa jatuh tempo"}
                           </p>
                         </div>
-                        <p className="tabular text-[11.5px] font-extrabold text-rose-600">
+                        <p className="tabular text-[12px] font-extrabold text-rose-600">
                           {rupiah(remaining)}
                         </p>
                       </div>
@@ -2147,7 +2158,7 @@ export default function StokPage() {
                           Bayar Utang ({rupiah(remaining)})
                         </button>
                       ) : (
-                        <p className="mt-2 text-[9.5px] font-semibold text-muted">
+                        <p className="mt-2 text-[12px] font-semibold text-muted">
                           Pelunasan utang hanya dapat dilakukan Pemilik.
                         </p>
                       )}
@@ -2166,16 +2177,16 @@ export default function StokPage() {
             <h2 className="text-[15px] font-bold text-ink">
               Riwayat Pergerakan Stok (Terbaru)
             </h2>
-            <p className="mt-0.5 text-[10px] text-muted">
+            <p className="mt-0.5 text-[12px] text-muted">
               Riwayat perubahan bahan menyesuaikan nilai persediaan pada laporan.
             </p>
           </div>
-          <span className="text-[10px] font-semibold text-muted">
+          <span className="text-[12px] font-semibold text-muted">
             {stockMovements.length} catatan
           </span>
         </div>
         {stockMovements.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[10.5px] text-muted">
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[12px] text-muted">
             Belum ada perubahan stok. Penjualan, pembelian, bahan rusak, dan
             opname akan muncul di sini.
           </p>
@@ -2183,7 +2194,7 @@ export default function StokPage() {
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[740px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
+                <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#6b5a50]">
                   <th className="border-b border-line pb-2">Waktu</th>
                   <th className="border-b border-line pb-2">Tipe</th>
                   <th className="border-b border-line pb-2">Keterangan</th>
@@ -2200,7 +2211,7 @@ export default function StokPage() {
                 {stockMovements.slice(0, 12).map((mov) => {
                   const ing = ingredients.find((i) => i.id === mov.ingredientId);
                   return (
-                    <tr key={mov.id} className="text-[11px]">
+                    <tr key={mov.id} className="text-[12px]">
                       <td className="border-b border-line/70 py-2.5 text-muted">
                         {jakartaDateLabel(mov.occurredAt)}{" "}
                         {jakartaTimeLabel(mov.occurredAt)}
@@ -2208,7 +2219,7 @@ export default function StokPage() {
                       <td className="border-b border-line/70 py-2.5">
                         <span
                           className={cn(
-                            "rounded-full px-2 py-0.5 text-[9.5px] font-bold",
+                            "rounded-full px-2 py-0.5 text-[12px] font-bold",
                             MOVEMENT_TONE[mov.type],
                           )}
                         >
@@ -2219,7 +2230,7 @@ export default function StokPage() {
                         <span className="font-bold text-ink">
                           {ing?.name ?? mov.ingredientId}
                         </span>
-                        <span className="block text-[10px] text-muted">
+                        <span className="block text-[12px] text-muted">
                           {mov.note}
                         </span>
                       </td>
@@ -2279,16 +2290,9 @@ export default function StokPage() {
 
       {modal?.mode === "opname" ? (
         <OpnameModal
-          item={modal.item}
+          initialId={modal.ingredientId}
           onClose={() => setModal(null)}
-          onSubmit={(id, counted, actualCost, noteText) => {
-            const res = recordOpname(id, counted, actualCost, noteText);
-            if (res.ok) {
-              showNotice(`Opname fisik ${modal.item.name} berhasil dicatat.`);
-              return { ok: true };
-            }
-            return { ok: false, error: res.error };
-          }}
+          onSaved={(name) => showNotice(`Opname fisik ${name} berhasil dicatat.`)}
         />
       ) : null}
 
@@ -2349,9 +2353,9 @@ export default function StokPage() {
                 onClick={() => {
                   const targetItem = openAction.item;
                   setOpenAction(null);
-                  setModal({ mode: "opname", item: targetItem });
+                  setModal({ mode: "opname", ingredientId: targetItem.id });
                 }}
-                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-tint hover:text-brand-deep"
+                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-ink transition hover:bg-brand-tint hover:text-brand-deep"
               >
                 <ClipboardCheck size={14} className="shrink-0 text-[#6b5a50]" />
                 <span>Hitung stok (Opname)</span>
@@ -2364,7 +2368,7 @@ export default function StokPage() {
                   setOpenAction(null);
                   setModal({ mode: "waste", item: targetItem });
                 }}
-                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-rose-50 hover:text-rose-700"
+                className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-ink transition hover:bg-rose-50 hover:text-rose-700"
               >
                 <Trash2 size={14} className="shrink-0 text-rose-500" />
                 <span>Catat bahan rusak / susut</span>
