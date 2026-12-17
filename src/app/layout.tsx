@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
+import { NavProgress } from "@/components/nav-progress";
 import "./globals.css";
 
 const jakarta = localFont({
@@ -12,6 +13,8 @@ const jakarta = localFont({
     { path: "./fonts/PlusJakartaSans-800.ttf", weight: "800", style: "normal" },
   ],
   variable: "--font-jakarta",
+  // The landing page has its own fonts. Load Jakarta weights only when used.
+  preload: false,
   display: "swap",
 });
 
@@ -47,7 +50,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="id" className={jakarta.variable} data-scroll-behavior="smooth">
-      <body>{children}</body>
+      <body>
+        <NavProgress>{children}</NavProgress>
+      </body>
     </html>
   );
 }
