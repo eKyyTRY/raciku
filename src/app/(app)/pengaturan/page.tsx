@@ -1,5 +1,10 @@
 "use client";
 
+import { useDeleteRecurringExpense } from "@/components/use-confirmed-actions";
+
+import { useConfirm } from "@/components/confirmation-modal";
+import { BusinessStoryInput } from "@/components/business-story-input";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -69,6 +74,7 @@ function PengaturanInner({
   const router = useRouter();
   const {
     storeKey,
+    hydrated,
     snapshot,
     settings,
     businessContext,
@@ -80,7 +86,6 @@ function PengaturanInner({
     updateSettings,
     updateBusinessContext,
     upsertRecurringExpense,
-    deleteRecurringExpense,
     importSnapshot,
     resetDemo,
   } = useData();
@@ -88,7 +93,8 @@ function PengaturanInner({
   const [saved, setSaved] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [confirmReset, setConfirmReset] = useState(false);
+  const confirm = useConfirm();
+  const removeRecurring = useDeleteRecurringExpense();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleStartTourSimulation() {
@@ -274,6 +280,12 @@ function PengaturanInner({
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as unknown;
+      if (!await confirm({
+        title: "Pulihkan data dari backup?",
+        description: `Data workspace saat ini akan diganti dengan isi ${file.name}. Simpan backup terbaru sebelum melanjutkan.`,
+        action: "Ganti data",
+        tone: "danger",
+      })) return;
       const res = importSnapshot(parsed);
       if (!res.ok) {
         setError(res.error);
@@ -298,13 +310,13 @@ function PengaturanInner({
     <>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
+          <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-[#6b5a50]">
             {settings.name} · {periodLabel}
           </p>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-none tracking-[-0.045em] text-ink sm:text-[32px]">
+          <h1 className="mt-1 text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[36px]">
             Pengaturan
           </h1>
-          <p className="mt-2 text-[11px] font-medium text-muted">
+          <p className="mt-2 text-[12px] font-medium text-muted">
             Profil usaha, peran aktif, komisi MDR channel, jadwal biaya rutin,
             dan backup data.
           </p>
@@ -314,7 +326,7 @@ function PengaturanInner({
           type="button"
           onClick={saveSettings}
           disabled={isCashier}
-          className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
+          className="flex h-11 items-center gap-2 rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {saved ? <Check size={15} /> : <Save size={15} />}
           {saved ? "Tersimpan" : "Simpan Perubahan"}
@@ -322,13 +334,13 @@ function PengaturanInner({
       </div>
 
       {notice ? (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[11px] font-semibold text-emerald-800">
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-semibold text-emerald-800">
           {notice}
         </div>
       ) : null}
 
       {error ? (
-        <p className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-[11px] font-semibold text-rose-600">
+        <p className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-[12px] font-semibold text-rose-600">
           {error}
         </p>
       ) : null}
@@ -343,21 +355,21 @@ function PengaturanInner({
             <p className="text-[12px] font-bold text-ink">
               Akun Aktif: {role === "owner" ? "Admin / Pemilik" : "Kasir"}
             </p>
-            <p className="text-[10.5px] text-muted">
+            <p className="text-[12px] text-muted">
               Admin dan Kasir menggunakan akun login yang terpisah demi keamanan RBAC. Buat akun staf baru atau atur izin halaman di menu Tim &amp; Hak Akses.
             </p>
           </div>
         </div>
         <Link
           href="/akses"
-          className="inline-flex min-h-[44px] items-center rounded-full bg-brand-deep px-4 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-brand-deep px-4 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
         >
           Kelola Tim &amp; Hak Akses
         </Link>
       </section>
 
       {isCashier ? (
-        <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-[11px] font-semibold text-amber-900">
+        <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-[12px] font-semibold text-amber-900">
           <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-700" />
           <span>
             Mode Kasir aktif — pengaturan margin/MDR, jadwal biaya rutin, impor
@@ -378,7 +390,7 @@ function PengaturanInner({
                 type="button"
                 onClick={() => setTab(s.id)}
                 className={cn(
-                  "flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-left text-[11.5px] font-semibold transition xl:w-full",
+                  "flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-left text-[12px] font-semibold transition xl:w-full",
                   active
                     ? "bg-brand-deep text-white"
                     : "text-[#6b5a50] hover:bg-brand-tint",
@@ -401,7 +413,7 @@ function PengaturanInner({
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                   Profil Usaha
                 </h2>
-                <p className="mt-1 text-[11px] font-medium text-muted">
+                <p className="mt-1 text-[12px] font-medium text-muted">
                   Dipakai di laporan SAK EMKM, Smart Pricing, dan konteks AI
                   Konsultan.
                 </p>
@@ -472,7 +484,7 @@ function PengaturanInner({
                     })()}
                   </Field>
                   <div className="sm:col-span-2">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                    <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
                       Lokasi usaha (untuk benchmark harga pasar)
                     </p>
                     <div className="mt-1.5">
@@ -534,7 +546,7 @@ function PengaturanInner({
                     </Field>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                    <span className="mb-1.5 block text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
                       Channel penjualan aktif
                     </span>
                     <div className="flex flex-wrap gap-2">
@@ -555,7 +567,7 @@ function PengaturanInner({
                                 )
                               }
                               className={cn(
-                                "h-11 rounded-full border px-4 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                                "h-11 rounded-full border px-4 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
                                 active
                                   ? "border-brand bg-brand-soft text-brand"
                                   : "border-line text-[#6b5a50] hover:border-brand/40",
@@ -570,11 +582,11 @@ function PengaturanInner({
                   </div>
                   <div className="sm:col-span-2">
                     <Field label="Deskripsi & konteks usaha (sumber rekomendasi resep, tidak mengubah stok)">
-                      <textarea
-                        disabled={isCashier}
+                      <BusinessStoryInput
+                        disabled={isCashier || !hydrated}
                         rows={3}
                         value={contextStory}
-                        onChange={(e) => setContextStory(e.target.value)}
+                        onChange={setContextStory}
                         placeholder="Contoh: Kedai kopi susu gula aren dan pastry di Bandung, buka 08.00–22.00 melayani dine in dan ojol."
                         className="w-full rounded-xl border border-line bg-brand-tint/35 p-3 text-[12px] font-medium leading-relaxed text-ink outline-none transition focus:border-brand focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
                       />
@@ -611,13 +623,13 @@ function PengaturanInner({
                       key={s.label}
                       className="rounded-[16px] border border-line bg-brand-tint/50 px-4 py-3"
                     >
-                      <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+                      <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
                         {s.label}
                       </p>
                       <p className="tabular mt-1 text-[16px] font-extrabold text-ink">
                         {s.value}
                       </p>
-                      <p className="mt-0.5 text-[10px] font-medium text-muted">
+                      <p className="mt-0.5 text-[12px] font-medium text-muted">
                         {s.note}
                       </p>
                     </div>
@@ -633,7 +645,7 @@ function PengaturanInner({
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                   Preferensi HPP &amp; Margin
                 </h2>
-                <p className="mt-1 text-[11px] font-medium text-muted">
+                <p className="mt-1 text-[12px] font-medium text-muted">
                   Digunakan untuk Smart Pricing dan penandaan status margin
                   rendah.
                 </p>
@@ -667,7 +679,7 @@ function PengaturanInner({
                     onChange={setWastePct}
                   />
                   <div>
-                    <p className="text-[11px] font-bold text-ink">
+                    <p className="text-[12px] font-bold text-ink">
                       Pembulatan harga jual
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -678,7 +690,7 @@ function PengaturanInner({
                           disabled={isCashier}
                           onClick={() => setPriceRounding(v)}
                           className={cn(
-                            "h-11 rounded-full border px-4 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                            "h-11 rounded-full border px-4 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
                             priceRounding === v
                               ? "border-brand bg-brand-soft text-brand"
                               : "border-line text-[#6b5a50] hover:border-brand/40",
@@ -692,10 +704,10 @@ function PengaturanInner({
                 </div>
 
                 <div className="mt-5 rounded-[16px] border border-line bg-brand-tint/60 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
+                  <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#6b5a50]">
                     Simulasi Rumus Margin (HPP ÷ (1 − Margin))
                   </p>
-                  <p className="mt-2 text-[11px] font-medium text-muted">
+                  <p className="mt-2 text-[12px] font-medium text-muted">
                     HPP {rupiah(sampleHpp)} dengan target margin {targetMargin}%
                     menjadi:
                   </p>
@@ -709,7 +721,7 @@ function PengaturanInner({
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                   Komisi Channel Default (MDR %)
                 </h2>
-                <p className="mt-1 text-[11px] font-medium text-muted">
+                <p className="mt-1 text-[12px] font-medium text-muted">
                   Otomatis terisi saat Kasir memilih channel atau metode bayar
                   tertentu (default 0% untuk transaksi langsung).
                 </p>
@@ -720,7 +732,7 @@ function PengaturanInner({
                       key={chName}
                       className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-brand-tint/30 px-4 py-2.5"
                     >
-                      <span className="text-[11.5px] font-bold text-ink">
+                      <span className="text-[12px] font-bold text-ink">
                         {chName}
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -740,7 +752,7 @@ function PengaturanInner({
                           }}
                           className="tabular h-11 w-20 rounded-xl border border-line bg-white px-2.5 text-right text-[12px] font-bold outline-none focus:border-brand disabled:cursor-not-allowed disabled:opacity-60"
                         />
-                        <span className="text-[11px] font-bold text-[#6b5a50]">
+                        <span className="text-[12px] font-bold text-[#6b5a50]">
                           %
                         </span>
                       </div>
@@ -756,7 +768,7 @@ function PengaturanInner({
               <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                 Biaya Rutin (Recurring Expenses)
               </h2>
-              <p className="mt-1 text-[11px] font-medium text-muted">
+              <p className="mt-1 text-[12px] font-medium text-muted">
                 Dipakai oleh Prediksi Arus Kas 7/14/30 hari di halaman Keuangan.
                 Jika kosong atau nonaktif semua, prediksi memakai rata-rata
                 biaya historis.
@@ -764,7 +776,7 @@ function PengaturanInner({
 
               <div className="mt-4 space-y-2.5">
                 {recurringExpenses.length === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[11px] text-muted">
+                  <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12px] text-muted">
                     Belum ada jadwal biaya rutin.
                   </p>
                 ) : (
@@ -777,7 +789,7 @@ function PengaturanInner({
                         <p className="text-[12px] font-bold text-ink">
                           {rec.name}
                         </p>
-                        <p className="text-[10.5px] text-muted">
+                        <p className="text-[12px] text-muted">
                           {rec.category} ·{" "}
                           <b className="tabular text-ink">
                             {rupiah(rec.amount)}
@@ -799,7 +811,7 @@ function PengaturanInner({
                             })
                           }
                           className={cn(
-                            "h-11 rounded-full px-3.5 text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-60",
+                            "h-11 rounded-full px-3.5 text-[12px] font-bold disabled:cursor-not-allowed disabled:opacity-60",
                             rec.active
                               ? "bg-emerald-50 text-emerald-700"
                               : "bg-slate-100 text-slate-600",
@@ -810,7 +822,7 @@ function PengaturanInner({
                         {!isCashier ? (
                           <button
                             type="button"
-                            onClick={() => deleteRecurringExpense(rec.id)}
+                            onClick={() => removeRecurring(rec)}
                             aria-label={`Hapus ${rec.name}`}
                             className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-rose-600 hover:bg-rose-50"
                           >
@@ -893,7 +905,7 @@ function PengaturanInner({
                   <button
                     type="button"
                     onClick={handleAddRecurring}
-                    className="mt-3 h-11 rounded-full bg-brand-deep px-5 text-[11px] font-bold text-white transition hover:bg-[#7c2d12]"
+                    className="mt-3 h-11 rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                   >
                     + Tambah Biaya Rutin
                   </button>
@@ -907,7 +919,7 @@ function PengaturanInner({
               <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                 Notifikasi &amp; Pengingat
               </h2>
-              <p className="mt-1 text-[11px] font-medium text-muted">
+              <p className="mt-1 text-[12px] font-medium text-muted">
                 Pengingat yang ditampilkan di topbar dan dashboard.
               </p>
               <div className="mt-4 divide-y divide-line">
@@ -946,7 +958,7 @@ function PengaturanInner({
                   <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                     Simulasi Tutorial
                   </h2>
-                  <p className="mt-1 text-[11px] font-medium text-muted">
+                  <p className="mt-1 text-[12px] font-medium text-muted">
                     Putar ulang tur pengenalan aplikasi kapan saja. Tur akan
                     membuka Dashboard dan menampilkan panduan langkah demi
                     langkah, termasuk panduan klik menu di sidebar.
@@ -958,18 +970,18 @@ function PengaturanInner({
                 type="button"
                 disabled={isCashier}
                 onClick={handleStartTourSimulation}
-                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand-deep px-5 text-[11.5px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand-deep px-5 text-[12px] font-bold text-white transition hover:bg-[#7c2d12] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <BookOpenCheck size={15} />
                 Mulai Simulasi Tutorial
               </button>
 
               {isCashier ? (
-                <p className="mt-2 text-[10.5px] font-semibold text-amber-800">
+                <p className="mt-2 text-[12px] font-semibold text-amber-800">
                   Simulasi tutorial hanya tersedia untuk akun Admin / Pemilik.
                 </p>
               ) : (
-                <p className="mt-2 text-[10.5px] font-medium text-muted">
+                <p className="mt-2 text-[12px] font-medium text-muted">
                   Kamu bisa melewati tur kapan saja dengan tombol “Lewati”.
                 </p>
               )}
@@ -982,7 +994,7 @@ function PengaturanInner({
                 <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">
                   Ekspor &amp; Impor Backup JSON
                 </h2>
-                <p className="mt-1 text-[11px] font-medium text-muted">
+                <p className="mt-1 text-[12px] font-medium text-muted">
                   Seluruh data menu, resep, bahan Average, transaksi, jurnal
                   SAK EMKM, dan jadwal biaya rutin disimpan lokal di perangkat
                   Anda.
@@ -998,7 +1010,7 @@ function PengaturanInner({
                       <span className="block text-[12px] font-bold text-ink">
                         Ekspor Backup JSON
                       </span>
-                      <span className="mt-0.5 block text-[10px] font-medium text-muted">
+                      <span className="mt-0.5 block text-[12px] font-medium text-muted">
                         Unduh seluruh StoreSnapshot (.json)
                       </span>
                     </span>
@@ -1015,7 +1027,7 @@ function PengaturanInner({
                       <span className="block text-[12px] font-bold text-ink">
                         Impor Backup JSON
                       </span>
-                      <span className="mt-0.5 block text-[10px] font-medium text-muted">
+                      <span className="mt-0.5 block text-[12px] font-medium text-muted">
                         {isCashier
                           ? "Khusus peran Pemilik"
                           : "Pulihkan data dari file .json Raciku"}
@@ -1038,7 +1050,7 @@ function PengaturanInner({
 
                 <div className="mt-3 flex items-center gap-3 rounded-[16px] border border-line bg-brand-tint/40 px-4 py-3">
                   <Shield size={16} className="shrink-0 text-brand" />
-                  <p className="text-[10.5px] text-[#5c4a40]">
+                  <p className="text-[12px] text-[#5c4a40]">
                     PII (email/telepon) otomatis disaring sebelum panggilan AI
                     route. Offline mode bekerja penuh tanpa koneksi server.
                   </p>
@@ -1050,48 +1062,35 @@ function PengaturanInner({
                   <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-[#dc2626]">
                     {demo ? "Reset ke Data Demo Awal" : "Reset Workspace"}
                   </h2>
-                  <p className="mt-1 max-w-lg text-[11px] font-medium text-muted">
+                  <p className="mt-1 max-w-lg text-[12px] font-medium text-muted">
                     {demo
                       ? "Mengembalikan seluruh stok, transaksi, jurnal, dan menu ke kondisi demo awal (Kedai Kopi Senja)."
                       : "Menghapus seluruh transaksi, stok, dan menu di workspace lokal ini untuk mulai dari nol."}
                   </p>
 
-                  {confirmReset ? (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetDemo();
-                          setConfirmReset(false);
-                          onResetOrImport();
-                          showNotice("Data workspace berhasil direset.");
-                        }}
-                        className="flex h-11 items-center gap-1.5 rounded-full bg-rose-600 px-4 text-[11px] font-bold text-white transition hover:bg-rose-700"
-                      >
-                        <RotateCcw size={14} />
-                        Ya, Reset Sekarang
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReset(false)}
-                        className="h-11 rounded-full border border-line bg-white px-4 text-[11px] font-bold text-[#6b5a50]"
-                      >
-                        Batal
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(true)}
-                      className="mt-3 flex h-11 items-center gap-1.5 rounded-full border border-[#fbd5d5] px-4 text-[11px] font-bold text-[#dc2626] transition hover:bg-[#fef5f5]"
-                    >
-                      <RotateCcw size={14} />
-                      Reset Data
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!await confirm({
+                        title: "Reset data workspace?",
+                        description: demo
+                          ? "Semua perubahan akan hilang dan data demo awal akan dipulihkan."
+                          : "Seluruh transaksi, stok, dan menu akan dihapus. Simpan backup sebelum melanjutkan.",
+                        action: "Reset data",
+                        tone: "danger",
+                      })) return;
+                      resetDemo();
+                      onResetOrImport();
+                      showNotice("Data workspace berhasil direset.");
+                    }}
+                    className="mt-3 flex h-11 items-center gap-1.5 rounded-full border border-[#fbd5d5] px-4 text-[12px] font-bold text-[#dc2626] transition hover:bg-[#fef5f5]"
+                  >
+                    <RotateCcw size={14} />
+                    Reset Data
+                  </button>
                 </div>
               ) : (
-                <div className="card border-amber-200 bg-amber-50/60 p-4 text-[11px] font-semibold text-amber-900">
+                <div className="card border-amber-200 bg-amber-50/60 p-4 text-[12px] font-semibold text-amber-900">
                   Reset data workspace hanya dapat dilakukan oleh Pemilik.
                 </div>
               )}
@@ -1112,7 +1111,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
+      <span className="mb-1.5 block text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b5a50]">
         {label}
       </span>
       {children}
@@ -1140,8 +1139,8 @@ function Slider({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <p className="text-[11.5px] font-bold text-ink">{label}</p>
-        <span className="tabular text-[11.5px] font-extrabold text-brand">
+        <p className="text-[12px] font-bold text-ink">{label}</p>
+        <span className="tabular text-[12px] font-extrabold text-brand">
           {value}
           {suffix}
         </span>
@@ -1176,7 +1175,7 @@ function Toggle({
     <div className="flex items-center justify-between gap-4 py-3">
       <div>
         <p className="text-[12px] font-bold text-ink">{label}</p>
-        <p className="mt-0.5 text-[10.5px] font-medium text-muted">{note}</p>
+        <p className="mt-0.5 text-[12px] font-medium text-muted">{note}</p>
       </div>
       <button
         type="button"
