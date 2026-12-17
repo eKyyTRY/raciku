@@ -1,3 +1,4 @@
+import type { SoldModifier } from "@/lib/modifiers";
 import { addJakartaDays, jakartaDateKey } from "@/lib/utils";
 import type {
   HppBreakdown,
@@ -90,7 +91,19 @@ export function calculateRecipeHpp(
   };
 }
 
+export function saleUsage(recipe?: Recipe, modifiers: SoldModifier[] = []) {
+  const lines = recipe ? recipe.lines.map(line => ({
+    ingredientId: line.ingredientId,
+    qty: calculateRecipeYieldUsage(line.qty, recipe.yieldPct),
+  })) : [];
+  for (const m of modifiers) {
+    if (m.ingredientId) lines.push({ ingredientId: m.ingredientId, qty: m.amount * m.qty });
+  }
+  return lines;
+}
+
 export interface SaleDeductionCartItem {
+  modifiers?: SoldModifier[];
   id?: string;
   menuId: string;
   name?: string;
@@ -153,13 +166,14 @@ export function deductStockForSale(
 
     let itemCogsTotal = 0;
 
-    if (recipe && recipe.lines.length > 0) {
-      for (const line of recipe.lines) {
+    const usage = saleUsage(recipe, cartItem.modifiers);
+    if (usage.length) {
+      for (const line of usage) {
         const ing = ingMap.get(line.ingredientId);
         if (!ing) continue;
 
         const deductQty = roundQty(
-          calculateRecipeYieldUsage(line.qty, recipe.yieldPct) * cartItem.qty,
+          line.qty * cartItem.qty,
         );
         const costUsed = effectiveUnitCost(ing);
         let cogsLineValue = Math.round(deductQty * costUsed);
@@ -235,6 +249,7 @@ export function deductStockForSale(
       unitPrice,
       unitHpp,
       cogsTotal: itemCogsTotal,
+      ...(cartItem.modifiers?.length ? { modifiers: cartItem.modifiers } : {}),
       note: cartItem.note,
     });
 

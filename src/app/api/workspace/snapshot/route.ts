@@ -124,7 +124,7 @@ function enforceCashierWriteScope(
   permissions: StaffPermissions,
 ): StoreSnapshot {
   if (!existing) {
-    return incoming;
+    return { ...incoming, modifierGroups: [] };
   }
 
   return {
@@ -133,6 +133,7 @@ function enforceCashierWriteScope(
     settings: existing.settings,
     businessContext: existing.businessContext,
     menus: existing.menus,
+    modifierGroups: existing.modifierGroups,
     recipes: existing.recipes,
     expenses: existing.expenses,
     recurringExpenses: existing.recurringExpenses,

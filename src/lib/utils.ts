@@ -131,3 +131,10 @@ export function addJakartaDays(dateKey: string, deltaDays: number): string {
   base.setUTCDate(base.getUTCDate() + deltaDays);
   return jakartaKeyFormatter.format(base);
 }
+
+export function makeKey(prefix = "") {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return (prefix ? prefix + "-" : "") + crypto.randomUUID();
+  }
+  return `${prefix || "sale"}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}

@@ -10,10 +10,11 @@ import {
   Check,
   ChevronDown,
   History,
+  Pencil,
   Lock,
-  Minus,
   Plus,
   Printer,
+  SlidersHorizontal,
   ReceiptText,
   RotateCcw,
   Search,
@@ -30,12 +31,13 @@ import {
 } from "@/components/store-session-modals";
 import { nextShiftNumberForDate } from "@/lib/store-sessions";
 import { marginPercent } from "@/lib/calc";
-import { calculateRecipeYieldUsage } from "@/lib/engines";
+import { calculateRecipeYieldUsage, saleUsage } from "@/lib/engines";
 import { useData } from "@/lib/store";
 import { printSaleReceipt } from "@/lib/receipt";
 import { MenuImage } from "@/components/menu-image";
 import {
   cn,
+  makeKey,
   jakartaDateKey,
   jakartaDateLabel,
   jakartaTimeLabel,
@@ -48,43 +50,9 @@ import type {
   StoreSession,
 } from "@/types/racik";
 
-type CartItem = { menuId: string; qty: number; note: string };
-
-function QuantityInput({
-  name,
-  qty,
-  onChange,
-}: {
-  name: string;
-  qty: number;
-  onChange: (qty: number) => void;
-}) {
-  const [empty, setEmpty] = useState(false);
-
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      enterKeyHint="done"
-      aria-label={`Jumlah ${name}`}
-      value={empty ? "" : String(qty)}
-      onFocus={(event) => event.currentTarget.select()}
-      onChange={(event) => {
-        const value = event.target.value;
-        if (!/^\d*$/.test(value)) return;
-        const next = Number(value);
-        if (!Number.isSafeInteger(next)) return;
-        setEmpty(next === 0);
-        if (next > 0) onChange(next);
-      }}
-      onBlur={() => setEmpty(false)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }}
-      className="tabular h-11 w-16 rounded-xl border border-line bg-white px-1 text-center text-base font-bold text-ink outline-none focus:border-brand-deep focus:ring-2 focus:ring-brand/20 sm:text-sm"
-    />
-  );
-}
+import { groupsFor, modifierText, putLine, quickOrder, type CartLine } from "@/lib/modifiers";
+import { OrderItemDialog } from "./order-item-dialog";
+import { QuantityStepper } from "./quantity-stepper";
 
 function subscribeOnline(callback: () => void) {
   window.addEventListener("online", callback);
@@ -107,15 +75,10 @@ const DEFAULT_CHANNELS = ["Dine in", "Take away", "Ojol"];
 const PAYMENTS: PaymentMethod[] = ["QRIS", "Tunai", "Kartu", "Transfer"];
 const MDR_PRESETS = [0, 0.7, 1.5, 20];
 
-function makeKey() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 export default function KasirPage() {
   const {
+    snapshot,
+    hydrated,
     menus,
     ingredients,
     recipes,
@@ -155,7 +118,11 @@ export default function KasirPage() {
   const confirm = useConfirm();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Semua");
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customizing, setCustomizing] = useState<{ menu: MenuItem; line?: CartLine } | null>(null);
+  const groupsByMenu = useMemo(() => new Map(menus.map(menu => [
+    menu.id, groupsFor(snapshot.modifierGroups ?? [], menu),
+  ])), [menus, snapshot.modifierGroups]);
   const channelOptions =
     settings.salesModel.length > 0 ? settings.salesModel : DEFAULT_CHANNELS;
   const [channel, setChannel] = useState("");
@@ -255,11 +222,8 @@ export default function KasirPage() {
   const cartMinusIngredients = useMemo(() => {
     const totalNeeded = new Map<string, number>();
     for (const item of cart) {
-      const recipe = recipes[item.menuId];
-      if (!recipe) continue;
-      for (const line of recipe.lines) {
-        const qty =
-          calculateRecipeYieldUsage(line.qty, recipe.yieldPct) * item.qty;
+      for (const line of saleUsage(recipes[item.menuId], item.modifiers)) {
+        const qty = line.qty * item.qty;
         totalNeeded.set(
           line.ingredientId,
           (totalNeeded.get(line.ingredientId) ?? 0) + qty,
@@ -308,18 +272,13 @@ export default function KasirPage() {
     return () => window.clearTimeout(timer);
   }, [role, permissions.posVoidRecent, recentOpen, recentSalesList, lastSale, nowMs]);
 
-  const cartLines = cart
-    .map((item) => {
-      const menu = menus.find((entry) => entry.id === item.menuId);
-      return menu ? { menu, qty: item.qty, note: item.note } : null;
-    })
-    .filter(
-      (line): line is { menu: MenuItem; qty: number; note: string } =>
-        line !== null,
-    );
+  const cartLines = cart.flatMap(item => {
+    const menu = menus.find(entry => entry.id === item.menuId);
+    return menu ? [{ ...item, menu }] : [];
+  });
 
   const subtotal = cartLines.reduce(
-    (total, line) => total + line.menu.price * line.qty,
+    (total, line) => total + line.unitPrice * line.qty,
     0,
   );
   const itemCount = cart.reduce((total, item) => total + item.qty, 0);
@@ -338,37 +297,26 @@ export default function KasirPage() {
   const mdrAmount = Math.round((total * effectiveMdrPct) / 100);
   const netCashIn = total - mdrAmount;
 
-  function addToCart(menu: MenuItem) {
+  function saveItem(line: CartLine, split = false) {
+    const sourceId = split ? customizing?.line?.id : undefined;
+    setCart(current => {
+      const remaining = sourceId
+        ? current.map(item => item.id === sourceId ? { ...item, qty: item.qty - 1 } : item)
+        : current;
+      return putLine(remaining, line);
+    });
     setLastSale(null);
     setError("");
-    setCart((current) => {
-      const existing = current.find((item) => item.menuId === menu.id);
-      if (existing) {
-        return current.map((item) =>
-          item.menuId === menu.id ? { ...item, qty: item.qty + 1 } : item,
-        );
-      }
-      return [...current, { menuId: menu.id, qty: 1, note: "" }];
-    });
+    setCustomizing(null);
   }
 
-  function setQty(menuId: string, qty: number) {
-    if (qty === 0) return removeItem(menuId);
-    setCart((current) =>
-      current.map((item) => item.menuId === menuId ? { ...item, qty } : item),
-    );
+  function setQty(id: string, qty: number) {
+    if (!qty) return removeItem(id);
+    setCart(current => current.map(item => item.id === id ? { ...item, qty } : item));
   }
 
-  function updateNote(menuId: string, note: string) {
-    setCart((current) =>
-      current.map((item) =>
-        item.menuId === menuId ? { ...item, note } : item,
-      ),
-    );
-  }
-
-  function removeItem(menuId: string) {
-    setCart((current) => current.filter((item) => item.menuId !== menuId));
+  function removeItem(id: string) {
+    setCart(current => current.filter(item => item.id !== id));
   }
 
   async function checkout() {
@@ -389,6 +337,8 @@ export default function KasirPage() {
       {
         items: cart.map((item) => ({
           menuId: item.menuId,
+          expectedPrice: item.unitPrice,
+          modifiers: item.modifiers,
           qty: item.qty,
           note: item.note.trim() || undefined,
         })),
@@ -451,6 +401,8 @@ export default function KasirPage() {
   function voidError(sale: SaleRecord) {
     return saleVoidError(sale, role, permissions.posVoidRecent, nowMs);
   }
+
+  if (!hydrated) return <p role="status" className="py-8 text-sm text-muted">Memuat menu kasir…</p>;
 
   return (
     <>
@@ -637,46 +589,68 @@ export default function KasirPage() {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <p className="mt-4 text-xs leading-relaxed text-muted">
+            Tekan kartu untuk detail dan catatan, atau tombol + untuk tambah cepat.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {filtered.map((menu) => {
-              const inCart = cart.find((item) => item.menuId === menu.id);
-              const lowStockFlag = menuLowStockFlags.get(menu.id) ?? false;
-              const margin = Math.round(marginPercent(menu.price, menu.hpp));
+              const inCart = cart.reduce((sum, item) => sum + (item.menuId === menu.id ? item.qty : 0), 0);
+              const groups = groupsByMenu.get(menu.id) ?? [];
+              const quick = quickOrder(menu, groups);
+              const openDetails = () => setCustomizing({ menu });
+              const action = quick ? "Tambah cepat" : "Pilih variasi";
+              const ActionIcon = quick ? Plus : SlidersHorizontal;
               return (
-                <button
-                  key={menu.id}
-                  type="button"
-                  onClick={() => addToCart(menu)}
-                  className="group relative rounded-2xl border border-line bg-white p-2 min-[360px]:p-3 text-left transition hover:-translate-y-0.5 hover:border-[#f5c9a8] hover:shadow-[0_16px_30px_-24px_rgba(28,20,16,0.5)] active:scale-[0.99]"
-                >
-                  {inCart ? (
-                    <span className="tabular absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-extrabold text-white">
-                      {inCart.qty}
+                <div key={menu.id} className="relative min-w-0 rounded-2xl border border-line bg-white transition-shadow hover:border-[#f5c9a8] hover:shadow-md">
+                  <button
+                    type="button"
+                    aria-label={"Detail " + menu.name}
+                    aria-haspopup="dialog"
+                    onClick={openDetails}
+                    className="flex h-full w-full flex-col items-start rounded-2xl p-2 text-left focus-visible:outline-2 focus-visible:outline-brand-deep min-[360px]:p-3"
+                  >
+                    <span className="relative">
+                      <MenuImage
+                        imageData={menu.imageData}
+                        emoji={menu.emoji}
+                        tint={menu.tint}
+                        className="h-11 w-11 rounded-xl text-[21px]"
+                      />
+                      {inCart > 0 && (
+                        <span className="tabular absolute -right-2 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand-deep px-1 text-xs font-bold text-white ring-2 ring-white">
+                          {inCart}
+                        </span>
+                      )}
                     </span>
-                  ) : null}
-                  <MenuImage
-                    imageData={menu.imageData}
-                    emoji={menu.emoji}
-                    tint={menu.tint}
-                    className="h-11 w-11 rounded-xl text-[21px]"
-                  />
-                  <p className="mt-2 line-clamp-2 min-h-[32px] [overflow-wrap:anywhere] text-[12px] font-bold leading-tight text-ink">
-                    {menu.name}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-1.5">
-                    <span className="tabular text-[12px] font-extrabold text-brand">
-                      {rupiah(menu.price)}
+                    <span className="mt-2 line-clamp-2 min-h-8 wrap-anywhere text-xs font-bold leading-4 text-ink">
+                      {menu.name}
                     </span>
-                    <span className="tabular text-[12px] font-semibold text-muted">
-                      {margin}%
+                    <span className="mt-1.5 flex w-full flex-wrap items-center justify-between gap-x-1.5 text-xs tabular">
+                      <span className="font-extrabold text-brand-deep">{rupiah(menu.price)}</span>
+                      <span className="font-semibold text-muted">{Math.round(marginPercent(menu.price, menu.hpp))}%</span>
                     </span>
-                  </div>
-                  {lowStockFlag ? (
-                    <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800">
-                      Stok minus — verifikasi
-                    </p>
-                  ) : null}
-                </button>
+                    {groups.length > 0 && (
+                      <span className="mt-1 text-xs font-semibold text-muted">{quick ? "Ada variasi" : action}</span>
+                    )}
+                    {menuLowStockFlags.get(menu.id) && (
+                      <span className="mt-1.5 rounded-xl bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">
+                        Stok minus — verifikasi
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={action + " " + menu.name}
+                    aria-haspopup={quick ? undefined : "dialog"}
+                    title={action}
+                    onClick={quick ? () => saveItem({ ...quick, id: makeKey("baris") }) : openDetails}
+                    className="absolute right-1 top-1 grid size-11 place-items-center rounded-full text-brand-deep focus-visible:outline-2 focus-visible:outline-brand-deep min-[360px]:right-2 min-[360px]:top-2"
+                  >
+                    <span className="grid size-9 place-items-center rounded-full border border-line bg-brand-tint transition-colors hover:bg-brand-soft active:bg-brand-soft">
+                      <ActionIcon size={18} aria-hidden />
+                    </span>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -799,7 +773,7 @@ export default function KasirPage() {
                 ) : (
                   cartLines.map((line) => (
                     <div
-                      key={line.menu.id}
+                      key={line.id}
                       className="rounded-2xl bg-brand-tint/60 p-2.5"
                     >
                       <div className="flex items-start gap-2.5">
@@ -814,52 +788,34 @@ export default function KasirPage() {
                             {line.menu.name}
                           </p>
                           <p className="tabular mt-0.5 text-[12px] text-muted">
-                            {rupiah(line.menu.price)} × {line.qty}
+                            {rupiah(line.unitPrice)} × {line.qty}
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() => removeItem(line.menu.id)}
+                          onClick={() => removeItem(line.id)}
                           aria-label={`Hapus ${line.menu.name}`}
                           className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full text-[#8a7a6e] hover:bg-white hover:text-rose-600"
                         >
                           <Trash size={14} />
                         </button>
                       </div>
-                      <input
-                        value={line.note}
-                        onChange={(event) =>
-                          updateNote(line.menu.id, event.target.value)
-                        }
-                        placeholder="Catatan: less sugar, tanpa es…"
-                        className="mt-2 h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] font-medium text-ink outline-none placeholder:text-[#b3a196] focus:border-[#f5c9a8]"
-                      />
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setQty(line.menu.id, line.qty - 1)}
-                            className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line bg-white text-[#6b5a50]"
-                            aria-label="Kurangi"
-                          >
-                            <Minus size={13} />
-                          </button>
-                          <QuantityInput
-                            name={line.menu.name}
-                            qty={line.qty}
-                            onChange={(qty) => setQty(line.menu.id, qty)}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setQty(line.menu.id, line.qty + 1)}
-                            className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line bg-white text-[#6b5a50]"
-                            aria-label="Tambah"
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </div>
+                      {line.modifiers.length > 0 && (
+                        <p className="mt-2 wrap-anywhere text-xs leading-relaxed text-muted">{modifierText(line.modifiers)}</p>
+                      )}
+                      {line.note && <p className="mt-1 wrap-anywhere text-xs text-muted">Catatan: {line.note}</p>}
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setCustomizing({ menu: line.menu, line })}
+                        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-brand transition hover:text-brand-deep focus-visible:outline-2 focus-visible:outline-brand-deep"
+                      >
+                        <Pencil size={13} aria-hidden /> Ubah pesanan
+                      </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <QuantityStepper name={line.menu.name} qty={line.qty} onChange={qty => setQty(line.id, qty)} />
                         <p className="tabular ml-auto text-[12px] font-extrabold text-ink">
-                          {rupiah(line.menu.price * line.qty)}
+                          {rupiah(line.unitPrice * line.qty)}
                         </p>
                       </div>
                     </div>
@@ -1057,6 +1013,15 @@ export default function KasirPage() {
         </aside>
       </div>
 
+      {customizing && (
+        <OrderItemDialog
+          {...customizing}
+          groups={groupsByMenu.get(customizing.menu.id) ?? []}
+          close={() => setCustomizing(null)}
+          save={saveItem}
+        />
+      )}
+
       {/* Open Store Modal (Quick Stock Confirmation) */}
       {openStoreModalOpen ? (
         <OpenStoreModal
@@ -1202,7 +1167,7 @@ export default function KasirPage() {
 
                       <p className="mt-2 text-[12px] text-muted">
                         {sale.items
-                          .map((i) => `${i.qty}× ${i.name}`)
+                          .map(i => [i.qty + "× " + i.name, modifierText(i.modifiers), i.note].filter(Boolean).join(" · "))
                           .join(", ")}
                       </p>
 

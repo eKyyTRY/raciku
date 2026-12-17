@@ -1,3 +1,4 @@
+import { readModifiers, validGroup } from "@/lib/modifiers";
 import {
   journalForExpense,
   journalForOpeningCapital,
@@ -192,6 +193,7 @@ function normalizeSale(
         unitPrice,
         unitHpp,
         cogsTotal,
+        modifiers: readModifiers(item.modifiers),
         note: typeof item.note === "string" ? item.note : undefined,
       };
     });
@@ -590,6 +592,7 @@ export function migrateToStoreSnapshot(
   }
 
   return {
+    modifierGroups: Array.isArray(raw.modifierGroups) ? raw.modifierGroups.slice(0, MAX_IMPORT_ITEMS).filter(validGroup) : [],
     menus,
     ingredients,
     recipes,
