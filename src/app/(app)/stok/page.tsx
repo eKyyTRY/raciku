@@ -1417,8 +1417,6 @@ export default function StokPage() {
     verifications,
     settings,
     recordPurchase,
-    settlePayable,
-    recordOpname,
     recordWaste,
     updateStockPrice,
     addIngredient,
@@ -1430,6 +1428,7 @@ export default function StokPage() {
   const [purchasedBatch, setPurchasedBatch] = useState(false);
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<ModalState>(null);
+  const pay = useSettlePayable(showNotice);
   const [paymentAccount, setPaymentAccount] = useState<"1100" | "1110">("1100");
   const [stockCardIngredient, setStockCardIngredient] =
     useState<Ingredient | null>(null);
@@ -2145,15 +2144,8 @@ export default function StokPage() {
                       {isOwner ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            const res = settlePayable("purchase", pur.id, undefined, undefined, paymentAccount);
-                            if (res.ok) {
-                              showNotice(
-                                `Utang ke ${pur.supplierName} (${rupiah(res.data.paidAmount)}) telah dilunasi.`,
-                              );
-                            }
-                          }}
-                          className="mt-2.5 h-11 w-full rounded-full bg-brand-deep text-[10.5px] font-bold text-white transition hover:bg-[#7c2d12]"
+                          onClick={() => pay("purchase", pur.id, pur.supplierName + " · " + pur.ingredientName, remaining, paymentAccount)}
+                          className="mt-2.5 h-11 w-full rounded-full bg-brand-deep text-[12px] font-bold text-white transition hover:bg-[#7c2d12]"
                         >
                           Bayar Utang ({rupiah(remaining)})
                         </button>
