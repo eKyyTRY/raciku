@@ -1,3 +1,4 @@
+import { modifierText } from "@/lib/modifiers";
 import type { SaleRecord } from "@/types/racik";
 import { jakartaDateLabel, jakartaTimeLabel, rupiah } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ export function printSaleReceipt(
         <div class="item">
           <div class="item-name">${escapeHtml(item.name)}</div>
           <div class="item-total"><span>${item.qty} × ${rupiah(item.unitPrice)}</span><b>${rupiah(item.qty * item.unitPrice)}</b></div>
+          ${item.modifiers?.length ? `<div class="note">${escapeHtml(modifierText(item.modifiers))}</div>` : ""}
           ${item.note ? `<div class="note">${escapeHtml(item.note)}</div>` : ""}
         </div>`,
     )
