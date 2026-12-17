@@ -88,14 +88,14 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="text-[11px] text-[#6b5a50]">
+        <p className="text-[12px] text-[#6b5a50]">
           Kata sandi peka huruf besar/kecil · diverifikasi dengan Argon2id.
         </p>
 
         {state.error ? (
           <p
             role="alert"
-            className="rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-600"
+            className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"
           >
             {state.error}
           </p>
@@ -111,7 +111,7 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-3 text-right text-[11px]">
+      <p className="mt-3 text-right text-[12px]">
         <Link
           href="/lupa-sandi"
           className="font-semibold text-[#6b5a50] hover:text-brand-deep hover:underline"

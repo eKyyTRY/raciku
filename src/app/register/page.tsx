@@ -196,17 +196,17 @@ export default function RegisterPage() {
         <PasswordRequirements password={password} compact />
 
         {confirmMatched ? (
-          <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+          <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
             <Check size={13} className="shrink-0" />
             Konfirmasi kata sandi cocok.
           </p>
         ) : confirmMismatch ? (
-          <p className="rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-600">
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600">
             Konfirmasi kata sandi belum sama (peka huruf besar/kecil).
           </p>
         ) : null}
 
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-[#fdfaf8] p-3 text-[11.5px] leading-relaxed text-[#6b5a50]">
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-[#fdfaf8] p-3 text-[12px] leading-relaxed text-[#6b5a50]">
           <input
             type="checkbox"
             name="terms"
@@ -241,7 +241,7 @@ export default function RegisterPage() {
         {state.error ? (
           <p
             role="alert"
-            className="rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-600"
+            className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"
           >
             {state.error}
           </p>
@@ -257,7 +257,7 @@ export default function RegisterPage() {
         </button>
 
         {!pending && disabledReason ? (
-          <p className="text-center text-[11px] font-medium text-[#6b5a50]">
+          <p className="text-center text-[12px] font-medium text-[#6b5a50]">
             {disabledReason}
           </p>
         ) : null}

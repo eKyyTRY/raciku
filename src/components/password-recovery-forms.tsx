@@ -37,7 +37,7 @@ export function RequestPasswordResetForm() {
     <form onSubmit={submit} className="space-y-3.5">
       <label
         htmlFor="reset-request-email"
-        className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
+        className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
       >
         Email akun
         <input
@@ -53,12 +53,12 @@ export function RequestPasswordResetForm() {
         />
       </label>
       {error ? (
-        <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+        <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">
           {error}
         </p>
       ) : null}
       {message ? (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
           {message}
         </p>
       ) : null}
@@ -69,7 +69,7 @@ export function RequestPasswordResetForm() {
       >
         {pending ? "Mengirim permintaan…" : "Kirim tautan reset"}
       </button>
-      <p className="text-center text-[11px] text-muted">
+      <p className="text-center text-[12px] text-muted">
         <Link href="/login" className="font-semibold text-brand-deep hover:underline">
           Kembali ke Masuk
         </Link>
@@ -128,10 +128,10 @@ export function ResetPasswordForm() {
   if (!token && message) {
     return (
       <div className="space-y-3">
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2.5 text-[11px] font-semibold text-emerald-700">
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700">
           {message}
         </p>
-        <Link href="/login" className="block text-center text-[11px] font-bold text-brand-deep hover:underline">
+        <Link href="/login" className="block text-center text-[12px] font-bold text-brand-deep hover:underline">
           Kembali ke Masuk
         </Link>
       </div>
@@ -142,7 +142,7 @@ export function ResetPasswordForm() {
     <form onSubmit={submit} className="space-y-3.5">
       <label
         htmlFor="reset-new-password"
-        className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
+        className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
       >
         Kata sandi baru
         <input
@@ -158,7 +158,7 @@ export function ResetPasswordForm() {
       <PasswordRequirements password={newPassword} compact />
       <label
         htmlFor="reset-confirm-password"
-        className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
+        className="block text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b5a50]"
       >
         Ulangi kata sandi baru
         <input
@@ -172,12 +172,12 @@ export function ResetPasswordForm() {
         />
       </label>
       {error ? (
-        <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+        <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700">
           {error}
         </p>
       ) : null}
       {message ? (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
           {message}
         </p>
       ) : null}
@@ -191,14 +191,14 @@ export function ResetPasswordForm() {
     </form>
   ) : (
     <div className="space-y-3">
-      <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-[11px] font-semibold text-amber-900">
+      <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-amber-900">
         Tautan reset tidak valid atau sudah kedaluwarsa. Minta tautan baru.
       </p>
-      <Link href="/lupa-sandi" className="block text-center text-[11px] font-bold text-brand-deep hover:underline">
+      <Link href="/lupa-sandi" className="block text-center text-[12px] font-bold text-brand-deep hover:underline">
         Minta tautan reset baru
       </Link>
       {message ? (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
           {message} <Link href="/login" className="underline">Masuk</Link>
         </p>
       ) : null}

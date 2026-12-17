@@ -22,12 +22,12 @@ export function PasswordRequirements({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-ink">
+        <span className="text-[12px] font-bold text-ink">
           Syarat Kata Sandi (peka huruf besar/kecil)
         </span>
         <span
           className={cn(
-            "text-[10.5px] font-bold",
+            "text-[12px] font-bold",
             evaluation.strengthLabel === "Kuat"
               ? "text-emerald-700"
               : evaluation.strengthLabel === "Cukup"
@@ -69,7 +69,7 @@ export function PasswordRequirements({
           <li
             key={rule.id}
             className={cn(
-              "flex items-center gap-2 text-[11px] transition-colors",
+              "flex items-center gap-2 text-[12px] transition-colors",
               rule.passed ? "font-semibold text-emerald-700" : "text-[#6b5a50]",
             )}
           >
@@ -81,7 +81,7 @@ export function PasswordRequirements({
             <span>
               {rule.label}
               {rule.id === "alphanumeric8" ? (
-                <span className="tabular ml-1 text-[10px] opacity-80">
+                <span className="tabular ml-1 text-[12px] opacity-80">
                   ({Math.min(alnumCount, 8)}/8)
                 </span>
               ) : null}
