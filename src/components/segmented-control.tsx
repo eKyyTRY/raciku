@@ -42,7 +42,9 @@ export function SegmentedControl<T extends string | number>({
 
     align();
     const observer = new ResizeObserver(align);
-    buttons.forEach((button) => observer.observe(button));
+    // Responsive padding and gaps can change while text keeps the same width.
+    observer.observe(root, { box: "border-box" });
+    buttons.forEach((button) => observer.observe(button, { box: "border-box" }));
     return () => observer.disconnect();
   }, [index, options.length]);
 
