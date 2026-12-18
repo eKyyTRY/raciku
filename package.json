@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "node tests/e2e-brave.mjs"
@@ -12,6 +12,7 @@
   "dependencies": {
     "@hcaptcha/react-hcaptcha": "^2.2.0",
     "@supabase/server": "^1.10.0",
+    "@supabase/supabase-js": "^2.120.1",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",

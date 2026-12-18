@@ -19,8 +19,15 @@ import {
 } from "@/lib/security/sanitize";
 import { extractSessionFromCookieHeader } from "@/lib/security/session-token";
 import { isSameOriginRequest } from "@/lib/security/origin";
+import {
+  broadcastWorkspaceChanged,
+  createWorkspaceRealtimeBootstrap,
+} from "@/lib/security/workspace-realtime";
 import { readLimitedBodyText } from "@/lib/security/request-body";
-import { getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
+import {
+  getSupabaseConfig,
+  isHostedProduction,
+} from "@/lib/security/server-env";
 import { groupsFor, quote, sameModifiers } from "@/lib/modifiers";
 import { deductStockForSale, recordOpnameReconciliation, recordPurchaseWithReconciliation, recordWasteMovement, restoreStockForVoid } from "@/lib/engines/inventory";
 import { journalForOpname, journalForPurchase, journalForSale, journalForVoid, journalForWaste } from "@/lib/engines/accounting";
@@ -516,6 +523,28 @@ export async function GET(request: Request) {
     const auth = await authenticateRequest(request);
     if (!auth.ok) return auth.response;
 
+    const readLimit = await checkAuthRateLimitDistributed(
+      `workspace-read:${auth.email}`,
+      120,
+    );
+    if (!readLimit.allowed) {
+      return NextResponse.json(
+        safeErrorPayload(
+          "Terlalu banyak permintaan data. Coba lagi sebentar.",
+          "RATE_LIMIT_EXCEEDED",
+        ),
+        { status: 429, headers: securityJsonHeaders() },
+      );
+    }
+
+    if (new URL(request.url).searchParams.get("realtime") === "1") {
+      const realtimeConfig = createWorkspaceRealtimeBootstrap(auth.workspaceKey);
+      return NextResponse.json(
+        realtimeConfig ?? { enabled: false },
+        { status: 200, headers: securityJsonHeaders() },
+      );
+    }
+
     const { record, mode } = await loadWorkspaceSnapshot(auth.workspaceKey);
     const snapshot = record?.snapshot ?? null;
     return NextResponse.json(
@@ -678,6 +707,10 @@ export async function PUT(request: Request) {
         ),
         { status: saved.conflict ? 409 : 500, headers: securityJsonHeaders() },
       );
+    }
+
+    if (saved.mode === "supabase") {
+      await broadcastWorkspaceChanged(auth.workspaceKey, saved.updatedAt);
     }
 
     return NextResponse.json(

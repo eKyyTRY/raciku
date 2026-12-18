@@ -53,6 +53,7 @@ import {
   sanitizeSettingsPatch,
 } from "@/lib/security/sanitize";
 import { onboardingSeedKey } from "@/lib/workspace";
+import { subscribeToWorkspaceChanges } from "@/lib/workspace-realtime-client";
 import { SEEDED_FREE_ACCOUNT_EMAIL } from "@/lib/sample-workspace";
 import {
   createClosedStoreSession,
@@ -690,12 +691,44 @@ export function DataProvider({
       dispatch({ type: "hydrate", snapshot: next, dirty: false });
     };
 
-    const interval = window.setInterval(() => void refreshFromServer(), 10_000);
+    let unsubscribeRealtime = () => {};
+    let disposed = false;
+    let fallbackInterval: number | undefined;
+    const startFallbackPolling = () => {
+      if (disposed || fallbackInterval !== undefined) return;
+      fallbackInterval = window.setInterval(() => void refreshFromServer(), 10_000);
+    };
+    const stopFallbackPolling = () => {
+      if (fallbackInterval === undefined) return;
+      window.clearInterval(fallbackInterval);
+      fallbackInterval = undefined;
+    };
+
+    startFallbackPolling();
+    void subscribeToWorkspaceChanges(
+      () => {
+        if (!disposed) void refreshFromServer();
+      },
+      (connected) => {
+        if (connected) {
+          stopFallbackPolling();
+          if (!disposed) void refreshFromServer();
+        } else {
+          startFallbackPolling();
+        }
+      },
+    ).then((unsubscribe) => {
+      if (disposed) unsubscribe();
+      else unsubscribeRealtime = unsubscribe;
+    });
+
     window.addEventListener("focus", refreshFromServer);
     document.addEventListener("visibilitychange", refreshFromServer);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      disposed = true;
+      stopFallbackPolling();
+      unsubscribeRealtime();
       window.removeEventListener("focus", refreshFromServer);
       document.removeEventListener("visibilitychange", refreshFromServer);
     };

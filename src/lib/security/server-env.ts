@@ -1,3 +1,14 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+type SigningJwk = import("node:crypto").JsonWebKey & {
+  kid?: string;
+  alg?: string;
+  use?: string;
+  key_ops?: string[];
+  ext?: boolean;
+};
+
 /**
  * Server-only environment and secret accessor.
  * Guards at runtime against accidental execution inside browser bundles
@@ -15,7 +26,6 @@ function assertServerContext(): void {
     throw new Error("Akses modul konfigurasi server tidak diizinkan di browser.");
   }
 }
-
 export function isHostedProduction(): boolean {
   assertServerContext();
   return (
@@ -50,6 +60,75 @@ export function getSupabaseConfig(): {
     "";
   if (!url || !serverKey) return null;
   return { url, serverKey };
+}
+
+export function getSupabaseRealtimePublicConfig(): {
+  url: string;
+  anonKey: string;
+} | null {
+  assertServerContext();
+  const url = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    process.env.SUPABASE_URL?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!url || !anonKey || !/^https:\/\//i.test(url)) return null;
+  return { url, anonKey };
+}
+
+export function getSupabaseRealtimeSigningConfig(): {
+  keyId: string;
+  privateKey: string | SigningJwk;
+} | null {
+  assertServerContext();
+  const configuredKeyId = process.env.SUPABASE_REALTIME_SIGNING_KEY_ID?.trim() ?? "";
+  const configuredRawKey = process.env.SUPABASE_REALTIME_SIGNING_KEY?.trim() ?? "";
+  const keyFile = process.env.SUPABASE_REALTIME_SIGNING_KEY_FILE?.trim() ?? "";
+  let rawKey = configuredRawKey;
+  if (!rawKey && keyFile) {
+    try {
+      rawKey = readFileSync(path.resolve(process.cwd(), keyFile), "utf8").trim();
+    } catch {
+      return null;
+    }
+  }
+  rawKey = rawKey.replaceAll("\\n", "\n");
+  let privateKey: string | SigningJwk;
+  let embeddedKeyId = "";
+  if (rawKey.startsWith("[") || rawKey.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(rawKey) as
+        | SigningJwk
+        | SigningJwk[]
+        | (SigningJwk & { keys?: SigningJwk[] });
+      const availableKeys = Array.isArray(parsed)
+        ? parsed
+        : "keys" in parsed && Array.isArray(parsed.keys)
+          ? parsed.keys
+          : [parsed];
+      const privateKeys = availableKeys.filter(
+        (item) => item.kty === "EC" && item.crv === "P-256" && item.d,
+      );
+      const jwk = configuredKeyId
+        ? privateKeys.find((item) => item.kid === configuredKeyId)
+        : privateKeys.length === 1
+          ? privateKeys[0]
+          : undefined;
+      if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.d) return null;
+      privateKey = jwk;
+      embeddedKeyId = typeof jwk.kid === "string" ? jwk.kid : "";
+    } catch {
+      return null;
+    }
+  } else if (rawKey.includes("PRIVATE KEY") && configuredKeyId) {
+    privateKey = rawKey;
+  } else {
+    return null;
+  }
+  const keyId = configuredKeyId || embeddedKeyId;
+  if (!keyId || keyId.length > 128) return null;
+  return { keyId, privateKey };
 }
 
 export function getUpstashRedisConfig(): {

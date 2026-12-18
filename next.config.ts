@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const configuredSupabaseOrigin = (() => {
+  try {
+    const value = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+    return value ? new URL(value).origin : "";
+  } catch {
+    return "";
+  }
+})();
+const supabaseConnectSources = configuredSupabaseOrigin
+  ? `${configuredSupabaseOrigin} ${configuredSupabaseOrigin.replace(/^https:/, "wss:")}`
+  : "https://*.supabase.co wss://*.supabase.co";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -9,7 +20,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https://hcaptcha.com https://*.hcaptcha.com",
   "font-src 'self' data:",
   "frame-src https://hcaptcha.com https://*.hcaptcha.com",
-  `connect-src 'self' https://hcaptcha.com https://*.hcaptcha.com${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' https://hcaptcha.com https://*.hcaptcha.com ${supabaseConnectSources}${isDev ? " ws: wss:" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -22,6 +33,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    useTypeScriptCli: false,
     instantInsights: {
       validationLevel: "manual-warning",
     },
