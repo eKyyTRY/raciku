@@ -44,9 +44,13 @@ export function LandingNav({ brand, action }: { brand: ReactNode; action: ReactN
           <a href="#konsultan">Konsultan AI</a>
           <a href="#alur">Alur Kerja</a>
           <a href="#faq">Tanya Jawab</a>
-          <Link href="/login">Masuk</Link>
-          {action}
+          <Link href="/login" className="login-link nav-login-mobile">Masuk</Link>
+          <div className="nav-action-mobile">{action}</div>
         </nav>
+        <div className="nav-action">
+          <Link href="/login" className="login-link">Masuk</Link>
+          {action}
+        </div>
       </div>
     </header>
   );

@@ -424,10 +424,66 @@ export default function LandingPage() {
           </div>
         </section>
       </LandingMain>
-      <footer className="frame">
-        <Brand />
-        <Link href="/login">Masuk</Link>
-        <Register />
+      <footer className="frame landing-footer">
+        <div className="footer-cta">
+          <div>
+            <p className="footer-eyebrow">Raciku</p>
+            <h2>Siap merapikan catatan usahamu?</h2>
+            <p className="footer-cta-text">
+              Mulai dari resep, kasir, stok bahan, sampai laporan keuangan
+              dalam satu tempat yang saling terhubung.
+            </p>
+          </div>
+          <div className="footer-cta-actions">
+            <Register />
+            <a href="#produk" className="footer-ghost">Pelajari fitur</a>
+          </div>
+        </div>
+
+        <div className="footer-grid">
+          <div className="footer-brand">
+            <Brand />
+            <p className="footer-desc">
+              Platform manajemen usaha kuliner untuk UMKM: resep, HPP, kasir
+              POS, stok, laporan SAK EMKM, dan prediksi arus kas.
+            </p>
+            <p className="footer-note">
+              Local-first · PWA · Role-based access
+            </p>
+          </div>
+
+          <div>
+            <p className="footer-title">Produk</p>
+            <nav className="footer-col" aria-label="Tautan produk">
+              <a href="#produk">Fitur utama</a>
+              <a href="#konsultan">Konsultan AI</a>
+              <a href="#alur">Alur kerja</a>
+              <a href="#faq">Tanya jawab</a>
+            </nav>
+          </div>
+
+          <div>
+            <p className="footer-title">Legal</p>
+            <nav className="footer-col" aria-label="Tautan legal">
+              <Link href="/syarat-ketentuan">Syarat &amp; Ketentuan</Link>
+              <Link href="/kebijakan-privasi">Kebijakan Privasi</Link>
+            </nav>
+          </div>
+
+          <div>
+            <p className="footer-title">Akun</p>
+            <nav className="footer-col" aria-label="Tautan akun">
+              <Link href="/login">Masuk</Link>
+              <Link href="/register">Daftar Sekarang</Link>
+              <Link href="/lupa-sandi">Lupa kata sandi</Link>
+            </nav>
+          </div>
+        </div>
+
+        <div className="footer-bottom">
+          <p>© 2026 Raciku. Seluruh hak cipta dilindungi.</p>
+          <p>Dibangun untuk UMKM kuliner Indonesia.</p>
+        </div>
       </footer>
     </div>
   );
