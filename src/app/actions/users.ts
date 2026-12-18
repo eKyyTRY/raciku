@@ -12,6 +12,7 @@ import {
   type PublicAccount,
 } from "@/lib/security/account-store";
 import { checkAuthRateLimitDistributed } from "@/lib/security/rate-limit";
+import { getSupabaseConfig } from "@/lib/security/server-env";
 import { getSession } from "@/lib/session";
 import type { StaffPermissions, UserRole } from "@/types/racik";
 
@@ -69,7 +70,10 @@ export async function createStaffAction(input: {
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
-  await persistAccountToSupabase(res.account.email);
+  const saved = await persistAccountToSupabase(res.account.email);
+  if (getSupabaseConfig() && !saved) {
+    return { ok: false, error: "Akun belum tersimpan. Coba lagi sebentar." };
+  }
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }
@@ -115,7 +119,10 @@ export async function updateStaffAction(input: {
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
-  await persistAccountToSupabase(res.account.email);
+  const saved = await persistAccountToSupabase(res.account.email);
+  if (getSupabaseConfig() && !saved) {
+    return { ok: false, error: "Perubahan belum tersimpan. Coba lagi sebentar." };
+  }
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }
@@ -150,7 +157,10 @@ export async function deleteStaffAction(
   if (!res.ok) {
     return { ok: false, error: res.error };
   }
-  await removeAccountFromSupabase(targetEmail);
+  const removed = await removeAccountFromSupabase(targetEmail);
+  if (getSupabaseConfig() && !removed) {
+    return { ok: false, error: "Penghapusan belum tersimpan. Coba lagi sebentar." };
+  }
 
   return { ok: true, data: listWorkspaceAccounts(session.workspaceKey) };
 }

@@ -973,7 +973,10 @@ describe("7. Double-entry invariants, multi-period Neraca, GL 1300 parity, Arus 
       stOct.cashFlowStatement.openingCash + stOct.cashFlowStatement.netCashFlow,
       stOct.cashFlowStatement.closingCash,
     );
-    assert.equal(stOct.cashFlowStatement.closingCash, stOct.balanceSheet.assets.cash);
+    assert.equal(
+      stOct.cashFlowStatement.closingCash,
+      stOct.balanceSheet.assets.cash + stOct.balanceSheet.assets.bank,
+    );
 
     // Period 2 (November 2026):
     // 6. Settle purchase payable & expense payable, plus cash sale + waste + prive
@@ -1034,7 +1037,10 @@ describe("7. Double-entry invariants, multi-period Neraca, GL 1300 parity, Arus 
       stNov.cashFlowStatement.openingCash + stNov.cashFlowStatement.netCashFlow,
       stNov.cashFlowStatement.closingCash,
     );
-    assert.equal(stNov.cashFlowStatement.closingCash, stNov.balanceSheet.assets.cash);
+    assert.equal(
+      stNov.cashFlowStatement.closingCash,
+      stNov.balanceSheet.assets.cash + stNov.balanceSheet.assets.bank,
+    );
   });
 });
 
@@ -1080,7 +1086,10 @@ describe("8. buildDemoSnapshot() validation", () => {
       st.cashFlowStatement.openingCash + st.cashFlowStatement.netCashFlow,
       st.cashFlowStatement.closingCash,
     );
-    assert.equal(st.cashFlowStatement.closingCash, st.balanceSheet.assets.cash);
+    assert.equal(
+      st.cashFlowStatement.closingCash,
+      st.balanceSheet.assets.cash + st.balanceSheet.assets.bank,
+    );
     assert.ok(st.incomeStatement.revenueNet > 0);
     assert.ok(st.incomeStatement.cogs > 0);
   });

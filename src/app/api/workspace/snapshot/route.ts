@@ -14,29 +14,20 @@ import {
   isPlainObject,
 } from "@/lib/security/sanitize";
 import { extractSessionFromCookieHeader } from "@/lib/security/session-token";
+import { isSameOriginRequest } from "@/lib/security/origin";
+import { readLimitedBodyText } from "@/lib/security/request-body";
+import { getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
+import { groupsFor, quote, sameModifiers } from "@/lib/modifiers";
+import { deductStockForSale, recordOpnameReconciliation, recordPurchaseWithReconciliation, recordWasteMovement, restoreStockForVoid } from "@/lib/engines/inventory";
+import { journalForOpname, journalForPurchase, journalForSale, journalForVoid, journalForWaste } from "@/lib/engines/accounting";
+import { createClosedStoreSession, createOpenStoreSession } from "@/lib/store-sessions";
 import {
   loadWorkspaceSnapshot,
   saveWorkspaceSnapshot,
 } from "@/lib/security/workspace-store";
 import type { StaffPermissions, StoreSnapshot, UserRole } from "@/types/racik";
 
-const ALLOWED_PUT_KEYS = ["snapshot"] as const;
-
-function isOriginAllowed(request: Request): boolean {
-  const origin = request.headers.get("origin")?.trim();
-  if (!origin) return true;
-  const host = (
-    request.headers.get("x-forwarded-host") ??
-    request.headers.get("host") ??
-    ""
-  ).trim();
-  if (!host) return true;
-  try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
-  } catch {
-    return false;
-  }
-}
+const ALLOWED_PUT_KEYS = ["snapshot", "expectedUpdatedAt"] as const;
 
 async function authenticateRequest(request: Request): Promise<
   | {
@@ -77,7 +68,16 @@ async function authenticateRequest(request: Request): Promise<
     };
   }
 
-  await syncAccountStoreWithSupabase();
+  const accountSync = await syncAccountStoreWithSupabase();
+  if ((!accountSync.ok && getSupabaseConfig()) || (isHostedProduction() && !getSupabaseConfig())) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        safeErrorPayload("Autentikasi sedang tidak tersedia.", "AUTH_STORE_UNAVAILABLE"),
+        { status: 503, headers: securityJsonHeaders() },
+      ),
+    };
+  }
   const liveAccount = getAccountByEmail(sessionCheck.user.email);
   if (!liveAccount) {
     return {
@@ -103,6 +103,16 @@ async function authenticateRequest(request: Request): Promise<
       ),
     };
   }
+  const passwordChangedAt = Date.parse(liveAccount.passwordChangedAt ?? "");
+  if (Number.isFinite(passwordChangedAt) && (sessionCheck.user.issuedAt ?? 0) < passwordChangedAt) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        safeErrorPayload("Sesi berakhir setelah kata sandi diubah. Silakan masuk kembali.", "SESSION_REVOKED"),
+        { status: 401, headers: securityJsonHeaders() },
+      ),
+    };
+  }
 
   return {
     ok: true,
@@ -122,59 +132,299 @@ function enforceCashierWriteScope(
   existing: StoreSnapshot | null,
   incoming: StoreSnapshot,
   permissions: StaffPermissions,
+  actorEmail: string,
+  actorName: string,
 ): StoreSnapshot {
   if (!existing) {
-    return { ...incoming, modifierGroups: [] };
+    throw new Error("Pemilik perlu menyinkronkan data toko sebelum akun kasir digunakan.");
   }
+
+  const existingSales = new Map(existing.sales.map((sale) => [sale.id, sale]));
+  const incomingSales = new Map(incoming.sales.map((sale) => [sale.id, sale]));
+  const now = Date.now();
+  const safeSales = existing.sales.map((sale) => {
+    const candidate = incomingSales.get(sale.id);
+    if (
+      !candidate ||
+      sale.status === "voided" ||
+      sale.voidedAt ||
+      !candidate.voidedAt ||
+      !permissions.posVoidRecent
+    ) return sale;
+    const age = now - Date.parse(sale.occurredAt);
+    if (!Number.isFinite(age) || age < 0 || age > 5 * 60_000) return sale;
+    return {
+      ...sale,
+      status: "voided" as const,
+      voidedAt: new Date(now).toISOString(),
+      voidedByEmail: undefined,
+    };
+  });
+  const safeSalesIds = new Set(safeSales.map((sale) => sale.id));
+  const appendedSales = permissions.posCheckout
+    ? incoming.sales.filter((sale) => !safeSalesIds.has(sale.id))
+    : [];
+  if (new Set(appendedSales.map((sale) => sale.id)).size !== appendedSales.length) {
+    throw new Error("ID transaksi ganda dalam satu sinkronisasi.");
+  }
+  let workingIngredients = existing.ingredients;
+  const generatedMovements = [] as StoreSnapshot["movements"];
+  const generatedVerifications = [] as StoreSnapshot["verifications"];
+  const generatedJournals = [] as StoreSnapshot["journals"];
+  const generatedPurchases = [] as StoreSnapshot["purchases"];
+  const canonicalSales = [...safeSales];
+  const menus = existing.menus.map((menu) => ({ ...menu }));
+  let canonicalSessions = [...(existing.storeSessions ?? [])];
+  if (permissions.posCheckout) {
+    const oldSessionIds = new Set(canonicalSessions.map((session) => session.id));
+    const newOpenSessions = (incoming.storeSessions ?? []).filter((session) => !oldSessionIds.has(session.id));
+    if (newOpenSessions.length > 1) throw new Error("Hanya satu shift baru yang dapat dibuka dalam satu sinkronisasi.");
+    for (const candidate of newOpenSessions) {
+      if (candidate.status !== "open" || !/^ses-[\w-]{3,120}$/.test(candidate.id)) throw new Error("Data pembukaan shift tidak valid.");
+      const opened = createOpenStoreSession({
+        snapshot: existing,
+        actorEmail,
+        actorName,
+        openingNote: candidate.openingNote,
+        flaggedIngredientIds: candidate.openingStock.filter((item) => item.flagged).map((item) => item.ingredientId),
+        ingredientNotes: Object.fromEntries(candidate.openingStock.filter((item) => item.note).map((item) => [item.ingredientId, item.note!])),
+      });
+      if (!opened.ok) throw new Error(opened.error);
+      canonicalSessions.unshift({ ...opened.session, id: candidate.id });
+    }
+  }
+
+  for (const candidate of appendedSales) {
+    if (candidate.status !== "completed" || candidate.voidedAt) {
+      throw new Error("Transaksi baru harus berstatus selesai.");
+    }
+    const activeSession = canonicalSessions.find(
+      (session) => session.id === candidate.sessionId && session.status === "open",
+    );
+    if (!activeSession) throw new Error("Sesi kasir aktif tidak ditemukan di server.");
+    if (!candidate.items.length || candidate.items.length > 100) {
+      throw new Error("Jumlah baris transaksi tidak valid.");
+    }
+    const occurredAtMs = Date.parse(candidate.occurredAt);
+    if (!Number.isFinite(occurredAtMs) || occurredAtMs > Date.now() + 5 * 60_000) {
+      throw new Error("Waktu transaksi tidak valid.");
+    }
+    const deductionItems = candidate.items.map((item) => {
+      if (!Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > 999) {
+        throw new Error("Jumlah menu harus bilangan bulat antara 1 dan 999.");
+      }
+      const menu = menus.find((entry) => entry.id === item.menuId);
+      if (!menu || menu.status === "Nonaktif") throw new Error("Menu transaksi tidak tersedia.");
+      const picks = (item.modifiers ?? []).map((modifier) => ({
+        groupId: modifier.groupId,
+        optionId: modifier.optionId,
+        qty: modifier.qty,
+      }));
+      const selectedGroups = groupsFor(existing.modifierGroups ?? [], menu);
+      const priced = quote(menu, selectedGroups, picks);
+      if (priced.error || !sameModifiers(priced.modifiers, item.modifiers ?? [])) {
+        throw new Error("Pilihan add-on transaksi tidak sesuai katalog.");
+      }
+      return {
+        menuId: menu.id,
+        qty: item.qty,
+        note: item.note,
+        unitPrice: priced.unitPrice,
+        modifiers: priced.modifiers,
+      };
+    });
+    const deduction = deductStockForSale({
+      items: deductionItems,
+      menus,
+      recipes: existing.recipes,
+      ingredients: workingIngredients,
+      saleId: candidate.id,
+      occurredAt: candidate.occurredAt,
+    });
+    const subtotal = deduction.itemSpecs.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+    const discount = Math.round(candidate.discount);
+    if (!Number.isSafeInteger(discount) || discount < 0 || discount > subtotal) {
+      throw new Error("Diskon transaksi tidak valid.");
+    }
+    if (!["Tunai", "QRIS", "Kartu", "Transfer"].includes(candidate.paymentMethod)) {
+      throw new Error("Metode pembayaran tidak valid.");
+    }
+    const mdrPct = candidate.mdrPct;
+    if (!Number.isFinite(mdrPct) || mdrPct < 0 || mdrPct > 100) {
+      throw new Error("Persentase biaya pembayaran tidak valid.");
+    }
+    const total = subtotal - discount;
+    const mdrAmount = Math.round(total * mdrPct / 100);
+    const sale = {
+      ...candidate,
+      items: deduction.itemSpecs,
+      subtotal,
+      discount,
+      total,
+      mdrAmount,
+      netCashIn: total - mdrAmount,
+      status: "completed" as const,
+      voidedAt: undefined,
+      voidedByEmail: undefined,
+      negativeStockTriggered: deduction.negativeStockTriggered,
+      createdByEmail: undefined,
+    };
+    workingIngredients = deduction.ingredients;
+    generatedMovements.push(...deduction.newMovements);
+    generatedVerifications.push(...deduction.newVerifications);
+    generatedJournals.push(journalForSale(sale, deduction.cogsTotal));
+    for (const item of deduction.itemSpecs) {
+      const menu = menus.find((entry) => entry.id === item.menuId);
+      if (menu) menu.sold += item.qty;
+    }
+    canonicalSales.unshift(sale);
+  }
+  const canonicalVoids = safeSales.map((sale) => {
+    const previous = existingSales.get(sale.id);
+    if (!sale.voidedAt || previous?.voidedAt || !permissions.posVoidRecent) return sale;
+    const restored = restoreStockForVoid({
+      sale: previous ?? sale,
+      movements: [...generatedMovements, ...existing.movements],
+      ingredients: workingIngredients,
+      verifications: [...generatedVerifications, ...existing.verifications],
+      occurredAt: sale.voidedAt,
+    });
+    workingIngredients = restored.ingredients;
+    generatedMovements.push(...restored.newMovements);
+    generatedJournals.push(journalForVoid({ ...previous!, voidedAt: sale.voidedAt }, restored.restoredValue));
+    return { ...previous!, status: "voided" as const, voidedAt: sale.voidedAt };
+  });
+  if (permissions.recordStockPurchase) {
+    for (const purchase of incoming.purchases.filter((item) => !existing.purchases.some((old) => old.id === item.id))) {
+      const ingredient = workingIngredients.find((item) => item.id === purchase.ingredientId);
+      if (!ingredient) throw new Error("Bahan pembelian tidak ditemukan.");
+      if (!["tunai", "bank", "tempo"].includes(purchase.paymentType)) throw new Error("Cara bayar pembelian tidak valid.");
+      const result = recordPurchaseWithReconciliation({
+        ingredient,
+        qtyPurchase: purchase.qtyPurchase,
+        totalCost: purchase.totalCost,
+        paymentType: purchase.paymentType,
+        supplierName: purchase.supplierName,
+        dueDate: purchase.dueDate,
+        occurredAt: new Date().toISOString(),
+        purchaseId: purchase.id,
+        verifications: [...generatedVerifications, ...existing.verifications],
+        note: purchase.note,
+      });
+      workingIngredients = workingIngredients.map((item) => item.id === ingredient.id ? result.ingredient : item);
+      generatedPurchases.push(result.purchase);
+      generatedMovements.push(result.movement);
+      generatedJournals.push(journalForPurchase(result.purchase, result.persediaanDebit, result.priceVariance));
+    }
+  }
+  if (permissions.recordStockOpnameAndWaste) {
+    const newManualMovements = incoming.movements.filter((movement) => !existing.movements.some((old) => old.id === movement.id));
+    const handled = new Set<string>();
+    for (const movement of newManualMovements) {
+      if ((movement.type !== "opname" && movement.type !== "waste") || !movement.referenceId) continue;
+      const type = movement.type;
+      const ref = `${type}:${movement.referenceId}`;
+      if (handled.has(ref)) continue;
+      const ingredient = workingIngredients.find((item) => item.id === movement.ingredientId);
+      if (!ingredient) throw new Error("Bahan stok tidak ditemukan.");
+      const occurredAt = new Date().toISOString();
+      if (type === "opname") {
+        const result = recordOpnameReconciliation({ ingredient, countedQty: movement.balanceAfter, actualUnitCost: movement.unitCost, occurredAt, note: movement.note, verifications: [...generatedVerifications, ...existing.verifications], opnameId: movement.referenceId });
+        workingIngredients = workingIngredients.map((item) => item.id === ingredient.id ? result.ingredient : item);
+        generatedMovements.push(result.movement);
+        if (result.persediaanDelta) generatedJournals.push(journalForOpname(ingredient.name, result.persediaanDelta, result.counterAccount, occurredAt, movement.referenceId));
+      } else {
+        const result = recordWasteMovement({ ingredient, qtyUsage: Math.abs(movement.qty), occurredAt, note: movement.note, wasteId: movement.referenceId });
+        workingIngredients = workingIngredients.map((item) => item.id === ingredient.id ? result.ingredient : item);
+        generatedMovements.push(result.movement);
+        if (result.wasteValue) generatedJournals.push(journalForWaste(ingredient.name, result.wasteValue, occurredAt, movement.referenceId));
+      }
+      handled.add(ref);
+    }
+  }
+  if (permissions.posCheckout) {
+    for (const previous of canonicalSessions.filter((session) => session.status === "open")) {
+      const requested = (incoming.storeSessions ?? []).find((session) => session.id === previous.id);
+      if (requested?.status !== "closed") continue;
+      const closed = createClosedStoreSession({
+        snapshot: {
+          ...existing,
+          sales: [...canonicalSales.filter((sale) => !existingSales.has(sale.id)), ...canonicalVoids, ...canonicalSales.filter((sale) => existingSales.has(sale.id) && !canonicalVoids.some((voided) => voided.id === sale.id))],
+          ingredients: workingIngredients,
+          movements: [...generatedMovements, ...existing.movements],
+          storeSessions: canonicalSessions,
+        },
+        actorEmail,
+        actorName,
+        closingNote: requested.closingNote,
+      });
+      if (!closed.ok) throw new Error(closed.error);
+      canonicalSessions = canonicalSessions.map((session) => session.id === previous.id ? closed.session : session);
+    }
+  }
+  const existingJournalIds = new Set(existing.journals.map((entry) => entry.id));
+  const newJournals = incoming.journals.filter((entry) => {
+    if (existingJournalIds.has(entry.id)) return false;
+    return false;
+  });
 
   return {
     ...incoming,
     demo: existing.demo,
     settings: existing.settings,
     businessContext: existing.businessContext,
-    menus: existing.menus,
+    menus,
     modifierGroups: existing.modifierGroups,
     recipes: existing.recipes,
     expenses: existing.expenses,
     recurringExpenses: existing.recurringExpenses,
     ownerTransactions: existing.ownerTransactions,
-    purchases: permissions.recordStockPurchase
-      ? incoming.purchases
-      : existing.purchases,
-    sales: permissions.posCheckout || permissions.posVoidRecent
-      ? incoming.sales
-      : existing.sales,
-    storeSessions: permissions.posCheckout
-      ? incoming.storeSessions ?? existing.storeSessions
-      : existing.storeSessions,
+    purchases: [...generatedPurchases, ...existing.purchases],
+    sales: [...canonicalSales.filter((sale) => !existingSales.has(sale.id)), ...canonicalVoids, ...canonicalSales.filter((sale) => existingSales.has(sale.id) && !canonicalVoids.some((voided) => voided.id === sale.id))],
+    storeSessions: canonicalSessions,
     ingredients:
       permissions.posCheckout ||
       permissions.posVoidRecent ||
       permissions.recordStockOpnameAndWaste ||
       permissions.recordStockPurchase
-        ? incoming.ingredients
+          ? workingIngredients
         : existing.ingredients,
     movements:
       permissions.posCheckout ||
       permissions.posVoidRecent ||
       permissions.recordStockOpnameAndWaste ||
       permissions.recordStockPurchase
-        ? incoming.movements
+          ? [...generatedMovements, ...existing.movements]
         : existing.movements,
     verifications:
       permissions.posCheckout ||
       permissions.posVoidRecent ||
       permissions.recordStockOpnameAndWaste ||
       permissions.recordStockPurchase
-        ? incoming.verifications
+          ? [...generatedVerifications, ...existing.verifications]
         : existing.verifications,
-    journals:
-      permissions.posCheckout ||
-      permissions.posVoidRecent ||
-      permissions.recordStockOpnameAndWaste ||
-      permissions.recordStockPurchase
-        ? incoming.journals
-        : existing.journals,
+    journals: [...generatedJournals, ...newJournals, ...existing.journals],
+  };
+}
+
+function projectSnapshotForCashier(
+  snapshot: StoreSnapshot,
+  permissions: StaffPermissions,
+): StoreSnapshot {
+  return {
+    ...snapshot,
+    expenses: [],
+    recurringExpenses: [],
+    ownerTransactions: [],
+    journals: [],
+    customAccounts: [],
+    activityLog: [],
+    purchases: permissions.recordStockPurchase ? snapshot.purchases : [],
+    sales:
+      permissions.posCheckout || permissions.viewSalesReport
+        ? snapshot.sales
+        : [],
+    storeSessions: permissions.posCheckout ? snapshot.storeSessions : [],
   };
 }
 
@@ -255,9 +505,13 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
 
     const { record, mode } = await loadWorkspaceSnapshot(auth.workspaceKey);
+    const snapshot = record?.snapshot ?? null;
     return NextResponse.json(
       {
-        snapshot: record?.snapshot ?? null,
+        snapshot:
+          snapshot && auth.role === "cashier"
+            ? projectSnapshotForCashier(snapshot, auth.permissions)
+            : snapshot,
         updatedAt: record?.updatedAt ?? null,
         storageMode: mode,
       },
@@ -276,7 +530,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    if (!isOriginAllowed(request)) {
+    if (!isSameOriginRequest(request)) {
       return NextResponse.json(
         safeErrorPayload(
           "Permintaan lintas origin tidak diizinkan.",
@@ -314,8 +568,8 @@ export async function PUT(request: Request) {
       );
     }
 
-    const rawText = await request.text();
-    if (Buffer.byteLength(rawText, "utf8") > MAX_CHAT_BODY_BYTES) {
+    const rawText = await readLimitedBodyText(request, MAX_CHAT_BODY_BYTES);
+    if (rawText === null) {
       return NextResponse.json(
         safeErrorPayload(
           "Ukuran data toko melebihi batas aman server (4 MB).",
@@ -356,6 +610,14 @@ export async function PUT(request: Request) {
       );
     }
 
+    const expectedUpdatedAt = parsedBody.expectedUpdatedAt;
+    if (expectedUpdatedAt !== null && typeof expectedUpdatedAt !== "string") {
+      return NextResponse.json(
+        safeErrorPayload("Versi data tidak valid.", "INVALID_VERSION"),
+        { status: 400, headers: securityJsonHeaders() },
+      );
+    }
+
     const migrated = migrateToStoreSnapshot(parsedBody.snapshot);
     if (!migrated) {
       return NextResponse.json(
@@ -369,13 +631,25 @@ export async function PUT(request: Request) {
 
     const current = await loadWorkspaceSnapshot(auth.workspaceKey);
     const existing = current.record?.snapshot ?? null;
+    if ((current.record?.updatedAt ?? null) !== expectedUpdatedAt) {
+      return NextResponse.json(
+        safeErrorPayload("Data toko berubah di perangkat lain. Muat ulang sebelum menyimpan.", "SNAPSHOT_CONFLICT"),
+        { status: 409, headers: securityJsonHeaders() },
+      );
+    }
     let toSave = migrated;
     if (auth.role === "cashier") {
-      toSave = enforceCashierWriteScope(
-        existing,
-        migrated,
-        auth.permissions,
-      );
+      try {
+        toSave = enforceCashierWriteScope(existing, migrated, auth.permissions, auth.email, getAccountByEmail(auth.email)?.name ?? auth.email);
+      } catch (error) {
+        return NextResponse.json(
+          safeErrorPayload(
+            error instanceof Error ? error.message : "Transaksi kasir tidak valid.",
+            "INVALID_CASHIER_MUTATION",
+          ),
+          { status: 400, headers: securityJsonHeaders() },
+        );
+      }
     }
     toSave = attributeSnapshotActivity(existing, toSave, auth.email);
 
@@ -383,14 +657,17 @@ export async function PUT(request: Request) {
       auth.workspaceKey,
       toSave,
       auth.email,
+      expectedUpdatedAt,
     );
     if (!saved.ok) {
       return NextResponse.json(
         safeErrorPayload(
-          "Gagal menyimpan sinkronisasi data toko.",
-          "WORKSPACE_SAVE_ERROR",
+          saved.conflict
+            ? "Data toko berubah di perangkat lain. Muat ulang sebelum menyimpan."
+            : "Gagal menyimpan sinkronisasi data toko.",
+          saved.conflict ? "SNAPSHOT_CONFLICT" : "WORKSPACE_SAVE_ERROR",
         ),
-        { status: 500, headers: securityJsonHeaders() },
+        { status: saved.conflict ? 409 : 500, headers: securityJsonHeaders() },
       );
     }
 

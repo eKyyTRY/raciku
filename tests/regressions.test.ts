@@ -72,7 +72,8 @@ const {
   restoreStockForVoid,
 } = await import("@/lib/engines/index");
 const { localFallbackAnswer } = await import("@/lib/ai/tools");
-const { POST, stripPiiText } = await import("@/app/api/ai/chat/route");
+const { POST } = await import("@/app/api/ai/chat/route");
+const { stripSensitiveText: stripPiiText } = await import("@/lib/security/ai-layers");
 const { migrateToStoreSnapshot } = await import("@/lib/repository");
 
 describe("Challenger regression tests for discovered bugs", () => {
@@ -162,7 +163,9 @@ describe("Challenger regression tests for discovered bugs", () => {
 
     const req = new Request("http://localhost:3000/api/ai/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000", "Content-Type": "application/json" },
       body: JSON.stringify({
         question: "Prediksi arus kas 14 hari ke depan",
         snapshot: freshV3Snapshot,

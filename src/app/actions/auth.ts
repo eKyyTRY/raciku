@@ -9,17 +9,25 @@ import {
   changeOwnPassword,
   clearPasswordResetToken,
   createPasswordResetToken,
+  discardUnsyncedAccount,
   DEMO_CASHIER_EMAIL,
   DEMO_OWNER_EMAIL,
+  insertNewAccountToSupabase,
+  hashPassword,
   getAccountByEmail,
   persistAccountToSupabase,
   registerOwnerAccount,
+  restorePendingEmailVerification,
   resetPasswordWithToken,
   setEmailVerificationCode,
   verifyAccountEmail,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
-import { checkAuthRateLimitDistributed, claimAuthCooldownDistributed } from "@/lib/security/rate-limit";
+import {
+  checkAuthRateLimitDistributed,
+  claimAuthCooldownDistributed,
+  resolveTrustedClientIp,
+} from "@/lib/security/rate-limit";
 import {
   DEFAULT_CASHIER_PERMISSIONS,
   defaultLandingRoute,
@@ -83,17 +91,15 @@ function emailRateKey(email: string): string {
   return createHash("sha256").update(email).digest("hex");
 }
 
+async function refreshAuthAccountStore(): Promise<boolean> {
+  const result = await syncAccountStoreWithSupabase(true);
+  return result.ok && (!isHostedProduction() || result.mode === "supabase");
+}
+
 async function resolveClientIp(): Promise<string> {
   try {
     const headerStore = await headers();
-    const forwarded = headerStore.get("x-forwarded-for")?.trim();
-    const realIp = headerStore.get("x-real-ip")?.trim();
-    if (forwarded) {
-      return forwarded.split(",")[0]?.trim() || "local";
-    }
-    if (realIp) {
-      return realIp;
-    }
+    return resolveTrustedClientIp(headerStore);
   } catch {
     // Direct server-action invocation outside HTTP request context falls back to local.
   }
@@ -130,7 +136,14 @@ export async function loginAction(
   const captcha = await verifyCaptchaToken(formData.get("captchaToken"));
   if (!captcha.ok) return { error: captchaErrorMessage(captcha.reason) };
 
-  await syncAccountStoreWithSupabase();
+  if (isHostedProduction() && !getSupabaseConfig()) {
+    return { error: "Layanan akun sedang tidak tersedia. Coba lagi sebentar." };
+  }
+
+  const accountSync = await syncAccountStoreWithSupabase();
+  if (!accountSync.ok && getSupabaseConfig()) {
+    return { error: "Layanan akun sedang tidak tersedia. Coba lagi sebentar." };
+  }
   const result = authenticateAccount(email, password);
   if (!result.ok) {
     return { error: result.error };
@@ -185,11 +198,14 @@ export async function registerAction(
 
   const smtp = isHostedProduction() ? getSmtpConfig() : null;
   const publicUrl = process.env.RACIK_PUBLIC_URL?.trim();
-  if (isHostedProduction() && (!smtp || !publicUrl)) {
+  if (isHostedProduction() && (!smtp || !publicUrl || !getSupabaseConfig())) {
     return { error: "Pendaftaran email belum siap. Coba lagi nanti." };
   }
 
-  await syncAccountStoreWithSupabase(true);
+  const accountSyncOk = await refreshAuthAccountStore();
+  if (!accountSyncOk && (isHostedProduction() || getSupabaseConfig())) {
+    return { error: "Layanan akun sedang tidak tersedia. Coba lagi sebentar." };
+  }
   const reg = registerOwnerAccount({
     name,
     business,
@@ -198,33 +214,74 @@ export async function registerAction(
     requireEmailVerification: isHostedProduction(),
   });
   if (!reg.ok) {
+    if (reg.error.startsWith("Email ini sudah terdaftar")) {
+      if (isHostedProduction()) {
+        // Match the expensive password derivation from a successful signup and
+        // send both cases to the same screen without confirming account state.
+        hashPassword(password);
+        const cooldown = await claimAuthCooldownDistributed(
+          `verify:${emailRateKey(email)}`,
+          60_000,
+        );
+        const resendAfter = Date.now() + Math.max(1, cooldown.retryAfterSec) * 1000;
+        redirect(
+          `/verifikasi-email#${new URLSearchParams({
+            email,
+            delivery: "check",
+            resendAfter: String(resendAfter),
+          }).toString()}`,
+        );
+      }
+      return { error: "Pendaftaran tidak dapat diproses. Silakan masuk atau pulihkan kata sandi." };
+    }
     return { error: reg.error };
   }
-  const accountSaved = await persistAccountToSupabase(reg.account.email);
-  if (isHostedProduction() && getSupabaseConfig() && !accountSaved) {
+  const requiresEmailVerification = isHostedProduction();
+  const verificationCode = requiresEmailVerification
+    ? String(randomInt(0, 1_000_000)).padStart(6, "0")
+    : "";
+  if (
+    requiresEmailVerification &&
+    !setEmailVerificationCode(
+      email,
+      verificationCode,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+    )
+  ) {
+    discardUnsyncedAccount(reg.account.email, reg.account.id);
+    return { error: "Kode verifikasi belum dapat disiapkan. Coba daftar lagi." };
+  }
+  const supabaseConfigured = Boolean(getSupabaseConfig());
+  const accountSaved = supabaseConfigured
+    ? await insertNewAccountToSupabase(reg.account.email)
+    : !requiresEmailVerification;
+  if ((requiresEmailVerification || supabaseConfigured) && !accountSaved) {
+    discardUnsyncedAccount(reg.account.email, reg.account.id);
     return { error: "Akun belum tersimpan. Silakan coba daftar kembali." };
   }
 
-  if (isHostedProduction()) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    setEmailVerificationCode(email, code, new Date(Date.now() + 10 * 60_000).toISOString());
-    const codeSaved = await persistAccountToSupabase(email);
-    if (getSupabaseConfig() && !codeSaved) {
-      return { error: "Kode verifikasi belum dapat disiapkan. Coba lagi nanti." };
-    }
+  if (requiresEmailVerification) {
     const verifyUrl = new URL("/verifikasi-email", publicUrl!);
-    verifyUrl.hash = new URLSearchParams({ email, code }).toString();
     const initialCooldown = await claimAuthCooldownDistributed(`verify:${emailRateKey(email)}`, 60_000);
     const initialDailyQuota = await checkAuthRateLimitDistributed(`verify:day:${emailRateKey(email)}`, 5, 86_400_000);
+    const resendAfter = Date.now() + Math.max(
+      1,
+      initialCooldown.allowed ? 60 : initialCooldown.retryAfterSec,
+    ) * 1000;
+    verifyUrl.hash = new URLSearchParams({
+      email,
+      delivery: "check",
+      resendAfter: String(resendAfter),
+    }).toString();
     if (initialCooldown.allowed && initialDailyQuota.allowed) {
       try {
-        await sendAuthEmail(email, "Verifikasi email Raciku", emailFrame("Verifikasi email Anda", name, `<p style="font-size:14px;line-height:1.6">Masukkan kode berikut untuk mengaktifkan akun Raciku:</p><div style="display:inline-block;margin:8px 0 12px;padding:14px 24px;border:1px solid #eadfd8;border-radius:10px;color:#9a3412;font-size:30px;font-weight:700;letter-spacing:8px">${code}</div><p style="font-size:13px;color:#776a62">Kode berlaku selama 10 menit.</p>`, "Buka verifikasi", verifyUrl.toString()), `Kode verifikasi Raciku: ${code}. Kode berlaku 10 menit.`);
+        await sendAuthEmail(email, "Verifikasi email Raciku", emailFrame("Verifikasi email Anda", name, `<p style="font-size:14px;line-height:1.6">Masukkan kode berikut untuk mengaktifkan akun Raciku:</p><div style="display:inline-block;margin:8px 0 12px;padding:14px 24px;border:1px solid #eadfd8;border-radius:10px;color:#9a3412;font-size:30px;font-weight:700;letter-spacing:8px">${verificationCode}</div><p style="font-size:13px;color:#776a62">Kode berlaku selama 10 menit.</p>`, "Buka verifikasi", verifyUrl.toString()), `Kode verifikasi Raciku: ${verificationCode}. Kode berlaku 10 menit.`);
       } catch (error) {
         const smtpError = error as { code?: unknown; command?: unknown; responseCode?: unknown };
         console.error("[Racik Auth] Verification email delivery failed", { code: typeof smtpError.code === "string" ? smtpError.code : "unknown", command: typeof smtpError.command === "string" ? smtpError.command : "unknown", responseCode: typeof smtpError.responseCode === "number" ? smtpError.responseCode : undefined });
       }
     }
-    redirect(`/verifikasi-email#${new URLSearchParams({ email }).toString()}`);
+    redirect(`/verifikasi-email#${new URLSearchParams({ email, delivery: "check", resendAfter: String(resendAfter) }).toString()}`);
   }
 
   const acc = reg.account;
@@ -247,25 +304,47 @@ export async function resendEmailVerificationAction(emailInput: string, captchaT
   const captcha = await verifyCaptchaToken(captchaToken);
   if (!captcha.ok) return { ok: false, message: captchaErrorMessage(captcha.reason) };
   const cooldown = await claimAuthCooldownDistributed(`verify:${hashed}`, 60_000);
-  const daily = await checkAuthRateLimitDistributed(`verify:day:${hashed}`, 5, 86_400_000);
-  const ipLimit = await checkAuthRateLimitDistributed(`verify:ip:${ip}`, 10, 3_600_000);
-  if (!cooldown.allowed || !daily.allowed || !ipLimit.allowed) {
-    const retryAfterSec = Math.max(cooldown.allowed ? 0 : cooldown.retryAfterSec, daily.allowed ? 0 : daily.retryAfterSec, ipLimit.allowed ? 0 : ipLimit.retryAfterSec);
-    return { ok: false, message: "Tunggu sebelum meminta kode lagi.", retryAfterSec };
+  if (!cooldown.allowed) {
+    return {
+      ok: false,
+      message: "Kode baru saja diminta. Tunggu sebelum meminta kode lagi.",
+      retryAfterSec: cooldown.retryAfterSec,
+    };
   }
-  await syncAccountStoreWithSupabase(true);
+  const ipLimit = await checkAuthRateLimitDistributed(`verify:ip:${ip}`, 10, 3_600_000);
+  if (!ipLimit.allowed) {
+    return {
+      ok: false,
+      message: "Batas permintaan dari jaringan ini tercapai. Coba lagi setelah waktu tunggu.",
+      retryAfterSec: ipLimit.retryAfterSec,
+    };
+  }
+  const daily = await checkAuthRateLimitDistributed(`verify:day:${hashed}`, 5, 86_400_000);
+  if (!daily.allowed) {
+    return {
+      ok: false,
+      message: "Batas kirim kode hari ini tercapai. Coba lagi setelah waktu tunggu.",
+      retryAfterSec: daily.retryAfterSec,
+    };
+  }
+  if (!(await refreshAuthAccountStore()) && (isHostedProduction() || getSupabaseConfig())) {
+    return { ok: false, message: "Layanan verifikasi sedang tidak tersedia. Coba lagi sebentar." };
+  }
   const account = getAccountByEmail(email);
   if (account && !account.emailVerifiedAt) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    setEmailVerificationCode(email, code, new Date(Date.now() + 10 * 60_000).toISOString());
+    const codeSet = setEmailVerificationCode(email, code, new Date(Date.now() + 10 * 60_000).toISOString());
+    if (!codeSet) {
+      return { ok: true, message: "Jika akun tersebut menunggu verifikasi, kode akan dikirim ke emailnya." };
+    }
     const codeSaved = await persistAccountToSupabase(email);
     if (getSupabaseConfig() && !codeSaved) {
-      return { ok: false, message: "Kode belum dapat dikirim. Coba lagi sebentar." };
+      return { ok: true, message: "Jika akun tersebut menunggu verifikasi, kode akan dikirim ke emailnya." };
     }
     try {
       const baseUrl = process.env.RACIK_PUBLIC_URL?.trim() || "http://localhost:3000";
       const verifyUrl = new URL("/verifikasi-email", baseUrl);
-      verifyUrl.hash = new URLSearchParams({ email, code }).toString();
+      verifyUrl.hash = new URLSearchParams({ email }).toString();
       await sendAuthEmail(email, "Kode verifikasi Raciku", emailFrame("Kode verifikasi email", account.name, `<p style="font-size:14px">Masukkan kode verifikasi berikut:</p><div style="display:inline-block;padding:14px 24px;border:1px solid #eadfd8;border-radius:10px;color:#9a3412;font-size:30px;font-weight:700;letter-spacing:8px">${code}</div><p style="font-size:13px;color:#776a62">Kode berlaku 10 menit.</p>`, "Buka verifikasi", verifyUrl.toString()), `Kode verifikasi Raciku: ${code}. Kode berlaku 10 menit.`);
     } catch (error) { console.error("[Racik Auth] Verification email delivery failed", { code: (error as { code?: string }).code ?? "unknown" }); }
   }
@@ -282,11 +361,14 @@ export async function verifyEmailAction(emailInput: string, codeInput: string, c
   const emailLimit = await checkAuthRateLimitDistributed(`verify-attempt:email:${hashed}`, 5, 10 * 60_000);
   const ipLimit = await checkAuthRateLimitDistributed(`verify-attempt:ip:${ip}`, 20, 10 * 60_000);
   if (!emailLimit.allowed || !ipLimit.allowed) return { ok: false, message: "Terlalu banyak percobaan. Coba lagi beberapa menit." };
-  await syncAccountStoreWithSupabase(true);
+  if (!(await refreshAuthAccountStore()) && (isHostedProduction() || getSupabaseConfig())) {
+    return { ok: false, message: "Layanan verifikasi sedang tidak tersedia. Coba lagi sebentar." };
+  }
   const result = verifyAccountEmail(email, code);
   if (!result.ok) return { ok: false, message: result.error ?? "Kode tidak valid atau sudah kedaluwarsa." };
   const verifiedSaved = await persistAccountToSupabase(email);
   if (getSupabaseConfig() && !verifiedSaved) {
+    restorePendingEmailVerification(email, result.previousCodeHash, result.previousExpiresAt);
     return { ok: false, message: "Verifikasi belum tersimpan. Coba masukkan kode kembali." };
   }
   const acc = getAccountByEmail(email);

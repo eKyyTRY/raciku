@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -31,6 +32,7 @@ function parseOptions(raw: unknown): LocationOption[] {
 
 function readCache(key: string): LocationOption[] {
   try {
+    if (typeof window === "undefined") return [];
     const value = window.localStorage.getItem(`racik-location:${key}`);
     return value ? parseOptions(JSON.parse(value)) : [];
   } catch {
@@ -67,9 +69,14 @@ function Combobox({
   loading?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState(value);
+  const [queryState, setQueryState] = useState({ sourceValue: value, text: value });
+  const query = queryState.sourceValue === value ? queryState.text : value;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const [position, setPosition] = useState<{
     left: number;
     width: number;
@@ -81,14 +88,6 @@ function Combobox({
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    setQuery(value);
-  }, [value]);
-
-  useEffect(() => {
     if (!open) return;
     function handlePointerDown(event: MouseEvent) {
       const target = event.target as Node;
@@ -96,7 +95,7 @@ function Combobox({
         return;
       }
       setOpen(false);
-      if (!value) setQuery("");
+      if (!value) setQueryState({ sourceValue: value, text: "" });
     }
     document.addEventListener("mousedown", handlePointerDown);
     return () => document.removeEventListener("mousedown", handlePointerDown);
@@ -149,10 +148,6 @@ function Combobox({
   }, [options, normalizedQuery, normalizedValue]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [normalizedQuery, open]);
-
-  useEffect(() => {
     if (!open) return;
     const active = panelRef.current?.querySelector<HTMLElement>(
       '[data-active="true"]',
@@ -161,14 +156,15 @@ function Combobox({
   }, [activeIndex, open]);
 
   function select(option: LocationOption) {
-    setQuery(option.name);
+    setQueryState({ sourceValue: option.name, text: option.name });
     onChange(option.name);
     setOpen(false);
   }
 
   function handleInputChange(text: string) {
-    setQuery(text);
+    setQueryState({ sourceValue: "", text });
     setOpen(true);
+    setActiveIndex(0);
     const lower = text.trim().toLocaleLowerCase("id-ID");
     if (lower === "") {
       onChange("");
@@ -204,7 +200,7 @@ function Combobox({
       if (open) {
         event.preventDefault();
         setOpen(false);
-        setQuery(value);
+        setQueryState({ sourceValue: value, text: value });
       }
     }
   }
@@ -325,19 +321,18 @@ export function LocationPicker({
   onCityChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const [provinces, setProvinces] = useState<LocationOption[]>([]);
-  const [cities, setCities] = useState<LocationOption[]>([]);
-  const [loadingProvinces, setLoadingProvinces] = useState(true);
-  const [loadingCities, setLoadingCities] = useState(false);
-  const [error, setError] = useState("");
+  const [provinces, setProvinces] = useState<LocationOption[]>(() => readCache("provinces"));
+  const [citiesState, setCitiesState] = useState<{ provinceId: string; options: LocationOption[] }>({ provinceId: "", options: [] });
+  const [provinceLoadState, setProvinceLoadState] = useState<{ loading: boolean; error: string }>(() => ({
+    loading: readCache("provinces").length === 0,
+    error: "",
+  }));
+  const [cityLoadState, setCityLoadState] = useState<{ provinceId: string; loading: boolean; error: string }>({ provinceId: "", loading: false, error: "" });
+  const hadCachedProvinces = useRef(provinces.length > 0);
+  const loadingProvinces = provinceLoadState.loading;
 
   useEffect(() => {
     let active = true;
-    const cached = readCache("provinces");
-    if (cached.length) {
-      setProvinces(cached);
-      setLoadingProvinces(false);
-    }
     fetch(API_BASE)
       .then((response) => {
         if (!response.ok) throw new Error("Daftar provinsi tidak tersedia.");
@@ -349,14 +344,14 @@ export function LocationPicker({
         writeCache("provinces", options);
         if (active) {
           setProvinces(options);
-          setError("");
+          setProvinceLoadState({ loading: false, error: "" });
         }
       })
       .catch(() => {
-        if (active && !cached.length) setError("Daftar lokasi belum tersedia. Periksa koneksi internet lalu coba lagi.");
+        if (active && !hadCachedProvinces.current) setProvinceLoadState({ loading: false, error: "Daftar lokasi belum tersedia. Periksa koneksi internet lalu coba lagi." });
       })
       .finally(() => {
-        if (active) setLoadingProvinces(false);
+        if (active) setProvinceLoadState((state) => ({ ...state, loading: false }));
       });
     return () => {
       active = false;
@@ -367,26 +362,22 @@ export function LocationPicker({
     () => provinces.find((item) => item.name === province),
     [provinces, province],
   );
+  const error = provinceLoadState.error || (selectedProvince && cityLoadState.provinceId === selectedProvince.id ? cityLoadState.error : "");
+  const cachedCities = selectedProvince ? readCache(`regencies:${selectedProvince.id}`) : [];
+  const cities = selectedProvince
+    ? citiesState.provinceId === selectedProvince.id ? citiesState.options : cachedCities
+    : [];
+  const loadingCities = Boolean(selectedProvince && (cityLoadState.provinceId !== selectedProvince.id || cityLoadState.loading));
 
   useEffect(() => {
     let active = true;
-    setError("");
     if (!selectedProvince) {
-      setCities([]);
-      setLoadingCities(false);
       return () => {
         active = false;
       };
     }
     const cacheKey = `regencies:${selectedProvince.id}`;
     const cached = readCache(cacheKey);
-    if (cached.length) {
-      setCities(cached);
-      setLoadingCities(false);
-    } else {
-      setCities([]);
-      setLoadingCities(true);
-    }
     fetch(`${API_BASE}?province=${encodeURIComponent(selectedProvince.id)}`)
       .then((response) => {
         if (!response.ok) throw new Error("Daftar kabupaten/kota tidak tersedia.");
@@ -397,15 +388,17 @@ export function LocationPicker({
         if (!options.length) throw new Error("Daftar kabupaten/kota belum dapat dibaca.");
         writeCache(cacheKey, options);
         if (active) {
-          setCities(options);
-          setError("");
+          setCitiesState({ provinceId: selectedProvince.id, options });
+          setCityLoadState({ provinceId: selectedProvince.id, loading: false, error: "" });
         }
       })
       .catch(() => {
-        if (active && !cached.length) setError("Daftar kota belum tersedia. Periksa koneksi lalu pilih provinsi kembali.");
+        if (active && !cached.length) setCityLoadState({ provinceId: selectedProvince.id, loading: false, error: "Daftar kota belum tersedia. Periksa koneksi lalu pilih provinsi kembali." });
       })
       .finally(() => {
-        if (active) setLoadingCities(false);
+        if (active) setCityLoadState((state) => state.provinceId === selectedProvince.id
+          ? { ...state, loading: false }
+          : { provinceId: selectedProvince.id, loading: false, error: "" });
       });
     return () => {
       active = false;

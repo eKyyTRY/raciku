@@ -73,7 +73,8 @@ const {
   resolvePeriodRange,
   TOOL_DECLARATIONS,
 } = await import("@/lib/ai/tools");
-const { POST, stripPiiText } = await import("@/app/api/ai/chat/route");
+const { POST } = await import("@/app/api/ai/chat/route");
+const { stripSensitiveText: stripPiiText } = await import("@/lib/security/ai-layers");
 const { LocalStorageRepository } = await import("@/lib/repository");
 const { workspaceStorageKey, legacyWorkspaceStorageKeys } = await import(
   "@/lib/workspace"
@@ -312,7 +313,7 @@ describe("1. Deterministic AI tools (all 10 tools)", () => {
 });
 
 describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", () => {
-  const snapshot = buildDemoSnapshot();
+  const snapshot = { ...buildDemoSnapshot(), demo: false };
   const prevApiKey = process.env.GEMINI_API_KEY;
 
   before(() => {
@@ -330,7 +331,9 @@ describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", ()
   async function callPost(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
     const req = new Request("http://localhost:3000/api/ai/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000", "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
     const res = await POST(req);
@@ -358,7 +361,7 @@ describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", ()
 
     const cases: Array<{
       question: string;
-      expectedTool: string;
+      expectedTool: string | null;
       expectedExternal?: boolean;
       assertAnswer: (answer: string) => void;
     }> = [
@@ -381,10 +384,10 @@ describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", ()
       },
       {
         question: "Kenapa laba saya turun minggu ini?",
-        expectedTool: "get_cashflow",
+        expectedTool: null,
         assertAnswer: (ans) => {
-          assert.match(ans, /Laba bersih minggu ini/);
-          assert.match(ans, /food cost/i);
+          assert.match(ans, /Data belum cukup/);
+          assert.match(ans, /minggu sebelumnya/);
         },
       },
       {
@@ -427,9 +430,9 @@ describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", ()
         question: "Bagaimana laporan SAK EMKM Neraca Ringkas dan Arus Kas bulan ini?",
         expectedTool: "get_financial_statements",
         assertAnswer: (ans) => {
-          assert.match(ans, /Laporan Laba Rugi/);
-          assert.match(ans, /Arus Kas Metode Langsung/);
-          assert.match(ans, /Neraca Ringkas \(Seimbang\)/);
+          assert.match(ans, /Laba Rugi/);
+          assert.match(ans, /Arus Kas/);
+          assert.match(ans, /Neraca \(Seimbang\)/);
         },
       },
     ];
@@ -439,10 +442,12 @@ describe("2. localFallbackAnswer & POST /api/ai/chat (GEMINI_API_KEY unset)", ()
       assert.equal(status, 200);
       assert.equal(json.mode, "local-fallback");
       const toolsUsed = json.toolsUsed as string[];
-      assert.ok(
-        toolsUsed.includes(tc.expectedTool),
-        `Expected ${tc.expectedTool} in toolsUsed for "${tc.question}", got ${JSON.stringify(toolsUsed)}`,
-      );
+      if (tc.expectedTool) {
+        assert.ok(
+          toolsUsed.includes(tc.expectedTool),
+          `Expected ${tc.expectedTool} in toolsUsed for "${tc.question}", got ${JSON.stringify(toolsUsed)}; answer: ${String(json.answer)}`,
+        );
+      }
       assert.equal(
         Boolean(json.externalReferencesUsed),
         Boolean(tc.expectedExternal),

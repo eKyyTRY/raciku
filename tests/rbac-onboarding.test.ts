@@ -104,7 +104,7 @@ const { SESSION_COOKIE, encodeSession } = await import(
 const { POST } = await import("@/app/api/ai/chat/route");
 
 describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
-  const demoSnapshot = buildDemoSnapshot();
+  const demoSnapshot = { ...buildDemoSnapshot(), demo: false };
 
   beforeEach(() => {
     delete process.env.GEMINI_API_KEY;
@@ -176,7 +176,7 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       "kasir@racik.id",
       DEMO_CASHIER_PASSWORD,
     );
-    assert.equal(cashierAuth.ok, true);
+    assert.equal(cashierAuth.ok, true, JSON.stringify(cashierAuth));
     if (!cashierAuth.ok) return;
     assert.equal(cashierAuth.account.role, "cashier");
     assert.equal(
@@ -363,10 +363,20 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
 
   it("enforces RBAC on POST /api/ai/chat for Cashier permissions, financial scope isolation, and suspended accounts", async () => {
     // 1. Default cashier (useAiOperational = false) -> 403 FORBIDDEN_ROLE
-    const cashierAuth = authenticateAccount(
-      "kasir@racik.id",
-      DEMO_CASHIER_PASSWORD,
-    );
+    const ownerRegistration = registerOwnerAccount({
+      name: "Rani Pemilik",
+      business: "Warung Rani",
+      email: "rani@warung.id",
+      password: "RaniWarung#2026",
+    });
+    assert.equal(ownerRegistration.ok, true);
+    if (!ownerRegistration.ok) return;
+    const cashierAuth = createWorkspaceStaffAccount(ownerRegistration.account, {
+      name: "Kasir Rani",
+      email: "kasir@warung-rani.id",
+      password: "KasirRani#2026",
+      role: "cashier",
+    });
     assert.equal(cashierAuth.ok, true);
     if (!cashierAuth.ok) return;
 
@@ -375,6 +385,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${defaultCashierToken}`,
         },
@@ -384,17 +396,15 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
         }),
       }),
     );
-    assert.equal(blockedRes.status, 403);
+    assert.equal(blockedRes.status, 403, await blockedRes.clone().text());
     assert.equal(
       ((await blockedRes.json()) as Record<string, unknown>).code,
       "FORBIDDEN_ROLE",
     );
 
     // 2. Owner enables useAiOperational for kasir@racik.id
-    const ownerAuth = authenticateAccount("ayu@racik.id", DEMO_OWNER_PASSWORD);
-    assert.equal(ownerAuth.ok, true);
-    if (!ownerAuth.ok) return;
-    updateWorkspaceStaffAccount(ownerAuth.account, "kasir@racik.id", {
+    const ownerAuth = ownerRegistration;
+    updateWorkspaceStaffAccount(ownerAuth.account, "kasir@warung-rani.id", {
       permissions: {
         ...DEFAULT_CASHIER_PERMISSIONS,
         useAiOperational: true,
@@ -406,6 +416,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${defaultCashierToken}`,
         },
@@ -422,6 +434,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${defaultCashierToken}`,
         },
@@ -438,13 +452,15 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
     );
 
     // 3. Suspended cashier session cookie is immediately rejected with 401
-    updateWorkspaceStaffAccount(ownerAuth.account, "kasir@racik.id", {
+    updateWorkspaceStaffAccount(ownerAuth.account, "kasir@warung-rani.id", {
       active: false,
     });
     const suspendedRes = await POST(
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${defaultCashierToken}`,
         },
@@ -548,7 +564,12 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
   });
 
   it("prevents Cashier AI fallback financial leakage, revokes deleted account sessions, and prevents login account enumeration", async () => {
-    const ownerAuth = authenticateAccount("ayu@racik.id", DEMO_OWNER_PASSWORD);
+    const ownerAuth = registerOwnerAccount({
+      name: "Tono Pemilik",
+      business: "Kedai Tono",
+      email: "tono@kedaitono.id",
+      password: "TonoKedai#2026",
+    });
     assert.equal(ownerAuth.ok, true);
     if (!ownerAuth.ok) return;
 
@@ -585,6 +606,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${bimaToken}`,
         },
@@ -618,6 +641,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
         new Request("http://localhost:3000/api/ai/chat", {
           method: "POST",
           headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
             "Content-Type": "application/json",
             Cookie: `${SESSION_COOKIE}=${bimaToken}`,
           },
@@ -636,6 +661,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${bimaToken}`,
         },
@@ -666,6 +693,8 @@ describe("Racik RBAC Separate Accounts & Context-Only Onboarding Tests", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${bimaToken}`,
         },

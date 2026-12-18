@@ -134,8 +134,11 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
   const { hydrated, role } = useData();
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [rect, setRect] = useState<TourRect | null>(null);
-  const [tooltipPos, setTooltipPos] = useState<{ left: number; top: number } | null>(null);
+  const [rectState, setRectState] = useState<{ stepIndex: number; value: TourRect | null } | null>(null);
+  const [tooltipState, setTooltipState] = useState<{
+    stepIndex: number;
+    value: { left: number; top: number } | null;
+  } | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   const storageKey = useMemo(
@@ -144,6 +147,8 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
   );
   const canShow = hydrated && role === "owner" && pathname === "/dashboard";
   const step = STEPS[stepIndex];
+  const rect = rectState?.stepIndex === stepIndex ? rectState.value : null;
+  const tooltipPos = tooltipState?.stepIndex === stepIndex ? tooltipState.value : null;
 
   useEffect(() => {
     if (!canShow) return;
@@ -173,12 +178,12 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
   const measure = useCallback(() => {
     if (!open || !step) return;
     if (!step.target) {
-      setRect(null);
+      setRectState({ stepIndex, value: null });
       return;
     }
     const target = document.querySelector<HTMLElement>(step.target);
     if (!target) {
-      setRect(null);
+      setRectState({ stepIndex, value: null });
       return;
     }
     const r = target.getBoundingClientRect();
@@ -192,22 +197,17 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
       r.left > -40 &&
       r.right > 40;
     if (!visible) {
-      setRect(null);
+      setRectState({ stepIndex, value: null });
       return;
     }
     const pad = 6;
-    setRect({
+    setRectState({ stepIndex, value: {
       top: Math.max(0, r.top - pad),
       left: Math.max(0, r.left - pad),
       width: Math.min(window.innerWidth, r.width + pad * 2),
       height: Math.min(window.innerHeight, r.height + pad * 2),
-    });
-  }, [open, step]);
-
-  useEffect(() => {
-    setRect(null);
-    setTooltipPos(null);
-  }, [stepIndex]);
+    } });
+  }, [open, step, stepIndex]);
 
   useEffect(() => {
     if (!open || !step) return;
@@ -254,17 +254,17 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
     const th = el.offsetHeight;
     const margin = 12;
     if (window.innerWidth < 520) {
-      setTooltipPos({
+      setTooltipState({ stepIndex, value: {
         left: margin,
         top: Math.max(margin, window.innerHeight - th - margin),
-      });
+      } });
       return;
     }
     if (!rect) {
-      setTooltipPos({
+      setTooltipState({ stepIndex, value: {
         left: Math.max(margin, (window.innerWidth - tw) / 2),
         top: Math.max(margin, (window.innerHeight - th) / 2),
-      });
+      } });
       return;
     }
     if (rect.left < 100 && rect.width < 300) {
@@ -276,7 +276,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         margin,
         Math.min(rect.top, window.innerHeight - th - margin),
       );
-      setTooltipPos({ left, top });
+      setTooltipState({ stepIndex, value: { left, top } });
       return;
     }
     let left = rect.left + rect.width / 2 - tw / 2;
@@ -291,7 +291,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         Math.min(window.innerHeight - th - margin, rect.top + rect.height + 14),
       );
     }
-    setTooltipPos({ left, top });
+    setTooltipState({ stepIndex, value: { left, top } });
   }, [open, rect, stepIndex]);
 
   function finish() {

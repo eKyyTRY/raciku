@@ -1,5 +1,6 @@
 import crypto, {
   createHash,
+  createHmac,
   randomBytes,
   scryptSync,
   timingSafeEqual,
@@ -16,7 +17,7 @@ import {
   OWNER_PERMISSIONS,
 } from "@/lib/security/rbac";
 import { cleanSingleLineText, isPlainObject } from "@/lib/security/sanitize";
-import { getSupabaseConfig } from "@/lib/security/server-env";
+import { getSessionSecret, getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
 import { SEEDED_FREE_ACCOUNT_EMAIL } from "@/lib/sample-workspace";
 import type { StaffPermissions, UserRole } from "@/types/racik";
 
@@ -39,6 +40,7 @@ export interface StoredAccount {
   active: boolean;
   isPrimaryOwner: boolean;
   createdAt: string;
+  passwordChangedAt?: string;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: string;
   emailVerifiedAt?: string | null;
@@ -213,9 +215,15 @@ function resolveStoreFilePath(): string {
   return path.join(process.cwd(), ".racik-data", "accounts.json");
 }
 
+function parseOptionalTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = cleanSingleLineText(value, 48);
+  return cleaned && Number.isFinite(Date.parse(cleaned)) ? cleaned : undefined;
+}
+
 function buildDefaultAccounts(): StoredAccount[] {
   const createdAt = "2026-11-01T08:00:00.000Z";
-  return [
+  const demoAccounts: StoredAccount[] = [
     {
       id: "acc-demo-owner",
       name: "Ayu Lestari",
@@ -250,6 +258,14 @@ function buildDefaultAccounts(): StoredAccount[] {
       isPrimaryOwner: false,
       createdAt,
     },
+  ];
+
+  // The free sample account has a published password and a shared workspace.
+  // Keep it available for local presentation, never as a hosted production login.
+  if (isHostedProduction()) return demoAccounts;
+
+  return [
+    ...demoAccounts,
     {
       id: "acc-free-sample-owner",
       name: "Bima Pratama",
@@ -270,6 +286,14 @@ function buildDefaultAccounts(): StoredAccount[] {
   ];
 }
 
+function isPublishedFreeSampleAccount(account: StoredAccount): boolean {
+  return (
+    isHostedProduction() &&
+    account.email === SEEDED_FREE_ACCOUNT_EMAIL &&
+    ["acc-demo-owner-2", "acc-free-sample-owner"].includes(account.id)
+  );
+}
+
 function parseStoredAccount(raw: unknown): StoredAccount | null {
   if (!isPlainObject(raw)) return null;
   const email = cleanSingleLineText(raw.email, 120).toLowerCase();
@@ -286,6 +310,18 @@ function parseStoredAccount(raw: unknown): StoredAccount | null {
     120,
     email,
   ).toLowerCase();
+  const createdAt = parseOptionalTimestamp(raw.createdAt) ?? new Date().toISOString();
+  const emailVerifiedAt = raw.emailVerifiedAt === null
+    ? null
+    : typeof raw.emailVerifiedAt === "string"
+      ? parseOptionalTimestamp(raw.emailVerifiedAt) ?? null
+      : createdAt;
+  const emailCodeHash = typeof raw.emailVerificationCodeHash === "string"
+    ? raw.emailVerificationCodeHash.toLowerCase()
+    : "";
+  const validEmailCodeHash =
+    /^[a-f0-9]{64}$/.test(emailCodeHash) ||
+    /^hmac-sha256:v1:[a-f0-9]{64}$/.test(emailCodeHash);
 
   return {
     id: cleanSingleLineText(
@@ -306,35 +342,18 @@ function parseStoredAccount(raw: unknown): StoredAccount | null {
       typeof raw.isPrimaryOwner === "boolean"
         ? raw.isPrimaryOwner
         : role === "owner" && workspaceKey === email,
-    createdAt: cleanSingleLineText(
-      raw.createdAt,
-      48,
-      new Date().toISOString(),
-    ),
-    emailVerifiedAt:
-      typeof raw.emailVerifiedAt === "string"
-        ? cleanSingleLineText(raw.emailVerifiedAt, 48)
-        : raw.emailVerifiedAt === null
-          ? null
-          : cleanSingleLineText(raw.createdAt, 48, new Date().toISOString()),
+    createdAt,
+    passwordChangedAt: parseOptionalTimestamp(raw.passwordChangedAt),
+    emailVerifiedAt,
     emailVerificationCodeHash:
-      typeof raw.emailVerificationCodeHash === "string" &&
-      /^[a-f0-9]{64}$/i.test(raw.emailVerificationCodeHash)
-        ? raw.emailVerificationCodeHash.toLowerCase()
-        : undefined,
-    emailVerificationExpiresAt:
-      typeof raw.emailVerificationExpiresAt === "string"
-        ? cleanSingleLineText(raw.emailVerificationExpiresAt, 48)
-        : undefined,
+      validEmailCodeHash ? emailCodeHash : undefined,
+    emailVerificationExpiresAt: parseOptionalTimestamp(raw.emailVerificationExpiresAt),
     passwordResetTokenHash:
       typeof raw.passwordResetTokenHash === "string" &&
       /^[a-f0-9]{64}$/i.test(raw.passwordResetTokenHash)
         ? raw.passwordResetTokenHash.toLowerCase()
         : undefined,
-    passwordResetExpiresAt:
-      typeof raw.passwordResetExpiresAt === "string"
-        ? cleanSingleLineText(raw.passwordResetExpiresAt, 48)
-        : undefined,
+    passwordResetExpiresAt: parseOptionalTimestamp(raw.passwordResetExpiresAt),
   };
 }
 
@@ -377,7 +396,7 @@ function loadStore(): Map<string, StoredAccount> {
       if (Array.isArray(raw)) {
         for (const item of raw) {
           const parsed = parseStoredAccount(item);
-          if (parsed) {
+          if (parsed && !isPublishedFreeSampleAccount(parsed)) {
             map.set(parsed.email, parsed);
           }
         }
@@ -514,6 +533,7 @@ export function changeOwnPassword(
   store.set(cleanEmail, {
     ...account,
     passwordHash: hashPassword(newPassword),
+    passwordChangedAt: new Date().toISOString(),
     passwordResetTokenHash: undefined,
     passwordResetExpiresAt: undefined,
   });
@@ -587,6 +607,7 @@ export function resetPasswordWithToken(
   store.set(cleanEmail, {
     ...account,
     passwordHash: hashPassword(newPassword),
+    passwordChangedAt: new Date().toISOString(),
     passwordResetTokenHash: undefined,
     passwordResetExpiresAt: undefined,
   });
@@ -652,21 +673,36 @@ export function registerOwnerAccount(input: {
   return { ok: true, account: toPublicAccount(created) };
 }
 
+export function discardUnsyncedAccount(email: string, expectedId: string): void {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || account.id !== expectedId) return;
+  store.delete(cleanEmail);
+  saveStore(store);
+}
+
 export function setEmailVerificationCode(email: string, code: string, expiresAt: string): boolean {
   const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
   const store = loadStore();
   const account = store.get(cleanEmail);
   if (!account || account.emailVerifiedAt) return false;
+  const codeHash = createHmac("sha256", getSessionSecret())
+    .update(`racik-email-verification:v1\0${cleanEmail}\0${code}`)
+    .digest("hex");
   store.set(cleanEmail, {
     ...account,
-    emailVerificationCodeHash: createHash("sha256").update(code).digest("hex"),
+    emailVerificationCodeHash: `hmac-sha256:v1:${codeHash}`,
     emailVerificationExpiresAt: expiresAt,
   });
   saveStore(store);
   return true;
 }
 
-export function verifyAccountEmail(email: string, code: string): { ok: boolean; error?: string } {
+export function verifyAccountEmail(email: string, code: string):
+  | { ok: true; previousCodeHash: string; previousExpiresAt: string }
+  | { ok: false; error: string } {
   const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
   const store = loadStore();
   const account = store.get(cleanEmail);
@@ -676,14 +712,49 @@ export function verifyAccountEmail(email: string, code: string): { ok: boolean; 
   if (Date.parse(account.emailVerificationExpiresAt) <= Date.now()) {
     return { ok: false, error: "Kode tidak valid atau sudah kedaluwarsa." };
   }
-  const actual = createHash("sha256").update(code).digest();
-  const expected = Buffer.from(account.emailVerificationCodeHash, "hex");
+  const prefix = "hmac-sha256:v1:";
+  const usesHmac = account.emailVerificationCodeHash.startsWith(prefix);
+  const actual = usesHmac
+    ? createHmac("sha256", getSessionSecret())
+        .update(`racik-email-verification:v1\0${cleanEmail}\0${code}`)
+        .digest()
+    : createHash("sha256").update(code).digest();
+  const expected = Buffer.from(
+    usesHmac
+      ? account.emailVerificationCodeHash.slice(prefix.length)
+      : account.emailVerificationCodeHash,
+    "hex",
+  );
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     return { ok: false, error: "Kode tidak valid atau sudah kedaluwarsa." };
   }
   store.set(cleanEmail, { ...account, emailVerifiedAt: new Date().toISOString(), emailVerificationCodeHash: undefined, emailVerificationExpiresAt: undefined });
   saveStore(store);
-  return { ok: true };
+  return {
+    ok: true,
+    previousCodeHash: account.emailVerificationCodeHash,
+    previousExpiresAt: account.emailVerificationExpiresAt,
+  };
+}
+
+export function restorePendingEmailVerification(
+  email: string,
+  codeHash: string,
+  expiresAt: string,
+): boolean {
+  assertServerContext();
+  const cleanEmail = cleanSingleLineText(email, 120).toLowerCase();
+  const store = loadStore();
+  const account = store.get(cleanEmail);
+  if (!account || !account.emailVerifiedAt) return false;
+  store.set(cleanEmail, {
+    ...account,
+    emailVerifiedAt: null,
+    emailVerificationCodeHash: codeHash,
+    emailVerificationExpiresAt: expiresAt,
+  });
+  saveStore(store);
+  return true;
 }
 
 export function listWorkspaceAccounts(workspaceKey: string): PublicAccount[] {
@@ -851,6 +922,10 @@ export function updateWorkspaceStaffAccount(
     name: nextName,
     role: nextRole,
     passwordHash: nextPasswordHash,
+    passwordChangedAt:
+      patch.newPassword !== undefined && patch.newPassword.length > 0
+        ? new Date().toISOString()
+        : existing.passwordChangedAt,
     passwordResetTokenHash:
       patch.newPassword !== undefined && patch.newPassword.length > 0
         ? undefined
@@ -943,6 +1018,7 @@ function rowToStoredAccount(row: unknown): StoredAccount | null {
     active: row.active,
     isPrimaryOwner: row.is_primary_owner ?? row.isPrimaryOwner,
     createdAt: row.created_at ?? row.createdAt,
+    passwordChangedAt: row.password_changed_at ?? row.passwordChangedAt,
     passwordResetTokenHash:
       row.password_reset_token_hash ?? row.passwordResetTokenHash,
     passwordResetExpiresAt:
@@ -957,6 +1033,8 @@ function rowToStoredAccount(row: unknown): StoredAccount | null {
 }
 
 function storedAccountToRow(acc: StoredAccount): Record<string, unknown> {
+  const nullableTimestamp = (value?: string | null) =>
+    value === null ? null : parseOptionalTimestamp(value) ?? null;
   return {
     id: acc.id,
     name: acc.name,
@@ -969,12 +1047,13 @@ function storedAccountToRow(acc: StoredAccount): Record<string, unknown> {
     permissions: acc.permissions,
     active: acc.active,
     is_primary_owner: acc.isPrimaryOwner,
-    created_at: acc.createdAt,
+    created_at: parseOptionalTimestamp(acc.createdAt) ?? new Date().toISOString(),
+    password_changed_at: nullableTimestamp(acc.passwordChangedAt),
     password_reset_token_hash: acc.passwordResetTokenHash ?? null,
-    password_reset_expires_at: acc.passwordResetExpiresAt ?? null,
-    email_verified_at: acc.emailVerifiedAt ?? null,
+    password_reset_expires_at: nullableTimestamp(acc.passwordResetExpiresAt),
+    email_verified_at: nullableTimestamp(acc.emailVerifiedAt),
     email_verification_code_hash: acc.emailVerificationCodeHash ?? null,
-    email_verification_expires_at: acc.emailVerificationExpiresAt ?? null,
+    email_verification_expires_at: nullableTimestamp(acc.emailVerificationExpiresAt),
   };
 }
 
@@ -1003,6 +1082,25 @@ export async function syncAccountStoreWithSupabase(
       signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
     });
     if (!res.ok) {
+      let upstreamCode = "unknown";
+      let upstreamMessage = "";
+      try {
+        const body = await res.json() as { code?: unknown; message?: unknown; error?: unknown };
+        if (typeof body.code === "string") upstreamCode = body.code.slice(0, 80);
+        const message = typeof body.message === "string"
+          ? body.message
+          : typeof body.error === "string"
+            ? body.error
+            : "";
+        upstreamMessage = message.replace(/[\r\n\t]/g, " ").slice(0, 180);
+      } catch {
+        // Never include raw response bodies in logs.
+      }
+      console.error("[Racik Auth] Supabase account sync failed", {
+        status: res.status,
+        upstreamCode,
+        upstreamMessage,
+      });
       return { ok: false, count: loadStore().size, mode: "supabase" };
     }
     const rows = (await res.json()) as unknown;
@@ -1013,7 +1111,7 @@ export async function syncAccountStoreWithSupabase(
     if (Array.isArray(rows)) {
       for (const row of rows) {
         const parsed = rowToStoredAccount(row);
-        if (parsed) {
+        if (parsed && !isPublishedFreeSampleAccount(parsed)) {
           map.set(parsed.email, parsed);
         }
       }
@@ -1022,12 +1120,19 @@ export async function syncAccountStoreWithSupabase(
     cachedFilePath = resolveStoreFilePath();
     lastSupabaseSyncAt = now;
     return { ok: true, count: map.size, mode: "supabase" };
-  } catch {
+  } catch (error) {
+    const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+    console.error("[Racik Auth] Supabase account sync failed", {
+      code: typeof cause?.code === "string" ? cause.code : error instanceof Error ? error.name : "unknown",
+    });
     return { ok: false, count: loadStore().size, mode: "supabase" };
   }
 }
 
-export async function persistAccountToSupabase(email: string): Promise<boolean> {
+async function writeAccountToSupabase(
+  email: string,
+  insertOnly: boolean,
+): Promise<boolean> {
   assertServerContext();
   const cfg = getSupabaseConfig();
   if (!cfg) return false;
@@ -1035,23 +1140,60 @@ export async function persistAccountToSupabase(email: string): Promise<boolean> 
   const acc = loadStore().get(cleanEmail);
   if (!acc) return false;
   try {
+    const endpoint = insertOnly
+      ? `${cfg.url}/rest/v1/racik_accounts`
+      : `${cfg.url}/rest/v1/racik_accounts?on_conflict=email`;
     const res = await fetch(
-      `${cfg.url}/rest/v1/racik_accounts?on_conflict=email`,
+      endpoint,
       {
         method: "POST",
         headers: {
           ...supabaseHeaders(cfg.serverKey),
-          Prefer: "resolution=merge-duplicates,return=minimal",
+          Prefer: insertOnly
+            ? "return=minimal"
+            : "resolution=merge-duplicates,return=minimal",
         },
         body: JSON.stringify(storedAccountToRow(acc)),
         signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
       },
     );
     if (res.ok) lastSupabaseSyncAt = Date.now();
+    else {
+      let upstreamCode = "unknown";
+      let upstreamMessage = "";
+      try {
+        const body = await res.json() as { code?: unknown; message?: unknown; error?: unknown };
+        if (typeof body.code === "string") upstreamCode = body.code.slice(0, 80);
+        const message = typeof body.message === "string"
+          ? body.message
+          : typeof body.error === "string"
+            ? body.error
+            : "";
+        upstreamMessage = message
+          .replaceAll(cleanEmail, "[email]")
+          .replace(/[\r\n\t]/g, " ")
+          .slice(0, 180);
+      } catch {
+        // Never include raw response bodies in logs.
+      }
+      console.error(`[Racik Auth] Supabase account ${insertOnly ? "insert" : "persist"} failed`, {
+        status: res.status,
+        upstreamCode,
+        upstreamMessage,
+      });
+    }
     return res.ok;
   } catch {
     return false;
   }
+}
+
+export async function persistAccountToSupabase(email: string): Promise<boolean> {
+  return writeAccountToSupabase(email, false);
+}
+
+export async function insertNewAccountToSupabase(email: string): Promise<boolean> {
+  return writeAccountToSupabase(email, true);
 }
 
 export async function removeAccountFromSupabase(email: string): Promise<boolean> {

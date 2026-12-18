@@ -1,4 +1,5 @@
-import { getUpstashRedisConfig } from "@/lib/security/server-env";
+import { getUpstashRedisConfig, isHostedProduction } from "@/lib/security/server-env";
+import { isIP } from "node:net";
 
 interface SlidingEntry {
   timestamps: number[];
@@ -33,7 +34,21 @@ const burstStore = new Map<string, SlidingEntry>();
 const dailyStore = new Map<string, DailyQuotaEntry>();
 const authStore = new Map<string, SlidingEntry>();
 
-const IP_HEADER_RE = /^[0-9a-fA-F:.,\s]{3,45}$/;
+function validIp(value: string | null): string | null {
+  const ip = value?.trim();
+  return ip && isIP(ip) ? ip : null;
+}
+
+export function resolveTrustedClientIp(headers: Headers): string {
+  // Cloudflare overwrites this header at its edge. Prefer it over XFF, which
+  // can contain a client-supplied value unless the ingress rewrites the chain.
+  return (
+    validIp(headers.get("cf-connecting-ip")) ??
+    validIp(headers.get("x-real-ip")) ??
+    validIp(headers.get("x-forwarded-for")?.split(",")[0] ?? null) ??
+    "local"
+  );
+}
 
 function parsePositiveIntEnv(name: string, fallback: number): number {
   const raw = process.env[name]?.trim();
@@ -69,15 +84,7 @@ export function resolveClientKey(
     return `user:${actor}`;
   }
 
-  const forwarded = request.headers.get("x-forwarded-for")?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  let ip = "local";
-
-  if (forwarded && IP_HEADER_RE.test(forwarded)) {
-    ip = forwarded.split(",")[0]?.trim() || "local";
-  } else if (realIp && IP_HEADER_RE.test(realIp)) {
-    ip = realIp;
-  }
+  const ip = resolveTrustedClientIp(request.headers);
 
   return `${ip}:anon`;
 }
@@ -286,6 +293,16 @@ export async function checkAiRateAndQuotaDistributed(
 ): Promise<RateLimitResult> {
   const cfg = getUpstashRedisConfig();
   if (!cfg) {
+    if (isHostedProduction()) {
+      return {
+        allowed: false,
+        reason: "rate_limit",
+        limit: 0,
+        remaining: 0,
+        retryAfterSec: 60,
+        tokenRemaining: 0,
+      };
+    }
     return checkAiRateAndQuota(clientKey, estimatedTokens, overrides, now);
   }
 
@@ -313,13 +330,36 @@ export async function checkAiRateAndQuotaDistributed(
     ["EXPIRE", dayTokKey, 90_000],
   ]);
 
-  if (!pipe || pipe.length < 6) {
+  if (!pipe || pipe.length < 6 || pipe.some((item) => item?.error)) {
+    if (isHostedProduction()) {
+      return {
+        allowed: false,
+        reason: "rate_limit",
+        limit: rpm,
+        remaining: 0,
+        retryAfterSec: 60,
+        tokenRemaining: 0,
+      };
+    }
     return checkAiRateAndQuota(clientKey, estimatedTokens, overrides, now);
   }
 
   const minCount = Number(pipe[0]?.result ?? 0);
   const dayReqCount = Number(pipe[2]?.result ?? 0);
   const dayTokCount = Number(pipe[4]?.result ?? 0);
+  if (![minCount, dayReqCount, dayTokCount].every(Number.isSafeInteger) || minCount < 1 || dayReqCount < 1 || dayTokCount < 0) {
+    if (isHostedProduction()) {
+      return {
+        allowed: false,
+        reason: "rate_limit",
+        limit: rpm,
+        remaining: 0,
+        retryAfterSec: 60,
+        tokenRemaining: 0,
+      };
+    }
+    return checkAiRateAndQuota(clientKey, estimatedTokens, overrides, now);
+  }
 
   if (minCount > rpm) {
     return {
@@ -396,6 +436,9 @@ export async function checkAuthRateLimitDistributed(
 ): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
   const cfg = getUpstashRedisConfig();
   if (!cfg) {
+    if (isHostedProduction()) {
+      return { allowed: false, remaining: 0, retryAfterSec: 60 };
+    }
     return checkAuthRateLimit(key, maxAttempts, windowMs, now);
   }
 
@@ -407,11 +450,20 @@ export async function checkAuthRateLimitDistributed(
     ["EXPIRE", redisKey, ttlSec],
   ]);
 
-  if (!pipe || pipe.length < 2) {
+  if (!pipe || pipe.length < 2 || pipe.some((item) => item?.error)) {
+    if (isHostedProduction()) {
+      return { allowed: false, remaining: 0, retryAfterSec: 60 };
+    }
     return checkAuthRateLimit(key, maxAttempts, windowMs, now);
   }
 
   const count = Number(pipe[0]?.result ?? 0);
+  if (!Number.isSafeInteger(count) || count < 1) {
+    if (isHostedProduction()) {
+      return { allowed: false, remaining: 0, retryAfterSec: 60 };
+    }
+    return checkAuthRateLimit(key, maxAttempts, windowMs, now);
+  }
   if (count > maxAttempts) {
     return {
       allowed: false,
@@ -435,6 +487,7 @@ export async function claimAuthCooldownDistributed(
   const safeCooldownMs = Math.max(1_000, Math.floor(cooldownMs));
   const cfg = getUpstashRedisConfig();
   if (!cfg) {
+    if (isHostedProduction()) return { allowed: false, retryAfterSec: safeCooldownMs / 1000 };
     const result = checkAuthRateLimit(
       `cooldown:${key}`,
       1,
@@ -450,6 +503,7 @@ export async function claimAuthCooldownDistributed(
     ["SET", redisKey, String(now), "NX", "EX", ttlSec],
   ]);
   if (!claimed || claimed[0]?.error) {
+    if (isHostedProduction()) return { allowed: false, retryAfterSec: ttlSec };
     const result = checkAuthRateLimit(
       `cooldown:${key}`,
       1,

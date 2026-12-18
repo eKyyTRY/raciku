@@ -4,6 +4,7 @@ import {
   getAccountByEmail,
   syncAccountStoreWithSupabase,
 } from "@/lib/security/account-store";
+import { getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
@@ -31,9 +32,15 @@ export async function getSession(): Promise<SessionUser | null> {
   const verified = verifySessionToken(raw);
   if (!verified) return null;
 
-  await syncAccountStoreWithSupabase();
+  if (isHostedProduction() && !getSupabaseConfig()) return null;
+  const sync = await syncAccountStoreWithSupabase();
+  if (!sync.ok && getSupabaseConfig()) return null;
   const liveAccount = getAccountByEmail(verified.email);
   if (!liveAccount || !liveAccount.active) {
+    return null;
+  }
+  const passwordChangedAt = Date.parse(liveAccount.passwordChangedAt ?? "");
+  if (Number.isFinite(passwordChangedAt) && (verified.issuedAt ?? 0) < passwordChangedAt) {
     return null;
   }
 

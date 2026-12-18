@@ -99,7 +99,15 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
     SESSION_SECRET: process.env.SESSION_SECRET,
     RACIK_REQUIRE_PROD_SECRETS: process.env.RACIK_REQUIRE_PROD_SECRETS,
     SUPABASE_URL: process.env.SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_PORT: process.env.SMTP_PORT,
+    SMTP_USER: process.env.SMTP_USER,
+    SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+    SMTP_FROM: process.env.SMTP_FROM,
+    NEXT_PUBLIC_HCAPTCHA_SITE_KEY: process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY,
+    HCAPTCHA_SECRET_KEY: process.env.HCAPTCHA_SECRET_KEY,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
@@ -110,7 +118,15 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
     delete process.env.SESSION_SECRET;
     delete process.env.RACIK_REQUIRE_PROD_SECRETS;
     delete process.env.SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
+    delete process.env.SMTP_FROM;
+    delete process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY;
+    delete process.env.HCAPTCHA_SECRET_KEY;
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     delete process.env.GEMINI_API_KEY;
@@ -149,10 +165,25 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
 
     const strongSecret = "prod-super-strong-hmac-secret-key-2026-abcdef123456";
     process.env.SESSION_SECRET = strongSecret;
+    process.env.SUPABASE_URL = "https://mock-proj.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-supabase-server-key";
+    process.env.SMTP_HOST = "smtp.example.test";
+    process.env.SMTP_PORT = "587";
+    process.env.SMTP_USER = "mailer@example.test";
+    process.env.SMTP_PASSWORD = "mock-mailer-password";
+    process.env.SMTP_FROM = "Racik <mailer@example.test>";
+    process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY = "mock-captcha-site-key";
+    process.env.HCAPTCHA_SECRET_KEY = "mock-captcha-secret-key";
+    process.env.UPSTASH_REDIS_REST_URL = "https://mock-redis.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "mock-upstash-token";
     assert.equal(getSessionSecret(), strongSecret);
 
     const status = getProductionReadinessStatus();
     assert.equal(status.sessionSecretConfigured, true);
+    assert.equal(status.supabaseConfigured, true);
+    assert.equal(status.smtpConfigured, true);
+    assert.equal(status.captchaConfigured, true);
+    assert.equal(status.redisConfigured, true);
     assert.equal(status.ready, true);
     assert.equal(
       JSON.stringify(status).includes(strongSecret),
@@ -273,18 +304,23 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
       new Request("http://localhost:3000/api/workspace/snapshot", {
         method: "PUT",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${tokenOwnerA}`,
         },
-        body: JSON.stringify({ snapshot: snapA }),
+        body: JSON.stringify({ snapshot: snapA, expectedUpdatedAt: null }),
       }),
     );
-    assert.equal(putOwnerRes.status, 200);
+    assert.equal(putOwnerRes.status, 200, await putOwnerRes.clone().text());
+    const savedOwner = (await putOwnerRes.json()) as { updatedAt: string };
 
     // 4. Cashier A on another device fetches GET /api/workspace/snapshot -> sees Warung Sari Asli!
     const getCashierRes = await snapshotGet(
       new Request("http://localhost:3000/api/workspace/snapshot", {
-        headers: { Cookie: `${SESSION_COOKIE}=${tokenCashierA}` },
+        headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000", Cookie: `${SESSION_COOKIE}=${tokenCashierA}` },
       }),
     );
     assert.equal(getCashierRes.status, 200);
@@ -296,7 +332,9 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
     // 5. Owner B (different workspace) MUST NOT see Owner A's snapshot
     const getOwnerBRes = await snapshotGet(
       new Request("http://localhost:3000/api/workspace/snapshot", {
-        headers: { Cookie: `${SESSION_COOKIE}=${tokenOwnerB}` },
+        headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000", Cookie: `${SESSION_COOKIE}=${tokenOwnerB}` },
       }),
     );
     assert.equal(getOwnerBRes.status, 200);
@@ -326,10 +364,12 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
       new Request("http://localhost:3000/api/workspace/snapshot", {
         method: "PUT",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${tokenCashierA}`,
         },
-        body: JSON.stringify({ snapshot: tamperedSnap }),
+        body: JSON.stringify({ snapshot: tamperedSnap, expectedUpdatedAt: savedOwner.updatedAt }),
       }),
     );
     assert.equal(putCashierRes.status, 200);
@@ -337,7 +377,9 @@ describe("Racik Production Readiness (Secrets, Health, Distributed Rate-Limit, C
     // Verify server preserved authoritative Owner fields (settings & expenses)
     const verifyRes = await snapshotGet(
       new Request("http://localhost:3000/api/workspace/snapshot", {
-        headers: { Cookie: `${SESSION_COOKIE}=${tokenOwnerA}` },
+        headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000", Cookie: `${SESSION_COOKIE}=${tokenOwnerA}` },
       }),
     );
     const verifyJson = (await verifyRes.json()) as { snapshot: typeof snapA };

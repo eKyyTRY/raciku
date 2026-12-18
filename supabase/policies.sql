@@ -407,3 +407,7 @@ grant select on daily_sales to authenticated;
 -- ------------------------------------------------------------
 alter table racik_accounts   enable row level security;
 alter table racik_workspaces enable row level security;
+revoke all privileges on table public.racik_accounts, public.racik_workspaces
+  from anon, authenticated;
+grant all privileges on table public.racik_accounts, public.racik_workspaces
+  to service_role;

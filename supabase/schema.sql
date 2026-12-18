@@ -556,6 +556,7 @@ create table if not exists racik_accounts (
   permissions      jsonb not null default '{}'::jsonb,
   active           boolean not null default true,
   is_primary_owner boolean not null default false,
+  password_changed_at timestamptz,
   password_reset_token_hash text,
   password_reset_expires_at timestamptz,
   email_verified_at timestamptz default now(),
@@ -565,6 +566,7 @@ create table if not exists racik_accounts (
 );
 
 alter table racik_accounts
+  add column if not exists password_changed_at timestamptz,
   add column if not exists password_reset_token_hash text,
   add column if not exists password_reset_expires_at timestamptz,
   add column if not exists email_verified_at timestamptz default now(),

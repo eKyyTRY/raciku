@@ -56,29 +56,12 @@ import {
 } from "@/lib/security/sanitize";
 import { getGeminiApiKey } from "@/lib/security/server-env";
 import { extractSessionFromCookieHeader } from "@/lib/security/session-token";
+import { isSameOriginRequest } from "@/lib/security/origin";
+import { readLimitedBodyText } from "@/lib/security/request-body";
+import { getSupabaseConfig, isHostedProduction } from "@/lib/security/server-env";
 import type { StoreSnapshot } from "@/types/racik";
 
 const ALLOWED_CHAT_BODY_KEYS = ["question", "history", "snapshot"] as const;
-
-export function stripPiiText(text: string): string {
-  return stripSensitiveText(text);
-}
-
-function isOriginAllowed(request: Request): boolean {
-  const origin = request.headers.get("origin")?.trim();
-  if (!origin) return true;
-  const host = (
-    request.headers.get("x-forwarded-host") ??
-    request.headers.get("host") ??
-    ""
-  ).trim();
-  if (!host) return true;
-  try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
-  } catch {
-    return false;
-  }
-}
 
 async function runGeminiWithSecurityLayers(
   question: string,
@@ -242,7 +225,7 @@ async function runGeminiWithSecurityLayers(
 
 export async function POST(request: Request) {
   try {
-    if (!isOriginAllowed(request)) {
+    if (!isSameOriginRequest(request)) {
       return NextResponse.json(
         safeErrorPayload(
           "Permintaan lintas origin tidak diizinkan.",
@@ -292,7 +275,13 @@ export async function POST(request: Request) {
           { status: 403, headers: securityJsonHeaders() },
         );
       }
-      await syncAccountStoreWithSupabase();
+      const accountSync = await syncAccountStoreWithSupabase();
+      if ((!accountSync.ok && getSupabaseConfig()) || (isHostedProduction() && !getSupabaseConfig())) {
+        return NextResponse.json(
+          safeErrorPayload("Autentikasi sedang tidak tersedia.", "AUTH_STORE_UNAVAILABLE"),
+          { status: 503, headers: securityJsonHeaders() },
+        );
+      }
       const liveAccount = getAccountByEmail(sessionCheck.user.email);
       if (!liveAccount) {
         return NextResponse.json(
@@ -309,6 +298,13 @@ export async function POST(request: Request) {
             "Akun Anda telah dinonaktifkan oleh Admin toko.",
             "ACCOUNT_DISABLED",
           ),
+          { status: 401, headers: securityJsonHeaders() },
+        );
+      }
+      const passwordChangedAt = Date.parse(liveAccount.passwordChangedAt ?? "");
+      if (Number.isFinite(passwordChangedAt) && (sessionCheck.user.issuedAt ?? 0) < passwordChangedAt) {
+        return NextResponse.json(
+          safeErrorPayload("Sesi berakhir setelah kata sandi diubah. Silakan masuk kembali.", "SESSION_REVOKED"),
           { status: 401, headers: securityJsonHeaders() },
         );
       }
@@ -346,8 +342,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const rawText = await request.text();
-    if (Buffer.byteLength(rawText, "utf8") > MAX_CHAT_BODY_BYTES) {
+    const rawText = await readLimitedBodyText(request, MAX_CHAT_BODY_BYTES);
+    if (rawText === null) {
       return NextResponse.json(
         safeErrorPayload(
           "Ukuran data permintaan melebihi batas aman server (4 MB).",

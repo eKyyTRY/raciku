@@ -255,6 +255,8 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${demoToken}`,
         },
@@ -294,6 +296,8 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${ownerToken}`,
         },
@@ -311,6 +315,8 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${ownerToken}`,
         },
@@ -328,6 +334,8 @@ describe("Raciku 7-Layer AI Security Architecture", () => {
       new Request("http://localhost:3000/api/ai/chat", {
         method: "POST",
         headers: {
+        Origin: "http://localhost:3000",
+        Host: "localhost:3000",
           "Content-Type": "application/json",
           Cookie: `${SESSION_COOKIE}=${ownerToken}`,
         },

@@ -722,6 +722,8 @@ export interface PendingSyncMutation {
  */
 export class SupabaseSyncAdapter {
   private queue: PendingSyncMutation[] = [];
+  private remoteAvailable = false;
+  private expectedUpdatedAt: string | null = null;
 
   isConfigured(): boolean {
     return typeof window !== "undefined";
@@ -737,6 +739,7 @@ export class SupabaseSyncAdapter {
   }
 
   async pull(): Promise<StoreSnapshot | null> {
+    this.remoteAvailable = false;
     if (typeof window === "undefined") return null;
     if (typeof navigator !== "undefined" && !navigator.onLine) return null;
     try {
@@ -746,7 +749,9 @@ export class SupabaseSyncAdapter {
         cache: "no-store",
       });
       if (!res.ok) return null;
-      const body = (await res.json()) as { snapshot?: unknown };
+      const body = (await res.json()) as { snapshot?: unknown; updatedAt?: string | null };
+      this.remoteAvailable = true;
+      this.expectedUpdatedAt = body.updatedAt ?? null;
       if (!body.snapshot) return null;
       return migrateToStoreSnapshot(body.snapshot);
     } catch {
@@ -762,6 +767,9 @@ export class SupabaseSyncAdapter {
     if (!this.isConfigured() || !userKey || !snapshot.settings) {
       return { synced: false, count: 0, reason: "Tidak berjalan di browser" };
     }
+    if (!this.remoteAvailable) {
+      return { synced: false, count: this.queue.length, reason: "Data server belum berhasil dimuat. Periksa koneksi sebelum sinkronisasi." };
+    }
     if (snapshot.demo) {
       return { synced: false, count: 0, reason: "Mode demo lokal" };
     }
@@ -773,16 +781,19 @@ export class SupabaseSyncAdapter {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot }),
+        body: JSON.stringify({ snapshot, expectedUpdatedAt: this.expectedUpdatedAt }),
         signal,
       });
       if (!res.ok) {
+        if (res.status === 409) this.remoteAvailable = false;
         return {
           synced: false,
           count: this.queue.length,
           reason: `Server menolak sinkronisasi (${res.status})`,
         };
       }
+      const body = (await res.json()) as { updatedAt?: string };
+      this.expectedUpdatedAt = body.updatedAt ?? this.expectedUpdatedAt;
       const flushed = this.queue.length;
       this.queue = [];
       return { synced: true, count: flushed };

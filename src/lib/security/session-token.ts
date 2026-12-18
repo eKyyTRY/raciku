@@ -16,6 +16,7 @@ export type SessionUser = {
   role: UserRole;
   workspaceKey: string;
   permissions: StaffPermissions;
+  issuedAt?: number;
 };
 
 export type SessionUserInput = {
@@ -121,6 +122,7 @@ export function verifySessionToken(raw: string): SessionUser | null {
       role,
       workspaceKey,
       permissions: normalizePermissions(role, parsed.permissions),
+      issuedAt: typeof parsed.iat === "number" ? parsed.iat : 0,
     };
   } catch {
     return null;

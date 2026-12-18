@@ -92,8 +92,9 @@ export async function loadWorkspaceSnapshot(
           mode: "supabase",
         };
       }
+      return { record: null, mode: "supabase" };
     } catch {
-      // Fall through to local file fallback on transient network outage.
+      return { record: null, mode: "supabase" };
     }
   }
 
@@ -131,8 +132,10 @@ export async function saveWorkspaceSnapshot(
   workspaceKey: string,
   snapshot: StoreSnapshot,
   updatedBy: string,
+  expectedUpdatedAt: string | null,
 ): Promise<{
   ok: boolean;
+  conflict?: boolean;
   updatedAt: string;
   mode: "supabase" | "local-file";
 }> {
@@ -143,13 +146,17 @@ export async function saveWorkspaceSnapshot(
   const cfg = getSupabaseConfig();
   if (cfg) {
     try {
+      const isUpdate = expectedUpdatedAt !== null;
+      const query = isUpdate
+        ? `workspace_key=eq.${encodeURIComponent(cleanKey)}&updated_at=eq.${encodeURIComponent(expectedUpdatedAt)}`
+        : "";
       const res = await fetch(
-        `${cfg.url}/rest/v1/racik_workspaces?on_conflict=workspace_key`,
+        `${cfg.url}/rest/v1/racik_workspaces${isUpdate ? `?${query}` : ""}`,
         {
-          method: "POST",
+          method: isUpdate ? "PATCH" : "POST",
           headers: {
             ...supabaseHeaders(cfg.serverKey),
-            Prefer: "resolution=merge-duplicates,return=minimal",
+            Prefer: "return=representation",
           },
           body: JSON.stringify({
             workspace_key: cleanKey,
@@ -161,10 +168,18 @@ export async function saveWorkspaceSnapshot(
         },
       );
       if (res.ok) {
+        const rows = await res.json() as unknown[];
+        if (isUpdate && rows.length === 0) {
+          return { ok: false, conflict: true, updatedAt, mode: "supabase" };
+        }
         return { ok: true, updatedAt, mode: "supabase" };
       }
+      if (res.status === 409 || res.status === 412) {
+        return { ok: false, conflict: true, updatedAt, mode: "supabase" };
+      }
+      return { ok: false, updatedAt, mode: "supabase" };
     } catch {
-      // Fall through to local file persistence.
+      return { ok: false, updatedAt, mode: "supabase" };
     }
   }
 
