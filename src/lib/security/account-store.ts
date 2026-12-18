@@ -208,6 +208,7 @@ function toPublicAccount(account: StoredAccount): PublicAccount {
 
 let cachedAccounts: Map<string, StoredAccount> | null = null;
 let cachedFilePath: string | null = null;
+let cachedStorageMode: "supabase" | "local-file" | null = null;
 
 function resolveStoreFilePath(): string {
   const custom = process.env.RACIK_ACCOUNTS_FILE?.trim();
@@ -378,8 +379,13 @@ function persistMap(
 
 function loadStore(): Map<string, StoredAccount> {
   assertServerContext();
+  const storageMode = getSupabaseConfig() ? "supabase" : "local-file";
   const filePath = resolveStoreFilePath();
-  if (cachedAccounts && cachedFilePath === filePath) {
+  if (
+    cachedAccounts &&
+    cachedFilePath === filePath &&
+    cachedStorageMode === storageMode
+  ) {
     return cachedAccounts;
   }
 
@@ -388,7 +394,7 @@ function loadStore(): Map<string, StoredAccount> {
     map.set(seedAcc.email, seedAcc);
   }
 
-  if (existsSync(/*turbopackIgnore: true*/ filePath)) {
+  if (storageMode === "local-file" && existsSync(/*turbopackIgnore: true*/ filePath)) {
     try {
       const raw = JSON.parse(
         readFileSync(/*turbopackIgnore: true*/ filePath, "utf8"),
@@ -404,7 +410,7 @@ function loadStore(): Map<string, StoredAccount> {
     } catch {
       // Corrupted file falls back to clean seeded accounts.
     }
-  } else {
+  } else if (storageMode === "local-file") {
     persistMap(map, filePath);
   }
 
@@ -420,11 +426,12 @@ function loadStore(): Map<string, StoredAccount> {
       ...seededFreeAccount,
       plan: "Gratis",
     });
-    persistMap(map, filePath);
+    if (storageMode === "local-file") persistMap(map, filePath);
   }
 
   cachedAccounts = map;
   cachedFilePath = filePath;
+  cachedStorageMode = storageMode;
   return map;
 }
 
@@ -432,7 +439,8 @@ function saveStore(map: Map<string, StoredAccount>): void {
   const filePath = resolveStoreFilePath();
   cachedAccounts = map;
   cachedFilePath = filePath;
-  persistMap(map, filePath);
+  cachedStorageMode = getSupabaseConfig() ? "supabase" : "local-file";
+  if (cachedStorageMode === "local-file") persistMap(map, filePath);
 }
 
 export function getAccountByEmail(email: string): PublicAccount | null {
@@ -1071,7 +1079,12 @@ export async function syncAccountStoreWithSupabase(
   }
 
   const now = Date.now();
-  if (!force && cachedAccounts && now - lastSupabaseSyncAt < SUPABASE_CACHE_TTL_MS) {
+  if (
+    !force &&
+    cachedAccounts &&
+    cachedStorageMode === "supabase" &&
+    now - lastSupabaseSyncAt < SUPABASE_CACHE_TTL_MS
+  ) {
     return { ok: true, count: cachedAccounts.size, mode: "supabase" };
   }
 
@@ -1118,6 +1131,7 @@ export async function syncAccountStoreWithSupabase(
     }
     cachedAccounts = map;
     cachedFilePath = resolveStoreFilePath();
+    cachedStorageMode = "supabase";
     lastSupabaseSyncAt = now;
     return { ok: true, count: map.size, mode: "supabase" };
   } catch (error) {

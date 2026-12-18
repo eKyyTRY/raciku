@@ -199,4 +199,23 @@ Aksi login/registrasi/reset sandi berjalan melalui Server Actions dan throttling
 3. **P2 anti-enumeration:** pindahkan pengiriman verifikasi ke outbox agar waktu respons pendaftaran tidak memberi petunjuk apakah email telah terdaftar.
 4. **Pembayaran:** tetap pencatatan saja sampai ada keputusan provider dan implementasi verifikasi webhook.
 
-Perubahan langkah 1–3 perlu dijalankan bertahap karena endpoint snapshot saat ini juga menjadi jalur kerja offline. Menonaktifkannya sekaligus akan menghentikan sinkronisasi transaksi kasir yang sekarang.
+Migrasi langkah 1–3 harus dijalankan berurutan. URL lama `/api/workspace/snapshot` sekarang hanya menerima delta sebagai alias kompatibilitas, dan data offline tetap disimpan di cache browser sampai terkirim.
+
+## Audit lanjutan: persistensi akun dan data usaha — 18 Desember 2026
+
+### Temuan dan perubahan
+
+- **Akun baru/perubahan akun:** jalur server membaca dan menulis `racik_accounts`. Password disimpan sebagai hash; script migrasi lokal hanya menyalin hash, bukan kata sandi. Akun demo dan akun yang sudah ada dilewati saat impor.
+- **Akun lama di VPS:** akun yang sebelumnya hanya berada di `.racik-data/accounts.json` tidak otomatis masuk Supabase. Saat konfigurasi Supabase aktif, file itu bukan sumber akun. Ditambahkan `scripts/migrate-local-accounts-to-supabase.mjs` untuk impor satu kali secara insert-only; akun email duplikat tidak ditimpa.
+- **Data usaha:** jalur aktif memakai `racik_read_workspace` dan `racik_apply_workspace_delta`; entitas bisnis ditulis ke tabel relasional. Data lokal browser/server tidak otomatis ikut SQL backfill.
+- **Versi metadata kosong:** ditemukan kasus `businesses` sudah ada tetapi metadata versi belum dibuat. Loader sebelumnya mengganti versi `null` dengan waktu buatan, sehingga update pertama ditolak RPC. Loader kini mempertahankan `null`, dan RPC mengizinkan inisialisasi metadata dengan compare-and-swap.
+- **Akses browser Supabase:** bridge kini mengaktifkan RLS dan mencabut grant `anon`/`authenticated` untuk tabel akun, usaha, transaksi, dan view laporan. Server memakai service role dari environment server.
+
+### Hal yang perlu dikonfirmasi setelah deployment
+
+1. SQL bridge belum dijalankan dari lingkungan ini. Periksa bahwa RPC ada, RLS aktif, dan hitungan tabel cocok di project Supabase yang dipakai aplikasi.
+2. Jika akun hanya tersimpan pada file VPS lama, jalankan importer dari server dengan file sumber yang benar. Jangan hapus file sumber sebelum akun terpilih berhasil login.
+3. Untuk data usaha yang hanya ada di `localStorage`, buka perangkat sumber setelah SQL bridge dan aplikasi baru aktif; pastikan sinkronisasi berhasil sebelum membersihkan cache browser.
+4. Jalur kompatibilitas `/api/workspace/snapshot` masih ada untuk klien lama, tetapi menerima format delta dan tidak membaca/menulis tabel `racik_workspaces`.
+
+Pemeriksaan kode dilakukan secara statis dan `git diff --check` bersih. Pengujian koneksi, RPC, grants, RLS, serta data aktual harus dilakukan pada project Supabase deployment.

@@ -167,10 +167,13 @@ type StoreState = {
   snapshot: StoreSnapshot;
   hydrated: boolean;
   dirty: boolean;
+  syncIssue: "conflict" | "unavailable" | null;
 };
 
 type StoreAction =
   | { type: "hydrate"; snapshot: StoreSnapshot; dirty?: boolean }
+  | { type: "syncSucceeded"; expectedSnapshot: StoreSnapshot; syncedAt: string }
+  | { type: "syncFailed"; issue: "conflict" | "unavailable" }
   | { type: "replaceSnapshot"; snapshot: StoreSnapshot }
   | { type: "updateSnapshot"; updater: (prev: StoreSnapshot) => StoreSnapshot };
 
@@ -328,7 +331,22 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         snapshot: action.snapshot,
         hydrated: true,
         dirty: Boolean(action.dirty),
+        syncIssue: null,
       };
+    case "syncSucceeded":
+      if (state.snapshot !== action.expectedSnapshot) return state;
+      return {
+        ...state,
+        snapshot: {
+          ...state.snapshot,
+          offlineQueue: [],
+          lastSyncedAt: action.syncedAt,
+        },
+        dirty: false,
+        syncIssue: null,
+      };
+    case "syncFailed":
+      return { ...state, syncIssue: action.issue };
     case "replaceSnapshot":
       return { ...state, snapshot: action.snapshot, dirty: true };
     case "updateSnapshot":
@@ -393,6 +411,7 @@ export type DataContextValue = {
   forecast14: CashflowForecast;
   offlineQueue: string[];
   lastSyncedAt: string | null;
+  syncIssue: "conflict" | "unavailable" | null;
   hydrated: boolean;
   demo: boolean;
 
@@ -487,12 +506,17 @@ export function DataProvider({
     snapshot: makeEmptySnapshot(owner),
     hydrated: false,
     dirty: false,
+    syncIssue: null,
   }));
 
   const snapshotRef = useRef(state.snapshot);
+  const dirtyRef = useRef(state.dirty);
   useEffect(() => {
     snapshotRef.current = state.snapshot;
   }, [state.snapshot]);
+  useEffect(() => {
+    dirtyRef.current = state.dirty;
+  }, [state.dirty]);
 
   useEffect(() => {
     let active = true;
@@ -503,12 +527,12 @@ export function DataProvider({
       if (!demo) {
         const remote = await supabaseSyncAdapter.pull();
         if (!active) return;
-        if (remote) {
+        if (remote?.snapshot) {
           const syncedRemote = {
-            ...remote,
+            ...remote.snapshot,
             ingredients: syncObservedDailyUsage(
-              remote.ingredients,
-              remote.movements,
+              remote.snapshot.ingredients,
+              remote.snapshot.movements,
             ),
           };
           void localStorageRepository.save(storeKey, syncedRemote);
@@ -540,7 +564,9 @@ export function DataProvider({
         dispatch({
           type: "hydrate",
           snapshot: nextStored,
-          dirty: seededFreeSample && stored.demo,
+          dirty:
+            (seededFreeSample && stored.demo) ||
+            (!demo && supabaseSyncAdapter.hasConfirmedEmptyRemote()),
         });
         return;
       }
@@ -571,19 +597,109 @@ export function DataProvider({
 
   useEffect(() => {
     if (!state.hydrated || !state.dirty) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    let active = true;
+    let retryTimer: number | undefined;
+    let retryCount = 0;
+
+    const submit = async () => {
       const snap = snapshotRef.current;
       void localStorageRepository.save(storeKey, snap);
-      if (!snap.demo) {
-        void supabaseSyncAdapter.sync(storeKey, snap, controller.signal);
+      if (snap.demo) return;
+
+      const result = await supabaseSyncAdapter.sync(storeKey, snap);
+      if (!active) return;
+      if (result.synced) {
+        retryCount = 0;
+        const syncedAt = new Date().toISOString();
+        const persisted = { ...snap, offlineQueue: [], lastSyncedAt: syncedAt };
+        void localStorageRepository.save(storeKey, persisted);
+        dispatch({ type: "syncSucceeded", expectedSnapshot: snap, syncedAt });
+        return;
       }
-    }, 250);
-    return () => {
+
+      dispatch({
+        type: "syncFailed",
+        issue: result.reason?.includes("(409)") ? "conflict" : "unavailable",
+      });
+
+      // Retry temporary network/server failures. A version conflict needs a
+      // fresh read and must not be overwritten automatically.
+      if (
+        retryCount < 3 &&
+        !result.reason?.includes("(409)") &&
+        typeof navigator !== "undefined" && navigator.onLine
+      ) {
+        retryCount += 1;
+        retryTimer = window.setTimeout(() => void submit(), 2_000 * retryCount);
+      }
+    };
+
+    const timer = window.setTimeout(() => void submit(), 250);
+    const onOnline = () => {
       window.clearTimeout(timer);
-      controller.abort();
+      retryCount = 0;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      void submit();
+    };
+    window.addEventListener("online", onOnline);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      if (retryTimer) window.clearTimeout(retryTimer);
+      window.removeEventListener("online", onOnline);
     };
   }, [state.hydrated, state.dirty, state.snapshot, storeKey]);
+
+  useEffect(() => {
+    if (!state.hydrated || demo) return;
+    let active = true;
+    let requestPending = false;
+
+    const refreshFromServer = async () => {
+      if (
+        !active || requestPending || dirtyRef.current ||
+        (typeof document !== "undefined" && document.visibilityState === "hidden") ||
+        (typeof navigator !== "undefined" && !navigator.onLine)
+      ) return;
+
+      requestPending = true;
+      const beforeSnapshot = snapshotRef.current;
+      const previousVersion = supabaseSyncAdapter.currentVersion();
+      const remote = await supabaseSyncAdapter.pull({ adoptVersion: false });
+      requestPending = false;
+      if (!active || !remote) return;
+
+      const versionChanged = remote.updatedAt !== previousVersion;
+      if (!versionChanged) {
+        supabaseSyncAdapter.adoptRemoteVersion(remote.updatedAt, remote.hasSnapshot);
+        return;
+      }
+      if (!remote.snapshot || dirtyRef.current || snapshotRef.current !== beforeSnapshot) {
+        return;
+      }
+
+      supabaseSyncAdapter.adoptRemoteVersion(remote.updatedAt, true, remote.snapshot);
+      const next = {
+        ...remote.snapshot,
+        ingredients: syncObservedDailyUsage(
+          remote.snapshot.ingredients,
+          remote.snapshot.movements,
+        ),
+      };
+      void localStorageRepository.save(storeKey, next);
+      dispatch({ type: "hydrate", snapshot: next, dirty: false });
+    };
+
+    const interval = window.setInterval(() => void refreshFromServer(), 10_000);
+    window.addEventListener("focus", refreshFromServer);
+    document.addEventListener("visibilitychange", refreshFromServer);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshFromServer);
+      document.removeEventListener("visibilitychange", refreshFromServer);
+    };
+  }, [demo, state.hydrated, storeKey]);
 
   const forecast14 = useMemo(
     () => forecastCashflow(state.snapshot, 14),
@@ -1884,15 +2000,24 @@ export function DataProvider({
 
   const syncQueue = useCallback(() => {
     const current = snapshotRef.current;
-    void supabaseSyncAdapter.sync(storeKey, current);
-    dispatch({
-      type: "updateSnapshot",
-      updater: (prev) => ({
-        ...prev,
-        offlineQueue: [],
-        lastSyncedAt: new Date().toISOString(),
-      }),
-    });
+    void (async () => {
+      const result = await supabaseSyncAdapter.sync(storeKey, current);
+      if (!result.synced) {
+        dispatch({
+          type: "syncFailed",
+          issue: result.reason?.includes("(409)") ? "conflict" : "unavailable",
+        });
+        return;
+      }
+      const syncedAt = new Date().toISOString();
+      const persisted = { ...current, offlineQueue: [], lastSyncedAt: syncedAt };
+      void localStorageRepository.save(storeKey, persisted);
+      dispatch({
+        type: "syncSucceeded",
+        expectedSnapshot: current,
+        syncedAt,
+      });
+    })();
   }, [storeKey]);
 
   const resetDemo = useCallback(() => {
@@ -1974,6 +2099,7 @@ export function DataProvider({
       forecast14,
       offlineQueue: state.snapshot.offlineQueue,
       lastSyncedAt: state.snapshot.lastSyncedAt,
+      syncIssue: state.syncIssue,
       hydrated: state.hydrated,
       demo,
       openStore,
@@ -2014,6 +2140,7 @@ export function DataProvider({
       permissions,
       forecast14,
       state.hydrated,
+      state.syncIssue,
       demo,
       openStore,
       closeStore,

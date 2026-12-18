@@ -51,6 +51,156 @@ export interface StoreRepository {
 
 type UnknownRecord = Record<string, unknown>;
 
+export const WORKSPACE_COLLECTIONS = [
+  "menus",
+  "ingredients",
+  "sales",
+  "purchases",
+  "expenses",
+  "recurringExpenses",
+  "ownerTransactions",
+  "movements",
+  "journals",
+  "verifications",
+  "modifierGroups",
+  "customAccounts",
+  "storeSessions",
+  "activityLog",
+] as const;
+
+export type WorkspaceCollection = (typeof WORKSPACE_COLLECTIONS)[number];
+export interface WorkspaceDelta {
+  collections?: Partial<Record<WorkspaceCollection, { upsert: unknown[]; deleteIds: string[] }>>;
+  recipes?: { upsert: Record<string, unknown>; deleteIds: string[] };
+  settings?: BusinessSettings;
+  businessContext?: unknown;
+}
+
+function sameRecord(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export function diffWorkspaceDelta(
+  previous: StoreSnapshot | null,
+  next: StoreSnapshot,
+): WorkspaceDelta {
+  const delta: WorkspaceDelta = {};
+  const collections: NonNullable<WorkspaceDelta["collections"]> = {};
+
+  for (const collection of WORKSPACE_COLLECTIONS) {
+    const before = new Map(
+      ((previous?.[collection] ?? []) as Array<{ id: string }>).map((item) => [item.id, item]),
+    );
+    const after = new Map(
+      ((next[collection] ?? []) as Array<{ id: string }>).map((item) => [item.id, item]),
+    );
+    const upsert = [...after.values()].filter((item) => !sameRecord(before.get(item.id), item));
+    const deleteIds = [...before.keys()].filter((id) => !after.has(id));
+    if (upsert.length || deleteIds.length) collections[collection] = { upsert, deleteIds };
+  }
+
+  if (Object.keys(collections).length) delta.collections = collections;
+
+  const beforeRecipes = previous?.recipes ?? {};
+  const afterRecipes = next.recipes ?? {};
+  const recipeUpserts: Record<string, unknown> = {};
+  for (const [menuId, recipe] of Object.entries(afterRecipes)) {
+    if (!sameRecord(beforeRecipes[menuId], recipe)) recipeUpserts[menuId] = recipe;
+  }
+  const deletedRecipes = Object.keys(beforeRecipes).filter((menuId) => !(menuId in afterRecipes));
+  if (Object.keys(recipeUpserts).length || deletedRecipes.length) {
+    delta.recipes = { upsert: recipeUpserts, deleteIds: deletedRecipes };
+  }
+
+  if (!previous || !sameRecord(previous.settings, next.settings)) delta.settings = next.settings;
+  if (!previous || !sameRecord(previous.businessContext, next.businessContext)) {
+    delta.businessContext = next.businessContext ?? null;
+  }
+  return delta;
+}
+
+export function applyWorkspaceDelta(
+  base: StoreSnapshot,
+  rawDelta: unknown,
+): StoreSnapshot | null {
+  if (!isRecord(rawDelta) || hasOwnForbiddenKey(rawDelta)) return null;
+  const allowed = new Set(["collections", "recipes", "settings", "businessContext"]);
+  if (Object.keys(rawDelta).some((key) => !allowed.has(key))) return null;
+  const next: UnknownRecord = { ...base };
+
+  if (rawDelta.collections !== undefined) {
+    if (!isRecord(rawDelta.collections) || hasOwnForbiddenKey(rawDelta.collections)) return null;
+    if (Object.keys(rawDelta.collections).some((key) => !WORKSPACE_COLLECTIONS.includes(key as WorkspaceCollection))) return null;
+    for (const collection of Object.keys(rawDelta.collections) as WorkspaceCollection[]) {
+      const change = rawDelta.collections[collection];
+      if (!isRecord(change) || hasOwnForbiddenKey(change)) return null;
+      if (Object.keys(change).some((key) => key !== "upsert" && key !== "deleteIds")) return null;
+      if (!Array.isArray(change.upsert) || !Array.isArray(change.deleteIds)) return null;
+      if (change.deleteIds.some((id) => typeof id !== "string" || id.length > 160)) return null;
+      const current = (base[collection] ?? []) as Array<{ id: string }>;
+      const upserts = change.upsert.filter(isRecord) as Array<{ id?: unknown }>;
+      if (upserts.length !== change.upsert.length || upserts.some((item) => typeof item.id !== "string")) return null;
+      const upsertIds = upserts.map((item) => item.id as string);
+      if (new Set(upsertIds).size !== upsertIds.length) return null;
+      if (new Set(change.deleteIds).size !== change.deleteIds.length) return null;
+      const byId = new Map(current.map((item) => [item.id, item]));
+      for (const id of change.deleteIds as string[]) byId.delete(id);
+      for (const item of upserts as Array<{ id: string }>) byId.set(item.id, item);
+      next[collection] = [...byId.values()];
+    }
+  }
+
+  if (rawDelta.recipes !== undefined) {
+    if (!isRecord(rawDelta.recipes) || hasOwnForbiddenKey(rawDelta.recipes)) return null;
+    const patch = rawDelta.recipes;
+    if (Object.keys(patch).some((key) => key !== "upsert" && key !== "deleteIds")) return null;
+    if (!isRecord(patch.upsert) || !Array.isArray(patch.deleteIds) || patch.deleteIds.some((id) => typeof id !== "string" || id.length > 160)) return null;
+    const recipes = { ...base.recipes };
+    for (const id of patch.deleteIds as string[]) delete recipes[id];
+    for (const [id, recipe] of Object.entries(patch.upsert)) {
+      if (FORBIDDEN_KEYS.has(id) || !isRecord(recipe)) return null;
+      recipes[id] = recipe as unknown as Recipe;
+    }
+    next.recipes = recipes;
+  }
+
+  if (rawDelta.settings !== undefined) {
+    if (!isRecord(rawDelta.settings) || hasOwnForbiddenKey(rawDelta.settings)) return null;
+    next.settings = rawDelta.settings;
+  }
+  if (Object.prototype.hasOwnProperty.call(rawDelta, "businessContext")) {
+    if (rawDelta.businessContext !== null && (!isRecord(rawDelta.businessContext) || hasOwnForbiddenKey(rawDelta.businessContext))) return null;
+    next.businessContext = rawDelta.businessContext;
+  }
+
+  return migrateToStoreSnapshot(next);
+}
+
+export function emptyStoreSnapshot(): StoreSnapshot {
+  return {
+    modifierGroups: [],
+    menus: [],
+    ingredients: [],
+    recipes: {},
+    sales: [],
+    purchases: [],
+    expenses: [],
+    recurringExpenses: [],
+    ownerTransactions: [],
+    movements: [],
+    journals: [],
+    customAccounts: [],
+    verifications: [],
+    storeSessions: [],
+    activityLog: [],
+    settings: { ...demoSettings, name: "Usaha Saya", owner: "", city: "—", scale: "—", employees: 1, role: "owner" },
+    businessContext: null,
+    offlineQueue: [],
+    lastSyncedAt: null,
+    demo: false,
+  };
+}
+
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -716,14 +866,17 @@ export interface PendingSyncMutation {
 
 /**
  * Server-mediated workspace sync adapter.
- * Routes all reads/writes through `/api/workspace/snapshot` so credentials
+ * Routes all reads/writes through `/api/workspace` so credentials
  * (`SUPABASE_SECRET_KEY` or legacy `SUPABASE_SERVICE_ROLE_KEY`) remain server-side and Admin + Cashier
  * devices sharing a `workspaceKey` stay synchronized automatically.
  */
 export class SupabaseSyncAdapter {
   private queue: PendingSyncMutation[] = [];
   private remoteAvailable = false;
+  private remoteHasSnapshot = false;
   private expectedUpdatedAt: string | null = null;
+  private baselineSnapshot: StoreSnapshot | null = null;
+  private writeTail: Promise<void> = Promise.resolve();
 
   isConfigured(): boolean {
     return typeof window !== "undefined";
@@ -738,28 +891,74 @@ export class SupabaseSyncAdapter {
     return this.queue.length;
   }
 
-  async pull(): Promise<StoreSnapshot | null> {
-    this.remoteAvailable = false;
+  hasConfirmedEmptyRemote(): boolean {
+    return this.remoteAvailable && !this.remoteHasSnapshot;
+  }
+
+  currentVersion(): string | null {
+    return this.expectedUpdatedAt;
+  }
+
+  adoptRemoteVersion(
+    updatedAt: string | null,
+    hasSnapshot: boolean,
+    snapshot?: StoreSnapshot | null,
+  ): void {
+    this.remoteAvailable = true;
+    this.remoteHasSnapshot = hasSnapshot;
+    this.expectedUpdatedAt = updatedAt;
+    if (snapshot !== undefined) this.baselineSnapshot = snapshot;
+  }
+
+  async pull(options: { adoptVersion?: boolean } = {}): Promise<{
+    snapshot: StoreSnapshot | null;
+    updatedAt: string | null;
+    hasSnapshot: boolean;
+  } | null> {
+    const adoptVersion = options.adoptVersion !== false;
+    if (adoptVersion) {
+      this.remoteAvailable = false;
+      this.remoteHasSnapshot = false;
+    }
     if (typeof window === "undefined") return null;
     if (typeof navigator !== "undefined" && !navigator.onLine) return null;
     try {
-      const res = await fetch("/api/workspace/snapshot", {
+      const res = await fetch("/api/workspace", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
       });
       if (!res.ok) return null;
-      const body = (await res.json()) as { snapshot?: unknown; updatedAt?: string | null };
-      this.remoteAvailable = true;
-      this.expectedUpdatedAt = body.updatedAt ?? null;
-      if (!body.snapshot) return null;
-      return migrateToStoreSnapshot(body.snapshot);
+      const body = (await res.json()) as { workspace?: unknown; updatedAt?: string | null };
+      const hasSnapshot = Boolean(body.workspace);
+      const snapshot = hasSnapshot ? migrateToStoreSnapshot(body.workspace) : null;
+      if (adoptVersion) {
+        this.adoptRemoteVersion(body.updatedAt ?? null, hasSnapshot, snapshot);
+      }
+      return {
+        snapshot,
+        updatedAt: body.updatedAt ?? null,
+        hasSnapshot,
+      };
     } catch {
       return null;
     }
   }
 
-  async sync(
+  sync(
+    userKey: string,
+    snapshot: StoreSnapshot,
+    signal?: AbortSignal,
+  ): Promise<{ synced: boolean; count: number; reason?: string }> {
+    const write = this.writeTail.then(
+      () => this.performSync(userKey, snapshot, signal),
+      () => this.performSync(userKey, snapshot, signal),
+    );
+    this.writeTail = write.then(() => undefined, () => undefined);
+    return write;
+  }
+
+  private async performSync(
     userKey: string,
     snapshot: StoreSnapshot,
     signal?: AbortSignal,
@@ -776,12 +975,16 @@ export class SupabaseSyncAdapter {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       return { synced: false, count: this.queue.length, reason: "Sedang offline" };
     }
+    const delta = diffWorkspaceDelta(this.baselineSnapshot, snapshot);
+    if (Object.keys(delta).length === 0) {
+      return { synced: true, count: this.queue.length };
+    }
     try {
-      const res = await fetch("/api/workspace/snapshot", {
+      const res = await fetch("/api/workspace", {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot, expectedUpdatedAt: this.expectedUpdatedAt }),
+        body: JSON.stringify({ delta, expectedUpdatedAt: this.expectedUpdatedAt }),
         signal,
       });
       if (!res.ok) {
@@ -794,6 +997,8 @@ export class SupabaseSyncAdapter {
       }
       const body = (await res.json()) as { updatedAt?: string };
       this.expectedUpdatedAt = body.updatedAt ?? this.expectedUpdatedAt;
+      this.baselineSnapshot = snapshot;
+      this.remoteHasSnapshot = true;
       const flushed = this.queue.length;
       this.queue = [];
       return { synced: true, count: flushed };

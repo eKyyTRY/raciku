@@ -21,6 +21,10 @@ type PageTour = {
   body: string;
 };
 
+function resolveTourTarget(selector: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(selector);
+}
+
 const PAGE_TOURS: PageTour[] = [
   {
     navId: "nav-kasir",
@@ -131,7 +135,7 @@ const STEPS: TourStep[] = [
 
 export function AppTour({ workspaceKey }: { workspaceKey: string }) {
   const pathname = usePathname();
-  const { hydrated, role } = useData();
+  const { hydrated, role, demo } = useData();
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [rectState, setRectState] = useState<{ stepIndex: number; value: TourRect | null } | null>(null);
@@ -149,6 +153,13 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
   const step = STEPS[stepIndex];
   const rect = rectState?.stepIndex === stepIndex ? rectState.value : null;
   const tooltipPos = tooltipState?.stepIndex === stepIndex ? tooltipState.value : null;
+
+  useEffect(() => {
+    if (!open || !demo || stepIndex !== 4) return;
+    if (!document.querySelector('[data-tour="dashboard-setup"]')) {
+      setStepIndex(5);
+    }
+  }, [demo, open, stepIndex]);
 
   useEffect(() => {
     if (!canShow) return;
@@ -181,7 +192,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
       setRectState({ stepIndex, value: null });
       return;
     }
-    const target = document.querySelector<HTMLElement>(step.target);
+    const target = resolveTourTarget(step.target);
     if (!target) {
       setRectState({ stepIndex, value: null });
       return;
@@ -211,8 +222,15 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
 
   useEffect(() => {
     if (!open || !step) return;
+    const mobileSidebarStep =
+      (step.target.includes('data-tour="nav-') ||
+        step.target === '[data-tour="sidebar-readiness"]') &&
+      window.matchMedia("(max-width: 1023px)").matches;
+    if (mobileSidebarStep) {
+      window.dispatchEvent(new Event("racik:open-tour-sidebar"));
+    }
     if (step.target) {
-      const target = document.querySelector<HTMLElement>(step.target);
+      const target = resolveTourTarget(step.target);
       if (target) {
         const r = target.getBoundingClientRect();
         const inView =
@@ -225,7 +243,15 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
         }
       }
     }
-    const timer = window.setTimeout(measure, 80);
+    const timer = window.setTimeout(() => {
+      if (mobileSidebarStep && step.target) {
+        resolveTourTarget(step.target)?.scrollIntoView({
+          block: "center",
+          behavior: "instant",
+        });
+      }
+      measure();
+    }, mobileSidebarStep ? 320 : 80);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
@@ -237,7 +263,7 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
 
   useEffect(() => {
     if (!open || !step?.advanceOnClick) return;
-    const target = document.querySelector<HTMLElement>(step.target);
+    const target = resolveTourTarget(step.target);
     if (!target) return;
     function handleClick() {
       setStepIndex((index) => Math.min(index + 1, STEPS.length - 1));
@@ -254,9 +280,31 @@ export function AppTour({ workspaceKey }: { workspaceKey: string }) {
     const th = el.offsetHeight;
     const margin = 12;
     if (window.innerWidth < 520) {
+      const target = step?.target
+        ? resolveTourTarget(step.target)
+        : null;
+      const targetRect = target?.getBoundingClientRect();
+      const topCandidate = margin;
+      const bottomCandidate = Math.max(
+        margin,
+        window.innerHeight - th - margin - 88,
+      );
+      let tooltipTop = bottomCandidate;
+      if (targetRect) {
+        const gapAbove = targetRect.top - (topCandidate + th);
+        const gapBelow = bottomCandidate - (targetRect.bottom + margin);
+        if (gapAbove >= 0 || gapBelow >= 0) {
+          tooltipTop = gapAbove >= gapBelow ? topCandidate : bottomCandidate;
+        } else {
+          tooltipTop =
+            Math.abs(gapAbove) <= Math.abs(gapBelow)
+              ? topCandidate
+              : bottomCandidate;
+        }
+      }
       setTooltipState({ stepIndex, value: {
         left: margin,
-        top: Math.max(margin, window.innerHeight - th - margin),
+        top: tooltipTop,
       } });
       return;
     }

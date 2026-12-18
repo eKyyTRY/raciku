@@ -303,7 +303,7 @@ export function MenuTable({
       </div>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
+        <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left">
           <thead>
             <tr className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#8a7a6e]">
               <th className="w-12 border-b border-line pb-2.5 pl-1">
@@ -323,8 +323,8 @@ export function MenuTable({
               <th className="border-b border-line pb-2.5 text-right">
                 Harga Jual
               </th>
-              <th className="border-b border-line pb-2.5 pl-6">Margin</th>
-              <th className="border-b border-line pb-2.5">Status</th>
+              <th className="w-36 border-b border-line px-4 pb-2.5">Margin</th>
+              <th className="w-40 border-b border-line px-4 pb-2.5">Status</th>
               <th className="w-24 border-b border-line pb-2.5 pr-2 text-right">
                 Aksi
               </th>
@@ -386,8 +386,8 @@ export function MenuTable({
                   <td className="tabular border-b border-line/80 py-3 text-right text-[12px] font-bold text-ink">
                     {rupiah(item.price)}
                   </td>
-                  <td className="border-b border-line/80 py-3 pl-6">
-                    <div className="flex items-center gap-2">
+                  <td className="border-b border-line/80 px-4 py-3">
+                    <div className="flex items-center gap-3 whitespace-nowrap">
                       <span
                         className={cn(
                           "tabular text-[12px] font-bold",
@@ -407,7 +407,7 @@ export function MenuTable({
                       </span>
                     </div>
                   </td>
-                  <td className="border-b border-line/80 py-3">
+                  <td className="border-b border-line/80 px-4 py-3 whitespace-nowrap">
                     <StatusBadge status={item.status} />
                   </td>
                   <td className="border-b border-line/80 py-3">

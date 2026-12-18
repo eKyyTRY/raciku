@@ -2,7 +2,7 @@
 
 import { ConfirmationProvider } from "@/components/confirmation-modal";
 
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { AppTour } from "@/components/app-tour";
 import { MobileNav } from "@/components/mobile-nav";
 import { usePathname } from "next/navigation";
@@ -24,6 +24,14 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    function openTourSidebar() {
+      setSidebarOpen(true);
+    }
+    window.addEventListener("racik:open-tour-sidebar", openTourSidebar);
+    return () => window.removeEventListener("racik:open-tour-sidebar", openTourSidebar);
+  }, []);
 
   return (
     <ConfirmationProvider>

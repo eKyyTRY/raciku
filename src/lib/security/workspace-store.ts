@@ -7,7 +7,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { migrateToStoreSnapshot } from "@/lib/repository";
+import {
+  applyWorkspaceDelta,
+  emptyStoreSnapshot,
+  migrateToStoreSnapshot,
+  type WorkspaceDelta,
+} from "@/lib/repository";
 import { getSupabaseConfig } from "@/lib/security/server-env";
 import type { StoreSnapshot } from "@/types/racik";
 
@@ -16,7 +21,7 @@ const SUPABASE_TIMEOUT_MS = 5_000;
 export interface StoredWorkspaceRecord {
   workspaceKey: string;
   snapshot: StoreSnapshot;
-  updatedAt: string;
+  updatedAt: string | null;
   updatedBy: string;
 }
 
@@ -50,6 +55,40 @@ function supabaseHeaders(serverKey: string): Record<string, string> {
   };
 }
 
+async function logSupabaseSaveFailure(
+  response: Response,
+  workspaceKey: string,
+  updatedBy: string,
+): Promise<void> {
+  let upstreamCode = "unknown";
+  let upstreamMessage = "";
+  try {
+    const body = (await response.json()) as {
+      code?: unknown;
+      message?: unknown;
+      error?: unknown;
+    };
+    if (typeof body.code === "string") upstreamCode = body.code.slice(0, 80);
+    const message = typeof body.message === "string"
+      ? body.message
+      : typeof body.error === "string"
+        ? body.error
+        : "";
+    upstreamMessage = message
+      .replaceAll(workspaceKey, "[workspace]")
+      .replaceAll(updatedBy, "[user]")
+      .replace(/[\r\n\t]/g, " ")
+      .slice(0, 180);
+  } catch {
+    // Do not log raw upstream response bodies.
+  }
+  console.error("[Racik Workspace] Supabase save failed", {
+    status: response.status,
+    upstreamCode,
+    upstreamMessage,
+  });
+}
+
 export async function loadWorkspaceSnapshot(
   workspaceKey: string,
 ): Promise<{
@@ -63,38 +102,70 @@ export async function loadWorkspaceSnapshot(
   const cfg = getSupabaseConfig();
   if (cfg) {
     try {
-      const res = await fetch(
-        `${cfg.url}/rest/v1/racik_workspaces?workspace_key=eq.${encodeURIComponent(cleanKey)}&select=workspace_key,snapshot,updated_at,updated_by&limit=1`,
+      const relational = await fetch(
+        `${cfg.url}/rest/v1/rpc/racik_read_workspace`,
         {
-          method: "GET",
+          method: "POST",
           headers: supabaseHeaders(cfg.serverKey),
+          body: JSON.stringify({ p_workspace_key: cleanKey }),
           signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
         },
       );
-      if (res.ok) {
-        const rows = (await res.json()) as Array<{
-          workspace_key?: string;
-          snapshot?: unknown;
-          updated_at?: string;
-          updated_by?: string;
-        }>;
-        const row = Array.isArray(rows) ? rows[0] : null;
-        if (!row) return { record: null, mode: "supabase" };
-        const migrated = migrateToStoreSnapshot(row.snapshot);
-        if (!migrated) return { record: null, mode: "supabase" };
+      if (relational.ok) {
+        const loaded = await relational.json() as {
+          workspace?: unknown;
+          updatedAt?: string | null;
+          updatedBy?: string | null;
+          hasData?: boolean;
+        } | null;
+        if (loaded === null) return { record: null, mode: "supabase" };
+        if (loaded.hasData === false) return { record: null, mode: "supabase" };
+        const migrated = loaded.workspace
+          ? migrateToStoreSnapshot(loaded.workspace)
+          : null;
+        if (!migrated) {
+          console.error("[Racik Workspace] Relational workspace has an invalid shape");
+          throw new Error("Supabase relational workspace is invalid");
+        }
         return {
           record: {
             workspaceKey: cleanKey,
             snapshot: migrated,
-            updatedAt: row.updated_at ?? new Date().toISOString(),
-            updatedBy: row.updated_by ?? cleanKey,
+            updatedAt: loaded.updatedAt ?? null,
+            updatedBy: loaded.updatedBy ?? cleanKey,
           },
           mode: "supabase",
         };
+      } else {
+        let upstreamCode = "unknown";
+        try {
+          const body = await relational.json() as { code?: unknown };
+          if (typeof body.code === "string") upstreamCode = body.code;
+        } catch {
+          // Do not log raw upstream response bodies.
+        }
+        console.error("[Racik Workspace] Relational load failed", {
+          status: relational.status,
+          upstreamCode,
+        });
+        throw new Error("Supabase relational workspace load failed");
       }
-      return { record: null, mode: "supabase" };
-    } catch {
-      return { record: null, mode: "supabase" };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Supabase ")) {
+        throw error;
+      }
+      const cause = error instanceof Error
+        ? (error.cause as { code?: unknown } | undefined)
+        : undefined;
+      console.error("[Racik Workspace] Supabase load request failed", {
+        code:
+          typeof cause?.code === "string"
+            ? cause.code
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+      });
+      throw new Error("Supabase workspace load unavailable");
     }
   }
 
@@ -128,9 +199,9 @@ export async function loadWorkspaceSnapshot(
   }
 }
 
-export async function saveWorkspaceSnapshot(
+export async function saveWorkspaceDelta(
   workspaceKey: string,
-  snapshot: StoreSnapshot,
+  delta: WorkspaceDelta,
   updatedBy: string,
   expectedUpdatedAt: string | null,
 ): Promise<{
@@ -146,44 +217,71 @@ export async function saveWorkspaceSnapshot(
   const cfg = getSupabaseConfig();
   if (cfg) {
     try {
-      const isUpdate = expectedUpdatedAt !== null;
-      const query = isUpdate
-        ? `workspace_key=eq.${encodeURIComponent(cleanKey)}&updated_at=eq.${encodeURIComponent(expectedUpdatedAt)}`
-        : "";
       const res = await fetch(
-        `${cfg.url}/rest/v1/racik_workspaces${isUpdate ? `?${query}` : ""}`,
+        `${cfg.url}/rest/v1/rpc/racik_apply_workspace_delta`,
         {
-          method: isUpdate ? "PATCH" : "POST",
-          headers: {
-            ...supabaseHeaders(cfg.serverKey),
-            Prefer: "return=representation",
-          },
+          method: "POST",
+          headers: supabaseHeaders(cfg.serverKey),
           body: JSON.stringify({
-            workspace_key: cleanKey,
-            snapshot,
-            updated_at: updatedAt,
-            updated_by: updatedBy.trim().toLowerCase(),
+            p_workspace_key: cleanKey,
+            p_delta: delta,
+            p_expected_updated_at: expectedUpdatedAt,
+            p_updated_by: updatedBy.trim().toLowerCase(),
           }),
           signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS),
         },
       );
       if (res.ok) {
-        const rows = await res.json() as unknown[];
-        if (isUpdate && rows.length === 0) {
-          return { ok: false, conflict: true, updatedAt, mode: "supabase" };
-        }
-        return { ok: true, updatedAt, mode: "supabase" };
+        const body = await res.json() as { updatedAt?: unknown };
+        const persistedUpdatedAt = typeof body?.updatedAt === "string" ? body.updatedAt : updatedAt;
+        return { ok: true, updatedAt: persistedUpdatedAt, mode: "supabase" };
       }
-      if (res.status === 409 || res.status === 412) {
+      let upstreamCode = "unknown";
+      try {
+        const body = await res.clone().json() as { code?: unknown };
+        if (typeof body.code === "string") upstreamCode = body.code;
+      } catch {
+        // Do not log raw upstream response bodies.
+      }
+      if (res.status === 409 || res.status === 412 || upstreamCode === "40001") {
         return { ok: false, conflict: true, updatedAt, mode: "supabase" };
       }
+      await logSupabaseSaveFailure(
+        res,
+        cleanKey,
+        updatedBy.trim().toLowerCase(),
+      );
       return { ok: false, updatedAt, mode: "supabase" };
-    } catch {
+    } catch (error) {
+      const cause = error instanceof Error
+        ? (error.cause as { code?: unknown } | undefined)
+        : undefined;
+      console.error("[Racik Workspace] Supabase save request failed", {
+        code:
+          typeof cause?.code === "string"
+            ? cause.code
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+      });
       return { ok: false, updatedAt, mode: "supabase" };
     }
   }
 
   try {
+    const current = await loadWorkspaceSnapshot(cleanKey);
+    const currentVersion = current.record?.updatedAt ?? null;
+    const expectedTime = expectedUpdatedAt ? Date.parse(expectedUpdatedAt) : Number.NaN;
+    const currentTime = currentVersion ? Date.parse(currentVersion) : Number.NaN;
+    if (
+      currentVersion === null
+        ? expectedUpdatedAt !== null
+        : !Number.isFinite(expectedTime) || expectedTime !== currentTime
+    ) {
+      return { ok: false, conflict: true, updatedAt, mode: "local-file" };
+    }
+    const next = applyWorkspaceDelta(current.record?.snapshot ?? emptyStoreSnapshot(), delta);
+    if (!next) return { ok: false, updatedAt, mode: "local-file" };
     const filePath = localWorkspaceFilePath(cleanKey);
     const dir = path.dirname(filePath);
     mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
@@ -193,7 +291,7 @@ export async function saveWorkspaceSnapshot(
       JSON.stringify(
         {
           workspaceKey: cleanKey,
-          snapshot,
+          snapshot: next,
           updatedAt,
           updatedBy: updatedBy.trim().toLowerCase(),
         },
